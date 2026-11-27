@@ -12,8 +12,8 @@ Fill data/stocks.db with real bars (public Yahoo data, no key, gitignored):
 Open http://127.0.0.1:8052. Edits to scripts/stocks/dashboard/ reload automatically.
 Local only: nothing is deployed, and the demo data lives in data/ (gitignored).
 
-The dashboard and seed_demo.py are feature 5 (debug/stocks/05-reporting); until
-they exist this script stops with a message.
+The dashboard is feature 5 (debug/stocks/05-reporting). Real forecasts do not exist yet, so
+only the Prices and Status pages show real data; --demo fills the rest with synthetic data.
 """
 
 import os

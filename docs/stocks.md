@@ -4,7 +4,7 @@
 
 ## Status
 
-Feature 1 (collector) is built. The dashboard is built too (it reads forecast tables that nothing fills yet, so it only shows real bars on the Prices and Status pages until the forecaster, evaluator and trainer exist). Neither is served on the Pi yet.
+Feature 1 (collector) is built. The dashboard is built too (it reads forecast tables that nothing fills yet, so it only shows real bars on the Prices and Status pages until the forecaster, evaluator and trainer exist). Neither is served on the Pi yet, and the forecaster, evaluator and trainer are not built. Where things stand and what is next: `debug/stocks/progress.md` (local, gitignored).
 
 ## Watchlist
 
