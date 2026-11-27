@@ -30,6 +30,19 @@ EXCHANGES = {
     "ETR": (".DE", "EUR", "Europe/Berlin"),
 }
 
+# Regular session in exchange-local hours (open, close). Used to hide the overnight
+# gap on charts, and by the forecaster to avoid horizons that cross the close.
+SESSIONS = {
+    "NASDAQ": (9.5, 16.0), "NYSE": (9.5, 16.0), "TSE": (9.5, 16.0),
+    "LON": (8.0, 16.5), "ETR": (9.0, 17.5),
+}
+
+# Trade simulation shared by the evaluator and the dashboard.
+STAKE_GBP = 10.0
+COST_BPS = 10.0                 # assumed spread and fees per trade, basis points of the stake
+DIRECTION_THRESHOLD_BPS = 15.0  # a forecast move smaller than this is "no_trade"
+MIN_SAMPLE = 100                # fewer scored forecasts than this is "too few to judge"
+
 BAR_INTERVAL = "5m"
 FETCH_LOOKBACK_DAYS = 5   # 5m bars re-fetched each run, so a missed run self-heals
 DAILY_LOOKBACK_DAYS = 10  # daily bars re-fetched each run

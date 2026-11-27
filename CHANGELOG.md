@@ -2,6 +2,12 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.11.0 - 2026-11-27
+
+- Stocks dashboard (Dash, `scripts/stocks/dashboard/`, read-only, copied from the grid dashboard's structure). **Decide** page: pick a stock, a model and a horizon and see the model's latest forecast (median, q10 to q90 band, chance it rises), a plain verdict (long, short or no trade) that only says "backed by track record" when at least 100 scored trades are positive after costs and ahead of always-long, what a £10 stake would do at the low, middle and high outcome, and how that model has actually scored on that stock (hit rate with 95% range, net P&L per trade, cumulative P&L against always-long and naive). **Models**: leaderboard of every model per horizon and per stock, with "too few to judge" flags. **Prices**: 5-minute candles and volume per stock (works with real bars today). **Status**: bars per stock, model versions, collector runs.
+- `stocks.db` schema v2: `forecasts` and `forecast_evals` tables (the forecaster and evaluator will fill them; nothing writes them yet). Settings for stake, cost, threshold and session hours added to `stocks/collector/config.py`.
+- `scripts/stocks/seed_demo.py` builds a synthetic database with invented model skill; `python debug_stocks.py --demo` runs the dashboard on it (port 8052). The dashboard shows a DEMO banner on any database with "demo" in its name. Not served on the Pi yet (no service or gunicorn unit); it needs the `grid` extra for Dash.
+
 ## 0.10.0 - 2026-11-27
 
 - New `scripts/stocks/` (first of five planned stocks features; specs in `debug/stocks/`): a collector that downloads 5-minute and daily bars for a 21-ticker watchlist from Yahoo Finance (`yfinance`, no key) into `data/stocks.db`. Modelled on `scripts/grid`: `collect.py fetch [--symbol T ...] [--dump T]`, one run per job at a time, every run recorded in `collector_runs`. A bad ticker is skipped; exit 1 only if no ticker returns data. Re-running is idempotent (upserts).

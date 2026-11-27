@@ -1,0 +1,46 @@
+"""Status: collector health, bar coverage per stock, model versions, database size."""
+
+import dash
+import dash_bootstrap_components as dbc
+from dash import Input, Output, html
+
+from stocks.dashboard import components, queries
+
+dash.register_page(__name__, path="/status", name="Status", order=3)
+
+layout = html.Div([html.Div(id="st-body")])
+
+
+def _t(headers, rows):
+    return dbc.Table([html.Thead(html.Tr([html.Th(h) for h in headers])),
+                      html.Tbody([html.Tr([html.Td(c) for c in r]) for r in rows])],
+                     size="sm", responsive=True)
+
+
+@dash.callback(Output("st-body", "children"), Input("latest", "data"), Input("tick", "n_intervals"))
+def body(_marker, _n):
+    f = queries.freshness()
+    info = queries.system_info()
+    tiles = [
+        components.tile("Last bar (UTC)", (f["bar"] or "never").replace("T", " ")[:16]),
+        components.tile("Last forecast (UTC)", (f["forecast"] or "never").replace("T", " ")[:16]),
+        components.tile("Database", components.fmt(info["db_mb"], 1, " MB")),
+        components.tile("Disk free", components.fmt(info["disk_free_pct"], 0, "%")),
+    ]
+    cover = [[c["ticker"], c["exchange"], c["n"], (c["first_ts"] or "")[:16].replace("T", " "),
+              (c["last_ts"] or "")[:16].replace("T", " ")] for c in queries.bar_coverage()]
+    runs = [[r["job"], r["started_at"].replace("T", " ")[:19], components.fmt(r["duration_s"], 1, " s"),
+             dbc.Badge("ok", color="success") if r["success"] else dbc.Badge("failed", color="danger"),
+             r["rows_written"], r["error"] or ""] for r in queries.recent_runs(20)]
+    versions = [[v["model"], v["model_version"] or "", v["n"], (v["last_issued"] or "")[:16].replace("T", " ")]
+                for v in queries.model_versions()]
+    return html.Div([
+        dbc.Row(tiles),
+        html.H5("Bars per stock"),
+        _t(["Ticker", "Exchange", "5m bars", "First bar (UTC)", "Last bar (UTC)"], cover),
+        html.H5("Models and versions", className="mt-3"),
+        _t(["Model", "Version", "Forecasts", "Last issued (UTC)"], versions) if versions
+        else components.empty("No forecasts yet."),
+        html.H5("Recent collector runs", className="mt-3"),
+        _t(["Job", "Started (UTC)", "Took", "Result", "Rows", "Error"], runs),
+    ])

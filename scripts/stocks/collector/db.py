@@ -58,6 +58,43 @@ MIGRATIONS = [
     );
     CREATE INDEX idx_runs_job_started ON collector_runs (job, started_at);
     """,
+    # 2: forecasts (written by the forecaster, append-only) and their scores
+    # (written by the evaluator). The dashboard reads both.
+    """
+    CREATE TABLE forecasts (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        symbol        TEXT NOT NULL,
+        model         TEXT NOT NULL,      -- 'naive', 'ag_ETS', ...
+        model_version TEXT,               -- model name/version or saved path, for reproducibility
+        issued_at     TEXT NOT NULL,      -- UTC; the model only saw bars <= this time
+        horizon_bars  INTEGER NOT NULL,   -- e.g. 12 = 1 hour of 5m bars
+        target_ts     TEXT NOT NULL,      -- real bar timestamp being predicted
+        last_close    REAL NOT NULL,
+        pred_close    REAL NOT NULL,      -- median forecast at target
+        q10 REAL, q90 REAL,               -- quantile band
+        p_up          REAL,               -- probability the price is higher
+        direction     TEXT NOT NULL,      -- 'long' | 'short' | 'no_trade'
+        run_id        INTEGER,            -- collector_runs.id of the run that wrote it
+        UNIQUE (symbol, model, issued_at, horizon_bars)
+    );
+    CREATE INDEX idx_forecasts_lookup ON forecasts (symbol, model, horizon_bars, issued_at);
+
+    CREATE TABLE forecast_evals (
+        forecast_id   INTEGER PRIMARY KEY REFERENCES forecasts(id),
+        evaluated_at  TEXT NOT NULL,
+        actual_close  REAL,
+        actual_return REAL,           -- (actual - last_close) / last_close
+        pred_return   REAL,
+        direction_hit INTEGER,        -- 1 or 0; NULL when no_trade
+        abs_error     REAL,           -- |actual_return - pred_return|
+        in_band       INTEGER,        -- actual within q10..q90
+        stake_gbp     REAL NOT NULL,
+        cost_bps      REAL NOT NULL,  -- cost assumption used for this row
+        pnl_gbp       REAL,           -- net of cost
+        baseline_long_pnl_gbp REAL,   -- always-long over the same window, net of cost
+        status        TEXT NOT NULL   -- 'scored' | 'no_trade' | 'skipped_no_bar'
+    );
+    """,
 ]
 
 

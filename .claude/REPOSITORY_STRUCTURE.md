@@ -18,6 +18,8 @@ RaspPi-Remote-Worker/
 │   ├── stocks/                # Stock bar collector (own timers, not sheet-driven); see docs/stocks.md
 │   │   ├── collect.py
 │   │   ├── collector/         # config (watchlist), store (data/stocks.db), Yahoo fetch, CLI
+│   │   ├── dashboard/         # Dash app, queries.py, pages/ (decide, models, prices, status)
+│   │   ├── seed_demo.py
 │   │   └── deploy/            # systemd timers and install_stocks.sh
 │   ├── other-ideas.py         # Notes for future scripts (not runnable)
 │   └── utils/
