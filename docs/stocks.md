@@ -30,10 +30,15 @@ Timers: `stocks-fetch` Mon-Fri 17:15 and 22:15 UK, `stocks-backup` Sundays 04:00
 
 `python debug_stocks.py` runs the dashboard with hot reload on port 8052, like `debug_grid.py` for grid: real data in `data/stocks.db` if it exists, otherwise synthetic demo data; `--demo` forces the demo and `--reseed` rebuilds it. Open http://127.0.0.1:8052.
 
-- **Decide**: pick a stock, model and horizon. Shows the latest forecast, a verdict, what a £10 stake would do in the low, middle and high case, and the model's track record on that stock.
-- **Models**: leaderboard per horizon and per stock, with a "too few to judge" flag under 100 scored forecasts.
-- **What if**: pick a stock (or all), model, horizon, stake per trade and time frame (day to all history) and see the net result, return on the money staked, win count, best and worst trade, worst dip and a cumulative P&L curve against always-long and naive. It replays scored forecasts, so it needs forecasts to exist.
-- **Status**: bars per stock, model versions and collector runs. The recent price chart is on Decide.
+**Horizons.** This is about holding for days, not day trading. A forecast horizon is a number of bars of a size: `1d` (1, 2, 5, 10 or 21 trading days, up to about a month) or `5m` (12 bars, one hour). The dashboard is labelled "Hold for" and defaults to 2 days; the 5-minute horizon stays available. Schema v3 stores this as `forecasts.bar_size` (existing rows are `5m`). Longer horizons give far fewer scored forecasts, so they stay "too few to judge" for a long time, which is expected.
+
+Each page has one job, with nothing repeated between them:
+
+- **Suggestions**: upcoming trade ideas across every stock. Pick a model, hold length, stake and minimum confidence; it lists each stock's latest not-yet-scored forecast as a trade (buy or sell short, entry, sell-by date, chance of gain, expected profit, worst to best case, and whether the model's overall track record backs it), best expected profit first, with the no-trade stocks listed underneath.
+- **Decide**: the forward look at one stock. Pick a stock, model and horizon. Shows the latest forecast with a verdict, a trade idea (buy or short now, close by the target time, the model's chance of a gain, and profit on your stake, default £100, in an optimistic, expected and pessimistic case; or "no trade"), the recent price with the forecast drawn on it, a "bigger picture" section (daily closes over 30 days to 1 year with a 5-day average and fitted trend: descriptive context from the daily bars, not a forecast) and the latest individual calls. The model defaults to the best-ranked one.
+- **Models**: which model is best. A "best so far" call-out (highest net P&L per trade among models with at least 100 scored trades), a bar chart against always-long, the leaderboard per horizon with hit rate and band coverage, and the chosen model broken down by stock.
+- **What if**: the backward look. Pick a stock (or all), model, horizon, stake per trade and time frame (a day to all history) and see the net result, return on the money staked, wins, best and worst trade, worst dip and a cumulative P&L curve against always-long and naive. It replays scored forecasts.
+- **Status**: bars per stock, model versions and collector runs.
 
 The verdict says a trade is backed only if the model has at least 100 scored trades that are positive after the assumed cost (`COST_BPS`) and ahead of always-long on the same windows. It is an experiment, not financial advice. Needs Dash (the `grid` extra).
 

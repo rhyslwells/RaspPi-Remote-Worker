@@ -2,12 +2,13 @@
 
 import dash
 import dash_bootstrap_components as dbc
-from dash import Input, Output, html
+import plotly.graph_objects as go
+from dash import Input, Output, dcc, html
 
 from stocks.collector import config
 from stocks.dashboard import components, queries
 
-dash.register_page(__name__, path="/models", name="Models", order=1)
+dash.register_page(__name__, path="/models", name="Models", order=2)
 
 
 def layout():
@@ -48,8 +49,36 @@ def body(horizon, model, _marker):
     if not board:
         return components.empty("Forecasts exist but none are scored yet.")
     per = queries.per_symbol_table(model, horizon) if model else []
+    best = queries.best_model(horizon)
+    if best:
+        row = next(r for r in board if r["model"] == best)
+        callout = dbc.Alert(
+            [html.H5(f"Best so far: {best}", className="alert-heading mb-1"),
+             html.Div(f"{components.money(row['mean_pnl'], 3)} net per trade over {row['n_trades']} trades "
+                      f"(hit rate {components.pct(row['hit_rate'], 0)}), against {components.money(row['mean_long'], 3)} "
+                      "for always-long. Highest of the models with enough forecasts to judge; still a candidate "
+                      "to re-test on new forecasts, not a result.")], color="success")
+    else:
+        callout = dbc.Alert(
+            f"No model has {config.MIN_SAMPLE} scored trades yet, so none can be called best. "
+            "The table is ordered by net P&L per trade but every row is still noise.", color="warning")
+    names = [r["model"] for r in board]
+    vals = [r["mean_pnl"] or 0 for r in board]
+    fig = go.Figure(go.Bar(
+        x=vals, y=names, orientation="h",
+        marker_color=["#2e7d32" if n == best else "#90a4ae" for n in names],
+        hovertemplate="%{y}: £%{x:+.4f} per trade<extra></extra>"))
+    longs = [r["mean_long"] for r in board if r["mean_long"] is not None]
+    if longs:
+        fig.add_vline(x=sum(longs) / len(longs), line_dash="dot", annotation_text="always long",
+                      annotation_position="top")
+    fig.update_yaxes(autorange="reversed")
+    fig = components.style(fig, 90 + 40 * len(names), "")
+    fig.update_layout(hovermode="closest", xaxis_title="net P&L per trade (£)", yaxis_title="")
     return html.Div([
+        callout,
         html.H5(f"Leaderboard, {queries.horizon_label(horizon)}, all stocks"),
+        dcc.Graph(figure=fig, config={"displayModeBar": False}),
         components.info(
             "Every model on the same forecast windows, best net P&L per trade first. Rows with fewer than "
             f"{config.MIN_SAMPLE} scored forecasts are greyed and marked too few: a top rank there is usually luck. "

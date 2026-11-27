@@ -95,6 +95,14 @@ MIGRATIONS = [
         status        TEXT NOT NULL   -- 'scored' | 'no_trade' | 'skipped_no_bar'
     );
     """,
+    # 3: multi-day horizons. horizon_bars now counts bars of bar_size: '5m' (12 = 1 hour) or
+    # '1d' (5 = a trading week). Existing rows are 5-minute. The old UNIQUE constraint on
+    # (symbol, model, issued_at, horizon_bars) stays, so the daily horizons (1, 2, 5, 10, 21)
+    # must not reuse a 5-minute horizon value (12) at the same issued_at.
+    """
+    ALTER TABLE forecasts ADD COLUMN bar_size TEXT NOT NULL DEFAULT '5m';
+    CREATE INDEX idx_forecasts_barsize ON forecasts (bar_size, horizon_bars);
+    """,
 ]
 
 

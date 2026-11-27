@@ -1,22 +1,44 @@
-"""Decide: pick a stock, a model and a horizon; see its latest forecast, what it would have
-done on a stake, and how that model's past forecasts for this stock actually scored."""
+"""Decide: pick a stock, a model and a horizon; see the latest forecast, what a stake would do at
+its low, middle and high outcome, the bigger-picture price trend and the recent calls. How well
+the model has done overall lives on Models; replaying a stake over the past on What if."""
 
 import dash
 import dash_bootstrap_components as dbc
 import plotly.graph_objects as go
-from dash import Input, Output, html
+from dash import Input, Output, dcc, html
 
 from stocks.collector import config
 from stocks.dashboard import components, queries
 
 dash.register_page(__name__, path="/", name="Decide", order=0)
 
+TRENDS = [("30 days", 30), ("90 days", 90), ("6 months", 180), ("1 year", 365)]
+
+
+def _when(dt, daily):
+    return f"{dt:%a %d %b}" if daily else f"{dt:%a %H:%M}"
+
 
 def layout():
     return html.Div(
         [
             html.Div(
-                [components.ticker_select(), components.model_select(), components.horizon_select()],
+                [
+                    components.ticker_select(), components.model_select(), components.horizon_select(),
+                    html.Div(
+                        [html.Label("Stake (£)", className="small text-muted me-2 mb-0"),
+                         dbc.Input(id="dc-stake", type="number", min=1, step=1, value=100, debounce=True,
+                                   persistence=True, persistence_type="local", style={"width": "7rem"})],
+                        className="d-flex align-items-center mb-2 ms-4",
+                    ),
+                    html.Div(
+                        [html.Label("Trend window", className="small text-muted me-2 mb-0"),
+                         dcc.Dropdown(id="dc-trend", options=[{"label": l, "value": d} for l, d in TRENDS],
+                                      value=90, clearable=False, persistence=True, persistence_type="local",
+                                      className="control-box")],
+                        className="d-flex align-items-center mb-2 ms-4",
+                    ),
+                ],
                 className="d-flex flex-wrap align-items-center",
             ),
             html.Div(id="dc-body"),
@@ -51,23 +73,118 @@ def _chart(sym: str, fc):
             fig.add_trace(go.Scatter(x=[t1], y=[fc["pred_close"]], mode="markers", showlegend=False,
                                      marker=dict(size=1, color=colour), error_y=err, hoverinfo="skip"))
     components.hide_gaps(fig, info["exchange"])
+    components.now_line(fig, bars["local"].iloc[-1],
+                        queries.to_local(fc["target_ts"], info["tz"]) if fc else None)
     return components.style(fig, 360, info["currency"] or "price")
 
 
-def _scenario_table(fc):
-    rows = queries.scenarios(fc)
-    if not rows:
-        return components.empty("This forecast has no q10/q90 band.")
+def _trend_section(sym: str, days: int, fc=None):
+    """Longer-term context from the daily bars: what the price has been doing, not a forecast."""
+    days = days or 30
+    info = queries.symbol_info(sym)
+    t = queries.trend(sym, days)
+    head = html.H5(f"{info['ticker']}: the bigger picture, last {days} days"
+                   + (" and the forecast" if fc is not None else ""), className="mt-4")
+    if not t:
+        return [head, components.empty("Not enough daily bars stored yet for this window.")]
+    df = t["df"]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=df["date"], y=df["close"], mode="lines", name="Daily close",
+                             line=dict(color="#5c6bc0", width=1.5)))
+    fig.add_trace(go.Scatter(x=df["date"], y=df["ma"], mode="lines", name="5-day average",
+                             line=dict(color="#ff9800", width=1.5)))
+    fig.add_trace(go.Scatter(x=df["date"], y=df["fitted"], mode="lines", name="Fitted trend",
+                             line=dict(color="#78909c", dash="dot")))
+    fig.update_xaxes(type="category", nticks=8)
+    until = None
+    if fc is not None:
+        d0 = queries.to_local(fc["issued_at"], info["tz"]).date().isoformat()
+        until = queries.to_local(fc["target_ts"], info["tz"]).date().isoformat()
+        colour = {"long": "#2e7d32", "short": "#d32f2f"}.get(fc["direction"], "#78909c")
+        fig.add_trace(go.Scatter(x=[d0, until], y=[fc["last_close"], fc["pred_close"]], mode="lines+markers",
+                                 name="Forecast (median, q10 to q90)", line=dict(color=colour, dash="dot"),
+                                 marker=dict(size=[4, 10]), hovertemplate="%{x}: %{y:.2f}<extra></extra>"))
+        if fc["q10"] is not None and fc["q90"] is not None:
+            fig.add_trace(go.Scatter(
+                x=[until], y=[fc["pred_close"]], mode="markers", showlegend=False, hoverinfo="skip",
+                marker=dict(size=1, color=colour),
+                error_y=dict(type="data", symmetric=False, array=[fc["q90"] - fc["pred_close"]],
+                             arrayminus=[fc["pred_close"] - fc["q10"]], color=colour, thickness=2, width=8)))
+    components.now_line(fig, df["date"].iloc[-1], until)
+    fig = components.style(fig, 300, info["currency"] or "price")
+    up = t["change"] >= 0
+    tiles = [
+        components.tile(f"Change over {t['n']} sessions", f"{t['change'] * 100:+.1f}%",
+                        f"{t['first']:,.2f} to {t['last']:,.2f}", "var(--bs-success)" if up else "var(--bs-danger)"),
+        components.tile("Fitted trend", f"{t['trend_per_day'] * 100:+.2f}% / session",
+                        f"about {((1 + t['trend_per_day']) ** 21 - 1) * 100:+.1f}% a month if it persisted"),
+        components.tile("Where in the range", components.pct(t["range_pos"], 0),
+                        f"low {t['low']:,.2f}, high {t['high']:,.2f}"),
+        components.tile("Typical daily swing", components.pct(t["vol"], 1) if t["vol"] is not None else "n/a",
+                        "std dev of daily moves"),
+    ]
+    return [
+        head,
+        components.info("Daily closes over the chosen window, with a 5-day moving average and a straight-line "
+                        "(constant % per session) trend fitted to them. This describes what has already "
+                        "happened, to give the 5-minute forecasts context. It is not a forecast, and trends "
+                        "fitted to a few weeks of data often reverse." + (
+                            " The dotted line runs from the close when the forecast was issued to the model's median "
+                            "at the target date; the bar is its 10th to 90th percentile range." if fc is not None else ""),
+                        "About this section"),
+        dbc.Row(tiles),
+        dcc.Graph(figure=fig, config={"displayModeBar": False}),
+    ]
+
+
+def _trade_plan(fc, stake, info, horizon):
+    """The forecast as a trade: buy now, sell by the target time, how likely and how much."""
+    idea = queries.trade_idea(fc, stake)
+    tz = info["tz"]
+    t_in, t_out = queries.to_local(fc["issued_at"], tz), queries.to_local(fc["target_ts"], tz)
+    daily = queries.is_daily(horizon)
+    when_in, when_out = _when(t_in, daily), _when(t_out, daily)
+    cur = info["currency"]
+    expired = queries.minutes_since(fc["target_ts"])
+    stale = (dbc.Alert(f"This forecast's target ({when_out}) has passed. "
+                       "Wait for the next forecast before acting.", color="secondary", className="py-2")
+             if expired is not None and expired > 0 else None)
+    if idea is None:
+        move = (fc["pred_close"] / fc["last_close"] - 1) * 100
+        return html.Div([
+            stale,
+            dbc.Alert([html.H5("No trade suggested", className="alert-heading mb-1"),
+                       html.Div(f"The median move to {when_out} is {move:+.2f}%, inside the "
+                                f"{config.DIRECTION_THRESHOLD_BPS:g} bps threshold, so the model sees nothing worth "
+                                f"the {config.COST_BPS:g} bps cost of trading.")], color="secondary"),
+        ])
+    verb = "buy" if idea["sign"] == 1 else "sell short"
+    close = "sell" if idea["sign"] == 1 else "buy back"
+    conf = components.pct(idea["p_win"], 0)
+    sentence = (f"If you {verb} {info['ticker']} at {idea['entry']:,.2f} {cur} (the {"close on " + when_in if daily else f"{t_in:%H:%M} price"}), the model "
+                f"gives a {conf} chance you can {close} it for a gain by {when_out}, "
+                f"after holding for {queries.horizon_label(horizon)}.")
+    rows = idea["cases"]
     head = html.Thead(html.Tr([html.Th(h) for h in
-                               ("Outcome", "Price", "Move", f"Long £{config.STAKE_GBP:g}", f"Short £{config.STAKE_GBP:g}")]))
+                               ("If it goes", f"Price at {when_out}", "Move", f"Profit on £{stake:g}")]))
     body = html.Tbody([
-        html.Tr([
-            html.Td(r["case"]), html.Td(f"{r['price']:,.2f}"), html.Td(f"{r['move'] * 100:+.2f}%"),
-            html.Td(components.money(r["long"]), className="text-success" if r["long"] > 0 else "text-danger"),
-            html.Td(components.money(r["short"]), className="text-success" if r["short"] > 0 else "text-danger"),
-        ]) for r in rows
+        html.Tr([html.Td(r["case"]), html.Td(f"{r['price']:,.2f}"), html.Td(f"{r['move'] * 100:+.2f}%"),
+                 html.Td(components.money(r["pnl"]), className="text-success" if r["pnl"] > 0 else "text-danger")])
+        for r in rows
     ])
-    return dbc.Table([head, body], size="sm", className="mb-1")
+    steps = dbc.Row([
+        components.tile(f"1. {idea['action']} now", f"{idea['entry']:,.2f}", f"{when_in}{'' if daily else ' local'}, {cur}"),
+        components.tile(f"2. {close.capitalize()} by", when_out, f"hold {queries.horizon_label(horizon)}"),
+        components.tile("Chance of a gain", conf, "price on the right side of entry"),
+        components.tile("Expected profit", components.money(rows[1]["pnl"]) if len(rows) > 1 else "n/a",
+                        f"on £{stake:g}, after {components.money(-idea['cost'])[1:]} cost"),
+    ])
+    return html.Div([
+        stale,
+        html.P(sentence, className="lead"),
+        steps,
+        dbc.Table([head, body], size="sm", className="mb-1"),
+    ])
 
 
 def _history_table(rows):
@@ -96,9 +213,11 @@ def _history_table(rows):
 
 @dash.callback(
     Output("dc-body", "children"),
-    Input("sym", "value"), Input("model", "value"), Input("horizon", "value"), Input("latest", "data"),
+    Input("sym", "value"), Input("model", "value"), Input("horizon", "value"),
+    Input("dc-stake", "value"), Input("dc-trend", "value"), Input("latest", "data"),
 )
-def body(sym, model, horizon, _marker):
+def body(sym, model, horizon, stake, trend_days, _marker):
+    stake = float(stake) if stake and stake > 0 else float(config.STAKE_GBP)
     if sym and not (model and horizon):
         # Bars exist but no forecasts yet: still show the price chart.
         return html.Div([
@@ -106,6 +225,7 @@ def body(sym, model, horizon, _marker):
                              "Run python debug_stocks.py --demo to see the forecast panels filled."),
             html.H5(f"{queries.symbol_info(sym)['ticker']}: recent prices"),
             dash.dcc.Graph(figure=_chart(sym, None), config={"displayModeBar": False}),
+            *_trend_section(sym, trend_days),
         ])
     if not sym:
         return components.empty("No tickers in the database yet. Run the collector.")
@@ -115,7 +235,11 @@ def body(sym, model, horizon, _marker):
     v = queries.verdict(fc, rec)
 
     verdict_card = dbc.Alert(
-        [html.H4(v["label"], className="alert-heading mb-1"), html.Div(v["why"])], color=v["colour"],
+        [html.H4(v["label"], className="alert-heading mb-1"), html.Div(v["why"]),
+         html.Div(["Full track record and ranking of every model: ", dcc.Link("Models", href="/models"),
+                   ". Replay a stake over past forecasts: ", dcc.Link("What if", href="/what-if"), "."],
+                  className="small mt-2")],
+        color=v["colour"],
     )
     tiles = []
     if fc:
@@ -129,48 +253,28 @@ def body(sym, model, horizon, _marker):
             components.tile("Issued (UTC)", fc["issued_at"].replace("T", " ")[:16], f"v: {fc['model_version'] or 'n/a'}"),
         ]
 
-    track = [
-        components.tile("Scored forecasts", str(rec["n_scored"]), f"{rec['n_no_trade']} no-trade"),
-        components.tile("Hit rate", components.pct(rec["hit_rate"], 0),
-                        f"95% range {components.pct(rec['hit_lo'], 0)} to {components.pct(rec['hit_hi'], 0)}"
-                        if rec["hit_lo"] is not None else "no trades yet"),
-        components.tile("Net P&L per trade", components.money(rec["mean_pnl"], 3),
-                        f"total {components.money(rec['total_pnl'])}"),
-        components.tile("Always-long per window", components.money(rec["mean_long"], 3), "same windows"),
-        components.tile("Band coverage", components.pct(rec["coverage"], 0), "expect about 80%"),
-    ]
-
-    curves = queries.equity_curves(sym, model, horizon)
-    fig = go.Figure()
-    for name, series in curves.items():
-        fig.add_trace(go.Scatter(x=series.index, y=series.values, mode="lines", name=name,
-                                 line=dict(dash="dot" if name != model else "solid")))
-    fig = components.style(fig, 300, "cumulative net P&L (£)")
-
     return html.Div(
         [
             verdict_card,
             dbc.Row(tiles) if tiles else None,
-            html.H5(f"{info['ticker']}: recent prices and the forecast"),
+            *(_trend_section(sym, trend_days, fc) if queries.is_daily(horizon) else [
+                html.H5(f"{info['ticker']}: recent prices and the forecast"),
+                components.info(
+                    "The line is the last three sessions of 5-minute closes. The dotted line runs from the "
+                    "price when the forecast was issued to the model's median at the target time; the bar is "
+                    "the model's 10th to 90th percentile range. A wide band means the model is unsure."
+                ),
+                dash.dcc.Graph(figure=_chart(sym, fc), config={"displayModeBar": False}),
+            ]),
+            html.H5(f"Trade idea for £{stake:g}", className="mt-3") if fc else None,
             components.info(
-                "The line is the last three sessions of 5-minute closes. The dotted line runs from the "
-                "price when the forecast was issued to the model's median at the target time; the bar is "
-                "the model's 10th to 90th percentile range. A wide band means the model is unsure."
-            ),
-            dash.dcc.Graph(figure=_chart(sym, fc), config={"displayModeBar": False}),
-            html.H5(f"If you had staked £{config.STAKE_GBP:g}", className="mt-3") if fc else None,
-            components.info(
-                f"Net of an assumed trading cost of {config.COST_BPS:g} basis points. Long profits when the price "
-                "rises, short when it falls. This is the model's own range of outcomes, not a promise."
-            ) if fc else None,
-            _scenario_table(fc) if fc else None,
-            html.H5(f"How {model} has done on {info['ticker']}", className="mt-4"),
-            components.too_few(rec["n_scored"]),
-            dbc.Row(track),
-            components.info(components.OVERLAP_NOTE + " Hit rate excludes no-trade calls. P&L is a simulated trade "
-                            "held to the target time.", "About these numbers"),
-            dash.dcc.Graph(figure=fig, config={"displayModeBar": False}) if curves else
-            components.empty("Nothing scored yet for this combination."),
+                f"A buy (or short sale) at the price when the forecast was issued, closed at the target time. "
+                f"Profits are net of an assumed {config.COST_BPS:g} bps trading cost. The chance of a gain is the "
+                "model's own probability, not a guarantee, and it is only as good as the track record on Models. "
+                "The cases come from the model's median and its 10th to 90th percentile band.",
+                "About this idea") if fc else None,
+            _trade_plan(fc, stake, info, horizon) if fc else None,
+            *([] if queries.is_daily(horizon) else _trend_section(sym, trend_days)),
             html.H5("Recent forecasts", className="mt-3"),
             _history_table(queries.recent_forecasts(sym, model, horizon, 20)),
         ]

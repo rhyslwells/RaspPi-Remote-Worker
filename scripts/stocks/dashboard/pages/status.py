@@ -6,7 +6,7 @@ from dash import Input, Output, html
 
 from stocks.dashboard import components, queries
 
-dash.register_page(__name__, path="/status", name="Status", order=3)
+dash.register_page(__name__, path="/status", name="Status", order=4)
 
 layout = html.Div([html.Div(id="st-body")])
 

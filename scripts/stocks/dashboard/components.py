@@ -38,17 +38,25 @@ def ticker_select(component_id: str = "sym"):
     return _select(component_id, "Stock", options, options[0]["value"] if options else None, "mb-2 me-4")
 
 
+def default_horizon():
+    """A couple of days ahead if there is one (this is about holding, not day trading)."""
+    hs = queries.horizons()
+    return "1d:2" if "1d:2" in hs else (hs[0] if hs else None)
+
+
 def model_select(component_id: str = "model"):
     names = queries.models()
     options = [{"label": m, "value": m} for m in names]
-    default = next((m for m in names if m != "naive"), names[0] if names else None)
+    h = default_horizon()
+    default = (queries.best_model(h) if h else None) or next(
+        (m for m in names if m != "naive"), names[0] if names else None)
     return _select(component_id, "Model", options, default, "mb-2 me-4")
 
 
 def horizon_select(component_id: str = "horizon"):
     hs = queries.horizons()
     options = [{"label": queries.horizon_label(h), "value": h} for h in hs]
-    return _select(component_id, "Horizon", options, hs[0] if hs else None, "mb-2")
+    return _select(component_id, "Hold for", options, default_horizon(), "mb-2")
 
 
 def tile(label: str, value: str, sub: str = "", colour: str = "") -> dbc.Col:
@@ -90,6 +98,22 @@ def style(fig: go.Figure, height: int = 380, ytitle: str = "") -> go.Figure:
         hovermode="x unified",
         font=dict(size=12),
     )
+    return fig
+
+
+def now_line(fig: go.Figure, x, until=None) -> go.Figure:
+    """
+    Mark "now" on a time axis: a vertical line at ``x`` with the past to its left. When
+    ``until`` is given, the stretch from now to there is tinted as forecast territory.
+    Drawn with shapes in paper coordinates so it works on date and category axes.
+    """
+    if until is not None:
+        fig.add_shape(type="rect", x0=x, x1=until, y0=0, y1=1, xref="x", yref="paper", layer="below",
+                      fillcolor="rgba(120,144,156,0.12)", line_width=0)
+    fig.add_shape(type="line", x0=x, x1=x, y0=0, y1=1, xref="x", yref="paper",
+                  line=dict(color="#78909c", width=1.5, dash="dash"))
+    fig.add_annotation(x=x, y=1, xref="x", yref="paper", text="Now", showarrow=False, yanchor="bottom",
+                       font=dict(size=11, color="#78909c"))
     return fig
 
 

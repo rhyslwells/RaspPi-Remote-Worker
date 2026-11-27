@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
 from stocks.collector import config, db
@@ -69,14 +70,36 @@ def models() -> list:
 
 
 def horizons() -> list:
+    """
+    Horizon keys 'bar_size:bars', daily ones first (shortest first), then 5-minute.
+    A key like '1d:5' is five daily bars ahead; '5m:12' is twelve 5-minute bars ahead.
+    """
     with _conn() as c:
-        return [r[0] for r in c.execute("SELECT DISTINCT horizon_bars FROM forecasts ORDER BY 1")]
+        rows = c.execute("SELECT DISTINCT bar_size, horizon_bars FROM forecasts").fetchall()
+    rows = sorted(((r[0], r[1]) for r in rows), key=lambda r: (r[0] != "1d", r[1]))
+    return [f"{size}:{n}" for size, n in rows]
 
 
-def horizon_label(bars: int) -> str:
-    minutes = bars * 5
+def parse_horizon(key) -> tuple:
+    size, _, n = str(key).partition(":")
+    return size, int(n)
+
+
+_DAY_NAMES = {1: "1 day", 2: "2 days", 5: "1 week", 10: "2 weeks", 21: "1 month"}
+
+
+def horizon_label(key) -> str:
+    size, n = parse_horizon(key)
+    if size == "1d":
+        name = _DAY_NAMES.get(n, f"{n} days")
+        return name if name == f"{n} days" or n == 1 else f"{name} ({n} trading days)"
+    minutes = n * 5
     text = f"{minutes // 60} h" if minutes % 60 == 0 else f"{minutes} min"
-    return f"{bars} bars ({text})"
+    return f"{text} ({n} bars)"
+
+
+def is_daily(key) -> bool:
+    return parse_horizon(key)[0] == "1d"
 
 
 # --- freshness ---------------------------------------------------------------------
@@ -131,44 +154,71 @@ def bars_1d(symbol: str, days: int) -> pd.DataFrame:
     return pd.DataFrame([dict(r) for r in rows], columns=["date", "open", "high", "low", "close", "volume"])
 
 
+def trend(symbol: str, days: int) -> dict:
+    """
+    What the daily closes did over the last ``days`` calendar days (descriptive, not a
+    forecast): change, fitted trend per day, position in the range, daily volatility and
+    a short moving average. Returns {} with fewer than 3 daily bars.
+    """
+    df = bars_1d(symbol, days)
+    if len(df) < 3:
+        return {}
+    close = df["close"].astype(float)
+    x = np.arange(len(df))
+    slope, intercept = np.polyfit(x, np.log(close), 1)
+    daily = close.pct_change().dropna()
+    lo, hi = float(close.min()), float(close.max())
+    return {
+        "df": df.assign(fitted=np.exp(intercept + slope * x), ma=close.rolling(5, min_periods=1).mean()),
+        "n": len(df), "first": float(close.iloc[0]), "last": float(close.iloc[-1]),
+        "change": float(close.iloc[-1] / close.iloc[0] - 1),
+        "trend_per_day": float(np.exp(slope) - 1),
+        "range_pos": (float(close.iloc[-1]) - lo) / (hi - lo) if hi > lo else 0.5,
+        "high": hi, "low": lo, "vol": float(daily.std()) if len(daily) > 1 else None,
+    }
+
+
 def to_local(ts_utc: str, tz: str) -> datetime:
     return parse_ts(ts_utc).astimezone(ZoneInfo(tz)).replace(tzinfo=None)
 
 
 # --- forecasts ---------------------------------------------------------------------
 
-def latest_forecast(symbol: str, model: str, horizon: int):
+def latest_forecast(symbol: str, model: str, horizon: str):
+    size, n = parse_horizon(horizon)
     with _conn() as c:
         row = c.execute(
-            "SELECT * FROM forecasts WHERE symbol=? AND model=? AND horizon_bars=? "
+            "SELECT * FROM forecasts WHERE symbol=? AND model=? AND bar_size=? AND horizon_bars=? "
             "ORDER BY issued_at DESC LIMIT 1",
-            (symbol, model, horizon),
+            (symbol, model, size, n),
         ).fetchone()
     return dict(row) if row else None
 
 
-def recent_forecasts(symbol: str, model: str, horizon: int, limit: int = 20) -> list:
+def recent_forecasts(symbol: str, model: str, horizon: str, limit: int = 20) -> list:
     """Newest first, with the score if there is one (pending forecasts have status None)."""
+    size, n = parse_horizon(horizon)
     with _conn() as c:
         rows = c.execute(
             "SELECT f.issued_at, f.target_ts, f.last_close, f.pred_close, f.q10, f.q90, f.p_up, "
             "f.direction, e.actual_close, e.actual_return, e.direction_hit, e.pnl_gbp, e.status "
             "FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
-            "WHERE f.symbol=? AND f.model=? AND f.horizon_bars=? ORDER BY f.issued_at DESC LIMIT ?",
-            (symbol, model, horizon, limit),
+            "WHERE f.symbol=? AND f.model=? AND f.bar_size=? AND f.horizon_bars=? "
+            "ORDER BY f.issued_at DESC LIMIT ?",
+            (symbol, model, size, n, limit),
         ).fetchall()
     return [dict(r) for r in rows]
 
 
-def _scored(symbol, model: str, horizon: int) -> pd.DataFrame:
+def _scored(symbol, model: str, horizon: str) -> pd.DataFrame:
     """Scored rows (trade placed or no trade) for a model; all tickers when symbol is None."""
     sql = (
         "SELECT f.symbol, f.issued_at, f.target_ts, f.direction, e.status, e.pnl_gbp, "
         "e.direction_hit, e.baseline_long_pnl_gbp, e.in_band, e.abs_error, e.stake_gbp, e.cost_bps "
         "FROM forecasts f JOIN forecast_evals e ON e.forecast_id = f.id "
-        "WHERE f.model=? AND f.horizon_bars=? AND e.status IN ('scored','no_trade')"
+        "WHERE f.model=? AND f.bar_size=? AND f.horizon_bars=? AND e.status IN ('scored','no_trade')"
     )
-    args = [model, horizon]
+    args = [model, *parse_horizon(horizon)]
     if symbol:
         sql += " AND f.symbol=?"
         args.append(symbol)
@@ -180,7 +230,7 @@ def _scored(symbol, model: str, horizon: int) -> pd.DataFrame:
     return pd.DataFrame([dict(r) for r in rows], columns=cols)
 
 
-def track_record(symbol, model: str, horizon: int) -> dict:
+def track_record(symbol, model: str, horizon: str) -> dict:
     """
     How the model's forecasts scored. Returns counts, hit rate with a Wilson interval,
     net P&L per trade and in total, and the same windows for always-long and naive.
@@ -211,7 +261,7 @@ def track_record(symbol, model: str, horizon: int) -> dict:
     return out
 
 
-def equity_curves(symbol, model: str, horizon: int) -> dict:
+def equity_curves(symbol, model: str, horizon: str) -> dict:
     """Cumulative net P&L over target time: the model, always-long and naive."""
     df = _scored(symbol, model, horizon)
     if df.empty:
@@ -229,7 +279,7 @@ def equity_curves(symbol, model: str, horizon: int) -> dict:
     return curves
 
 
-def stake_simulation(symbol, model: str, horizon: int, stake: float, days) -> dict:
+def stake_simulation(symbol, model: str, horizon: str, stake: float, days) -> dict:
     """
     Replay every scored forecast whose target time falls in the last ``days`` days
     (all history when None) as a trade of ``stake`` £ each, for the model, always-long
@@ -275,7 +325,7 @@ def stake_simulation(symbol, model: str, horizon: int, stake: float, days) -> di
     return out
 
 
-def leaderboard(horizon: int) -> list:
+def leaderboard(horizon: str) -> list:
     """One row per model for a horizon, all tickers pooled."""
     out = []
     for m in models():
@@ -285,7 +335,18 @@ def leaderboard(horizon: int) -> list:
     return sorted(out, key=lambda r: (r["mean_pnl"] is None, -(r["mean_pnl"] or 0)))
 
 
-def per_symbol_table(model: str, horizon: int) -> list:
+def best_model(horizon: str):
+    """
+    The model to default to: highest net P&L per trade among real (non-naive) models with
+    at least MIN_SAMPLE scored trades. None when no model qualifies yet.
+    """
+    for row in leaderboard(horizon):
+        if row["model"] != "naive" and row["n_trades"] >= config.MIN_SAMPLE and row["mean_pnl"] is not None:
+            return row["model"]
+    return None
+
+
+def per_symbol_table(model: str, horizon: str) -> list:
     out = []
     for s in symbols():
         rec = track_record(s["yahoo"], model, horizon)
@@ -344,12 +405,13 @@ def wilson(hits: int, n: int, z: float = 1.96):
     return max(0.0, centre - half), min(1.0, centre + half)
 
 
-def scenarios(fc: dict) -> list:
+def scenarios(fc: dict, stake: float = None) -> list:
     """
-    What a stake would do at the forecast's low (q10), middle (median) and high (q90)
-    outcomes, long and short, after the assumed trading cost.
+    What a stake (default: the configured one) would do at the forecast's low (q10),
+    middle (median) and high (q90) outcomes, long and short, after the assumed trading cost.
     """
-    stake, cost = config.STAKE_GBP, config.STAKE_GBP * config.COST_BPS / 10_000
+    stake = config.STAKE_GBP if not stake else stake
+    cost = stake * config.COST_BPS / 10_000
     out = []
     for label, price in (("Low (q10)", fc["q10"]), ("Middle (median)", fc["pred_close"]), ("High (q90)", fc["q90"])):
         if price is None:
@@ -358,6 +420,70 @@ def scenarios(fc: dict) -> list:
         out.append({"case": label, "price": price, "move": move,
                     "long": stake * move - cost, "short": -stake * move - cost})
     return out
+
+
+def trade_idea(fc: dict, stake: float = None):
+    """
+    The forecast as a trade plan: open at the last close when the forecast was issued,
+    close at the target time. Returns None for a no-trade call. ``p_win`` is the model's
+    chance that the price ends on the right side of the entry (up for a long, down for a
+    short). The three cases are the model's own optimistic, expected (median) and
+    pessimistic outcomes (10% chance of better or worse than the outer two), net of cost.
+    """
+    if fc["direction"] not in ("long", "short"):
+        return None
+    stake = config.STAKE_GBP if not stake else stake
+    cost = stake * config.COST_BPS / 10_000
+    sign = 1 if fc["direction"] == "long" else -1
+    p_up = fc["p_up"]
+    # For a long the high price is the good case; for a short the low price is.
+    good, bad = ("q90", "q10") if sign == 1 else ("q10", "q90")
+    cases = []
+    for label, key in (("Optimistic (1 in 10 chance of better)", good), ("Expected (median)", "pred_close"),
+                       ("Pessimistic (1 in 10 chance of worse)", bad)):
+        price = fc[key]
+        if price is None:
+            continue
+        move = price / fc["last_close"] - 1
+        cases.append({"case": label, "price": price, "move": move, "pnl": sign * stake * move - cost})
+    return {
+        "action": "Buy" if sign == 1 else "Sell short", "sign": sign, "entry": fc["last_close"],
+        "stake": stake, "cost": cost, "p_win": None if p_up is None else (p_up if sign == 1 else 1 - p_up),
+        "cases": cases,
+    }
+
+
+def suggestions(model: str, horizon: str, stake: float = None) -> dict:
+    """
+    Upcoming trade ideas across every stock: each stock's latest forecast for this model and
+    horizon, if it has not been scored yet and its target time is still ahead. Returns
+    {"trades": [...best expected profit first], "no_trade": [tickers]}; each trade row
+    carries the forecast, the stock's details and its trade idea.
+    """
+    size, n = parse_horizon(horizon)
+    now = _utc_now().strftime(FMT)
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT f.* FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
+            "WHERE f.model=? AND f.bar_size=? AND f.horizon_bars=? AND e.forecast_id IS NULL AND f.target_ts > ? "
+            "AND f.issued_at = (SELECT max(f2.issued_at) FROM forecasts f2 WHERE f2.symbol = f.symbol "
+            "AND f2.model = f.model AND f2.bar_size = f.bar_size AND f2.horizon_bars = f.horizon_bars)",
+            (model, size, n, now),
+        ).fetchall()
+    info = {s["yahoo"]: s for s in symbols()}
+    trades, no_trade = [], []
+    for r in rows:
+        fc = dict(r)
+        sym = info.get(fc["symbol"], {"yahoo": fc["symbol"], "ticker": fc["symbol"], "exchange": "",
+                                      "currency": "", "tz": "UTC"})
+        idea = trade_idea(fc, stake)
+        if idea is None:
+            no_trade.append(sym["ticker"])
+            continue
+        expected = idea["cases"][1]["pnl"] if len(idea["cases"]) > 1 else None
+        trades.append({"fc": fc, "sym": sym, "idea": idea, "expected": expected})
+    trades.sort(key=lambda t: (t["expected"] is None, -(t["expected"] or 0)))
+    return {"trades": trades, "no_trade": sorted(no_trade)}
 
 
 def verdict(fc, rec: dict) -> dict:

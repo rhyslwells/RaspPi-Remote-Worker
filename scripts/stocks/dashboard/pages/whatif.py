@@ -2,17 +2,18 @@
 
 import dash
 import dash_bootstrap_components as dbc
+import pandas as pd
 import plotly.graph_objects as go
 from dash import Input, Output, dcc, html
 
 from stocks.collector import config
 from stocks.dashboard import components, queries
 
-dash.register_page(__name__, path="/what-if", name="What if", order=2)
+dash.register_page(__name__, path="/what-if", name="What if", order=3)
 
 ALL = "ALL"
 FRAMES = [("Last day", 1), ("Last 3 days", 3), ("Last week", 7), ("Last 2 weeks", 14),
-          ("Last month", 30), ("All stored history", 0)]
+          ("Last month", 30), ("Last 3 months", 90), ("Last year", 365), ("All stored history", 0)]
 
 
 def _control(label, child):
@@ -39,7 +40,7 @@ def layout():
                                                               persistence_type="local", style={"width": "7rem"})),
                     _control("Time frame", dcc.Dropdown(id="w-frame", options=[{"label": l, "value": d}
                                                                               for l, d in FRAMES],
-                                                       value=7, clearable=False, persistence=True,
+                                                       value=90, clearable=False, persistence=True,
                                                        persistence_type="local", className="control-box")),
                 ],
                 className="d-flex flex-wrap align-items-center",
@@ -91,6 +92,7 @@ def body(sym, model, horizon, stake, frame, _marker):
         fig.add_trace(go.Scatter(x=series.index, y=series.values, mode="lines", name=name,
                                  line=dict(dash="solid" if name == model else "dot")))
     fig = components.style(fig, 340, "cumulative net P&L (£)")
+    components.now_line(fig, pd.Timestamp.now(tz="UTC"))
     where = "all stocks" if sym == ALL else queries.symbol_info(sym)["ticker"]
     first, last = sim["first"].replace("T", " ")[:16], sim["last"].replace("T", " ")[:16]
     return html.Div(
