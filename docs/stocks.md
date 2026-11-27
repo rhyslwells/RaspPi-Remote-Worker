@@ -4,7 +4,7 @@
 
 ## Status
 
-Feature 1 (collector) is built. The dashboard is built too (it reads forecast tables that nothing fills yet, so it only shows real bars on the Prices and Status pages until the forecaster, evaluator and trainer exist). Neither is served on the Pi yet, and the forecaster, evaluator and trainer are not built. Where things stand and what is next: `debug/stocks/progress.md` (local, gitignored).
+Feature 1 (collector) is built. The dashboard is built too (it reads forecast tables that nothing fills yet, so it only shows real bars on the Decide price chart and the Status page until the forecaster, evaluator and trainer exist). Neither is served on the Pi yet, and the forecaster, evaluator and trainer are not built. Where things stand and what is next: `debug/stocks/progress.md` (local, gitignored).
 
 ## Watchlist
 
@@ -32,7 +32,8 @@ Timers: `stocks-fetch` Mon-Fri 17:15 and 22:15 UK, `stocks-backup` Sundays 04:00
 
 - **Decide**: pick a stock, model and horizon. Shows the latest forecast, a verdict, what a £10 stake would do in the low, middle and high case, and the model's track record on that stock.
 - **Models**: leaderboard per horizon and per stock, with a "too few to judge" flag under 100 scored forecasts.
-- **Prices** and **Status**: the collected bars, coverage per stock, model versions and collector runs.
+- **What if**: pick a stock (or all), model, horizon, stake per trade and time frame (day to all history) and see the net result, return on the money staked, win count, best and worst trade, worst dip and a cumulative P&L curve against always-long and naive. It replays scored forecasts, so it needs forecasts to exist.
+- **Status**: bars per stock, model versions and collector runs. The recent price chart is on Decide.
 
 The verdict says a trade is backed only if the model has at least 100 scored trades that are positive after the assumed cost (`COST_BPS`) and ahead of always-long on the same windows. It is an experiment, not financial advice. Needs Dash (the `grid` extra).
 

@@ -99,11 +99,16 @@ def _history_table(rows):
     Input("sym", "value"), Input("model", "value"), Input("horizon", "value"), Input("latest", "data"),
 )
 def body(sym, model, horizon, _marker):
-    if not (sym and model and horizon):
-        return components.empty(
-            "No forecasts in the database yet. Bars are being collected; forecasts start with the "
-            "forecaster. Use the Prices page meanwhile, or python debug_stocks.py --demo to see this page filled."
-        )
+    if sym and not (model and horizon):
+        # Bars exist but no forecasts yet: still show the price chart.
+        return html.Div([
+            components.empty("No forecasts in the database yet; they start with the forecaster. "
+                             "Run python debug_stocks.py --demo to see the forecast panels filled."),
+            html.H5(f"{queries.symbol_info(sym)['ticker']}: recent prices"),
+            dash.dcc.Graph(figure=_chart(sym, None), config={"displayModeBar": False}),
+        ])
+    if not sym:
+        return components.empty("No tickers in the database yet. Run the collector.")
     info = queries.symbol_info(sym)
     fc = queries.latest_forecast(sym, model, horizon)
     rec = queries.track_record(sym, model, horizon)

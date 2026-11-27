@@ -13,7 +13,7 @@ Open http://127.0.0.1:8052. Edits to scripts/stocks/dashboard/ reload automatica
 Local only: nothing is deployed, and the demo data lives in data/ (gitignored).
 
 The dashboard is feature 5 (debug/stocks/05-reporting). Real forecasts do not exist yet, so
-only the Prices and Status pages show real data; --demo fills the rest with synthetic data.
+only the Decide price chart and the Status page show real data; --demo fills the rest with synthetic data.
 """
 
 import os
@@ -33,6 +33,12 @@ use_real = (
 )
 if use_real:
     os.environ.pop("STOCKS_DB", None)
+    # The dashboard opens the database read-only and never migrates it, so a database
+    # collected before the forecast tables existed would fail every forecast query.
+    # Opening it writable once applies any missing (additive) migrations.
+    from stocks.collector import db as _db
+
+    _db.connect().close()
 else:
     demo = ROOT / "data" / "stocks_demo.db"
     os.environ["STOCKS_DB"] = str(demo)

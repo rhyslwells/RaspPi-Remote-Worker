@@ -229,6 +229,52 @@ def equity_curves(symbol, model: str, horizon: int) -> dict:
     return curves
 
 
+def stake_simulation(symbol, model: str, horizon: int, stake: float, days) -> dict:
+    """
+    Replay every scored forecast whose target time falls in the last ``days`` days
+    (all history when None) as a trade of ``stake`` £ each, for the model, always-long
+    and naive. P&L and cost are both proportional to the stake, so the stored per-row
+    P&L (made at the stored stake) is just rescaled. Returns {} when nothing is scored.
+    """
+    df = _scored(symbol, model, horizon)
+    since = None if not days else (_utc_now() - timedelta(days=days)).strftime(FMT)
+    if since:
+        df = df[df["target_ts"] >= since]
+    if df.empty:
+        return {}
+    scale = stake / df["stake_gbp"]
+    df = df.assign(pnl=df["pnl_gbp"] * scale, long_pnl=df["baseline_long_pnl_gbp"] * scale)
+    trades = df[df["status"] == "scored"]
+    n = len(trades)
+    curve = df.assign(t=pd.to_datetime(df["target_ts"], utc=True)).groupby("t")["pnl"].sum().cumsum()
+    drawdown = float((curve.cummax().clip(lower=0) - curve).max()) if len(curve) else 0.0
+    out = {
+        "stake": stake, "first": df["target_ts"].min(), "last": df["target_ts"].max(),
+        "n_scored": len(df), "n_trades": n, "n_no_trade": len(df) - n,
+        "staked": n * stake,
+        "net": float(trades["pnl"].sum()) if n else 0.0,
+        "wins": int((trades["pnl"] > 0).sum()) if n else 0,
+        "best": float(trades["pnl"].max()) if n else None,
+        "worst": float(trades["pnl"].min()) if n else None,
+        "always_long": float(df["long_pnl"].sum()),
+        "max_drawdown": drawdown,
+        "curves": {model: curve, "Always long": df.assign(t=pd.to_datetime(df["target_ts"], utc=True))
+                   .groupby("t")["long_pnl"].sum().cumsum()},
+        "naive": None,
+    }
+    if model != "naive":
+        naive = _scored(symbol, "naive", horizon)
+        if since:
+            naive = naive[naive["target_ts"] >= since]
+        if len(naive):
+            ncurve = (naive.assign(t=pd.to_datetime(naive["target_ts"], utc=True),
+                                   pnl=naive["pnl_gbp"].fillna(0) * stake / naive["stake_gbp"])
+                      .groupby("t")["pnl"].sum().cumsum())
+            out["curves"]["naive"] = ncurve
+            out["naive"] = float(ncurve.iloc[-1])
+    return out
+
+
 def leaderboard(horizon: int) -> list:
     """One row per model for a horizon, all tickers pooled."""
     out = []
