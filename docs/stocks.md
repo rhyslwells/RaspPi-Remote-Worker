@@ -32,8 +32,10 @@ Timers: `stocks-fetch` Mon-Fri 17:15 and 22:15 UK, `stocks-backup` Sundays 04:00
 
 ## Install on the Pi
 
+From the web page (no SSH): Pi tab, `git_pull_update`, then `restart_pi` mode `web` if it says restart needed, then `pi_sync` with action `dependencies`, then `pi_sync` with action `install_stocks`. `pi_sync` status lists the timers. Over SSH the same thing is:
+
 ```
-uv sync --extra stocks
+uv sync --locked --extra grid --extra stocks
 bash scripts/stocks/deploy/install_stocks.sh
 ```
 

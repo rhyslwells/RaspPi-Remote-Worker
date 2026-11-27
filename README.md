@@ -67,6 +67,7 @@ scripts/
   test_connection.py       checks sheet access
   prime_hunter.py          example task with parameters
   git_pull_update.py       pulls the latest code on the Pi from a sheet cell
+  pi_sync.py               Install packages and grid/stocks timers from the web page
   pulse_monitor.py         Pi health snapshot (temperature, disk, memory) to a sheet tab and SQLite
   other-ideas.py           notes for future scripts (not runnable)
 docs/                  setup, reference, ideas, improvements

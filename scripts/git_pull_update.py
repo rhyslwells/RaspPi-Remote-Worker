@@ -31,10 +31,18 @@ DESCRIPTION = (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VERSION_PATTERN = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
 DEPENDENCY_FILES = ("pyproject.toml", "uv.lock")
+# uv sync removes packages that are not selected, so a plain sync would strip the
+# grid dashboard and stocks collector packages. Keep these in step with pyproject.toml.
+SYNC_EXTRAS = ("grid", "stocks")
 RESTART_PREFIXES = ("scripts/runner.py", "scripts/utils/")
 # The web UI (remote-worker-web.service) loads scripts/web/ once at start. It also
 # imports scripts/utils/ and pulse_monitor.py, so those restart it too.
 WEB_RESTART_PREFIXES = ("scripts/web/", "scripts/utils/", "scripts/pulse_monitor.py")
+# A pull that changes these folders needs the installer re-run (pi_sync) to take effect.
+TIMER_DIRS = {
+    "scripts/stocks/deploy/": "install_stocks",
+    "scripts/grid/deploy/": "install_grid",
+}
 MAX_LISTED_FILES = 40
 # The systemd unit sets PATH to the venv's bin only, so git in /usr/bin is not found
 FALLBACK_DIRS = ("/usr/local/bin", "/usr/bin", "/bin")
@@ -108,14 +116,19 @@ def main():
                 return (False, "Pulled, but uv not found", "Run `uv sync` manually")
             # --locked never rewrites uv.lock, so a stale lock fails loudly
             # instead of dirtying the checkout and breaking the next pull
-            sync = _run([uv, "sync", "--locked"], timeout=600)
+            extras = [arg for name in SYNC_EXTRAS for arg in ("--extra", name)]
+            sync = _run([uv, "sync", "--locked", *extras], timeout=600)
             if sync.returncode != 0:
                 return (
                     False,
                     "Pulled, but uv sync failed (run `uv lock` and push?)",
                     sync.stderr.strip()[-1500:],
                 )
-            notes.append("Dependencies synced")
+            notes.append("Dependencies synced (extras: " + ", ".join(SYNC_EXTRAS) + ")")
+
+        for prefix, action in TIMER_DIRS.items():
+            if any(f.startswith(prefix) for f in changed):
+                notes.append(f"Timer units changed: run pi_sync with action {action}")
 
         runner_restart = any(f.startswith(RESTART_PREFIXES) for f in changed)
         web_restart = any(f.startswith(WEB_RESTART_PREFIXES) for f in changed)
