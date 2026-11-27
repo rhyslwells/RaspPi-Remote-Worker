@@ -1,6 +1,6 @@
 [project]
 name = "remote-worker"
-version = "0.9.3"
+version = "0.10.0"
 description = "Raspberry Pi Remote Worker - Google Sheets task runner"
 requires-python = ">=3.10"
 
@@ -21,6 +21,9 @@ grid = [
     "dash-bootstrap-components>=1.6.0",
     "plotly>=5.22.0",
     "gunicorn>=22.0.0",
+]
+stocks = [
+    "yfinance>=0.2.54",
 ]
 dev = [
     "pytest>=7.0.0",

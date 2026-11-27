@@ -124,8 +124,10 @@ pre {
     <span id="conn" class="conn">connecting</span>
   </div>
   <div id="tabs" class="seg tabs">
-    <button type="button" class="ghost" data-tab="scripts" onclick="setTab('scripts')">Scripts</button>
-    <button type="button" class="ghost" data-tab="tools" onclick="setTab('tools')">Pi tools</button>
+    <button type="button" class="ghost" data-tab="general" onclick="setTab('general')">General</button>
+    <button type="button" class="ghost" data-tab="pi" onclick="setTab('pi')">Pi</button>
+    <button type="button" class="ghost" data-tab="grid" onclick="setTab('grid')">Grid</button>
+    <button type="button" class="ghost" data-tab="stocks" onclick="setTab('stocks')">Stocks</button>
   </div>
 </header>
 
@@ -480,19 +482,18 @@ async function refreshHealth() {
 }
 
 // --- history and refresh loop --------------------------------------------------
-// Two views: the scripts that do real work, and the Pi's own housekeeping tools.
-// Display order is the order of this list; scripts not listed go last under "Scripts".
-const TOOLS = ["test_connection", "git_pull_update", "restart_pi", "db_report"];
-const MAIN = ["prime_hunter", "pulse_monitor"];
-const ORDER = [...TOOLS, ...MAIN];
-let tab = "scripts";
+// Four tabs. Each script says which one it belongs on (SECTION in the script file).
+// Within a tab, scripts are shown in the order of this list, then the rest by name.
+const TABS = ["general", "pi", "grid", "stocks"];
+const ORDER = ["test_connection", "git_pull_update", "restart_pi", "db_report", "prime_hunter"];
+let tab = "general";
 let historyRows = [];
 function orderOf(name) { const i = ORDER.indexOf(name); return i < 0 ? ORDER.length : i; }
-function inTab(name, t) { return TOOLS.includes(name) === (t === "tools"); }
+function inTab(name, t) { return !!cards[name] && cards[name].info.section === t; }
 
 function applyTab() {
   for (const [name, card] of Object.entries(cards)) card.el.hidden = !inTab(name, tab);
-  document.getElementById("health").hidden = tab !== "tools";
+  document.getElementById("health").hidden = tab !== "pi";
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === tab);
   renderHistory(historyRows);
 }
@@ -501,7 +502,7 @@ function setTab(t) {
   try { localStorage.setItem("tab", t); } catch (e) {}
   applyTab();
 }
-try { tab = localStorage.getItem("tab") === "tools" ? "tools" : "scripts"; } catch (e) {}
+try { const t = localStorage.getItem("tab"); if (TABS.includes(t)) tab = t; } catch (e) {}
 
 function renderHistory(rows) {
   rows = rows.filter(r => inTab(r.script, tab)).slice(0, 15);

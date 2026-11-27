@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from utils.control_panel import ControlPanel
 
 # Parameters shown as form fields in the web UI (see utils/params.py).
+SECTION = "pi"  # tab on the web page: general, pi, grid or stocks
 DESCRIPTION = (
     "Restarts the Remote Worker runner service, or reboots the whole Pi. The restart is "
     "scheduled a moment after this script finishes, so its result is recorded first. A "

@@ -1,0 +1,17 @@
+[Unit]
+Description=Stocks collector job: %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__REPO__
+ExecStart=__REPO__/.venv/bin/python3 scripts/stocks/collect.py %i
+TimeoutStartSec=900
+# The collector only needs to write to data/ and logs/.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=__REPO__/data __REPO__/logs

@@ -87,7 +87,7 @@ It replaces the System Health tab and chart in the Sheet. The background timer n
 
 ## Behaviour (built)
 
-- **Script list:** every `scripts/*.py` that defines `main` (or the legacy `test_sheet_connection`), except `runner`, `run_script` and `pulse_monitor` (which runs from the timer, not the page). The files are read, not imported, so `PARAMS`, `CONFIRM` and `TIMEOUT_S` must be plain literal values. Today that is the same set as the Config sheet: `db_report`, `git_pull_update`, `prime_hunter`, `pulse_monitor`, `restart_pi`, `test_connection`.
+- **Script list:** every `scripts/*.py` that defines `main` (or the legacy `test_sheet_connection`), except `runner`, `run_script` and `pulse_monitor` (which runs from the timer, not the page). The files are read, not imported, so `PARAMS`, `CONFIRM` and `TIMEOUT_S` must be plain literal values. The page has four tabs, General, Pi, Grid and Stocks. A script picks its tab with a literal `SECTION = "general" | "pi" | "grid" | "stocks"` (default `general`); the Pi tab also shows the health card. Pi: `git_pull_update`, `restart_pi`. General: `db_report`, `prime_hunter`, `test_connection`. Grid: `grid_collect` (choose a collector job). Stocks: `stocks_collect` (choose a job and, for fetch, which tickers).
 - **Run:** one tap. Scripts that set `CONFIRM` show an "Are you sure?" box, and the server refuses to run them without confirmation. The values used are remembered per script.
 - **Stop:** ends the script and its child processes and records the run as failed ("Stopped by user"). The state shows as "stopped".
 - **Output:** shown inside each script's own card, live while running (the page polls), kept per run. Tapping a run in Recent runs opens it in that script's card. The last 20 runs and logs per script are kept.
@@ -116,7 +116,7 @@ python debug_control.py              # http://127.0.0.1:8051
 python debug_control.py --sheet-log  # also write finished runs to the Sheet Log tab
 ```
 
-It serves `http://127.0.0.1:8051` (localhost only) and reloads when `scripts/web/` changes, like `debug_ui.py` does for the grid dashboard. There is no demo mode: it runs the real scripts on the laptop and records into the real `data/` folder, as the Pi does. On a laptop:
+It serves `http://127.0.0.1:8051` (localhost only) and reloads when `scripts/web/` changes, like `debug_grid.py` does for the grid dashboard. There is no demo mode: it runs the real scripts on the laptop and records into the real `data/` folder, as the Pi does. On a laptop:
 
 - `restart_pi` does nothing (it only works on Linux).
 - `git_pull_update` really runs `git pull --ff-only` in this repository, after the "Are you sure?" box.

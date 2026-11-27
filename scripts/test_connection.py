@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from utils.control_panel import ControlPanel, ScriptStatus
 
+SECTION = "general"  # tab on the web page: general, pi, grid or stocks
 DESCRIPTION = (
     "Checks that this machine can reach and sign in to the Google Sheet, and that the "
     "Config and Log tabs open. Use it to confirm the credentials and network are "

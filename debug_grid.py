@@ -2,9 +2,9 @@
 """
 Run the grid dashboard locally with hot reload, for trying UI changes.
 
-    python debug_ui.py            # real data in data/grid.db (demo data if that is missing)
-    python debug_ui.py --demo     # synthetic demo data (seeded automatically if missing)
-    python debug_ui.py --reseed   # rebuild the demo data first (implies --demo)
+    python debug_grid.py          # real data in data/grid.db (demo data if that is missing)
+    python debug_grid.py --demo   # synthetic demo data (seeded automatically if missing)
+    python debug_grid.py --reseed # rebuild the demo data first (implies --demo)
 
 Fill data/grid.db with real data (public Elexon and Octopus APIs, gitignored):
     python scripts/grid/collect.py backfill --from 2026-10-16 --to 2026-11-15

@@ -56,7 +56,7 @@ python scripts/grid/seed_demo.py                       # 14 days, all regions, p
 GRID_DB=data/grid_demo.db python scripts/grid/dashboard/app.py
 ```
 
-PowerShell: `$env:GRID_DB="data/grid_demo.db"; python scripts/grid/dashboard/app.py`, then open http://127.0.0.1:8050. `python debug_ui.py` runs the dashboard with hot reload against `data/grid.db` (or `--demo` for the synthetic file). To fill `data/grid.db` with real data, run `python scripts/grid/collect.py backfill --from D --to D` (reads the public APIs, writes `data/grid.db`) and start the dashboard without `GRID_DB`.
+PowerShell: `$env:GRID_DB="data/grid_demo.db"; python scripts/grid/dashboard/app.py`, then open http://127.0.0.1:8050. `python debug_grid.py` runs the dashboard with hot reload against `data/grid.db` (or `--demo` for the synthetic file). To fill `data/grid.db` with real data, run `python scripts/grid/collect.py backfill --from D --to D` (reads the public APIs, writes `data/grid.db`) and start the dashboard without `GRID_DB`.
 
 ## Dashboard
 

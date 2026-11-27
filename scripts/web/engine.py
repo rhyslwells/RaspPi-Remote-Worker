@@ -58,6 +58,7 @@ EXCLUDED = {"runner", "run_script", "pulse_monitor"}
 KEEP_RUNS = 20            # logs and history kept per script
 DEFAULT_TIMEOUT_S = 1800  # a script can override with TIMEOUT_S
 STOP_GRACE_S = 5          # SIGTERM first, SIGKILL after this (Linux)
+SECTIONS = ("general", "pi", "grid", "stocks")  # tabs on the page; a script picks one with SECTION
 ENTRY_POINTS = ("main", "test_sheet_connection")  # the second is test_connection's
 
 SCHEMA = """
@@ -146,8 +147,8 @@ def discover() -> Dict[str, dict]:
     Task scripts in TASK_DIR, read with ast so nothing is imported or executed.
 
     A script is listed if it defines main() (or the legacy test_sheet_connection())
-    and is not on the exclusion list. PARAMS, CONFIRM, TIMEOUT_S and DESCRIPTION must be
-    literals.
+    and is not on the exclusion list. PARAMS, CONFIRM, TIMEOUT_S, DESCRIPTION and SECTION (general, pi, grid or
+    stocks; the tab the script appears on, default general) must be literals.
     """
     found: Dict[str, dict] = {}
     for path in sorted(TASK_DIR.glob("*.py")):
@@ -164,6 +165,7 @@ def discover() -> Dict[str, dict]:
         confirm = None
         timeout = None
         about = None
+        section = "general"
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name in ENTRY_POINTS:
                 has_entry = True
@@ -184,6 +186,8 @@ def discover() -> Dict[str, dict]:
                     timeout = int(value)
                 elif key == "DESCRIPTION" and isinstance(value, str) and value.strip():
                     about = value.strip()
+                elif key == "SECTION" and value in SECTIONS:
+                    section = value
         if not has_entry:
             continue
 
@@ -197,6 +201,7 @@ def discover() -> Dict[str, dict]:
             "params": params,
             "confirm": confirm,
             "timeout": timeout or DEFAULT_TIMEOUT_S,
+            "section": section,
         }
     return found
 
@@ -346,6 +351,7 @@ def list_scripts() -> dict:
                 "description": info["description"],
                 "params": params,
                 "confirm": info["confirm"],
+                "section": info["section"],
                 "state": state,
                 "run_id": web["id"] if web is not None else None,
                 "last": None if last is None else {

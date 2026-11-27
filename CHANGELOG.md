@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.10.0 - 2026-11-27
+
+- New `scripts/stocks/` (first of five planned stocks features; specs in `debug/stocks/`): a collector that downloads 5-minute and daily bars for a 21-ticker watchlist from Yahoo Finance (`yfinance`, no key) into `data/stocks.db`. Modelled on `scripts/grid`: `collect.py fetch [--symbol T ...] [--dump T]`, one run per job at a time, every run recorded in `collector_runs`. A bad ticker is skipped; exit 1 only if no ticker returns data. Re-running is idempotent (upserts).
+- Timers `stocks-fetch` (Mon-Fri 17:15 and 22:15 UK, re-fetching the last 5 days so a missed run self-heals), `stocks-backup` (Sundays 04:00, SQLite online backup to `data/backups/`, newest 4 kept) and `stocks-prune`, installed with `bash scripts/stocks/deploy/install_stocks.sh`. Not installed on the Pi yet.
+- New optional extra `stocks` (`yfinance`). On the Pi: `uv sync --extra stocks`. AutoGluon is not added yet; it comes with the forecaster after a timing check on the Pi.
+- Web UI: the page now has four tabs, General, Pi, Grid and Stocks, instead of Scripts and Pi tools. A script picks its tab with `SECTION` (a literal, default `general`). New task scripts `grid_collect` and `stocks_collect` run one collector job on demand from the page (the timers still run them on schedule); the stocks one can fetch a chosen ticker.
+- `debug_ui.py` is renamed `debug_grid.py` (grid dashboard, port 8050); new `debug_stocks.py` is ready for the stocks dashboard (port 8052, exits with a message until it exists).
+- Verified against live Yahoo with `--dump`: UTC bar times, `.L` prices in pence, daily bars keyed by trading day.
+
 ## 0.9.3 - 2026-11-15
 
 - Pi health sampling is now a permanent background job instead of a script you start: `pulse-sample.timer` runs `pulse_monitor.py --sample --no-sheet` every 5 minutes from boot, so the health card and graph fill in by themselves and survive reboots. `install_web.sh` installs it (and stops the old temporary `pulse-monitor` timer). Run `bash scripts/web/deploy/install_web.sh` on the Pi after pulling.

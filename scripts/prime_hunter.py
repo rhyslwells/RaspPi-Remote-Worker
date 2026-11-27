@@ -18,6 +18,7 @@ from utils.control_panel import ControlPanel
 from utils.script_db import connect
 
 # Parameters shown as form fields in the web UI (see utils/params.py).
+SECTION = "general"  # tab on the web page: general, pi, grid or stocks
 DESCRIPTION = (
     "Finds every prime number between two whole numbers and stores the ones it has not "
     "seen before in its own database. A small example task that shows how parameters "

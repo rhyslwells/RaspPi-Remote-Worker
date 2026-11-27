@@ -1,0 +1,10 @@
+[Unit]
+Description=Trim stocks collector run history
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+Persistent=true
+Unit=stocks-collector@prune.service
+
+[Install]
+WantedBy=timers.target

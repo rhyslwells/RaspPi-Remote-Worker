@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""
+SQLite store for the stocks project (standard library only).
+
+One file, <repo>/data/stocks.db (WAL). The collector writes; later jobs write
+their own tables; the dashboard opens it read-only with ``connect_ro()``.
+Timestamps are UTC ISO 8601 ("2026-11-12T14:30:00Z"), bar start. Prices are
+stored raw as Yahoo returns them (.L tickers are in pence).
+
+Schema changes: append a new entry to MIGRATIONS. The version is stored in
+``PRAGMA user_version``. Never edit an entry that has already shipped.
+"""
+
+import logging
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterable, Optional
+
+from stocks.collector.config import DB_PATH
+
+logger = logging.getLogger(__name__)
+
+MIGRATIONS = [
+    # 1: bars and run history
+    """
+    CREATE TABLE symbols (
+        yahoo    TEXT PRIMARY KEY,       -- symbol used in the bar tables, e.g. VOD.L
+        ticker   TEXT NOT NULL,          -- as in the watchlist, e.g. VOD
+        exchange TEXT NOT NULL,
+        currency TEXT NOT NULL,          -- quote unit; GBp = pence
+        tz       TEXT NOT NULL
+    ) WITHOUT ROWID;
+
+    CREATE TABLE bars_5m (
+        symbol TEXT NOT NULL,
+        ts     TEXT NOT NULL,            -- UTC ISO 8601, bar start
+        open REAL, high REAL, low REAL, close REAL, volume REAL,
+        PRIMARY KEY (symbol, ts)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE bars_1d (
+        symbol TEXT NOT NULL,
+        date   TEXT NOT NULL,            -- exchange-local trading day
+        open REAL, high REAL, low REAL, close REAL, volume REAL,
+        PRIMARY KEY (symbol, date)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE collector_runs (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        job         TEXT NOT NULL,
+        started_at  TEXT NOT NULL,
+        finished_at TEXT,
+        duration_s  REAL,
+        success     INTEGER NOT NULL,
+        rows_written INTEGER,
+        error       TEXT
+    );
+    CREATE INDEX idx_runs_job_started ON collector_runs (job, started_at);
+    """,
+]
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version > len(MIGRATIONS):
+        raise RuntimeError(f"stocks.db is schema v{version}, code only knows v{len(MIGRATIONS)}")
+    for number in range(version + 1, len(MIGRATIONS) + 1):
+        logger.info("Migrating stocks.db to schema v%d", number)
+        conn.executescript(
+            f"BEGIN;\n{MIGRATIONS[number - 1]}\nPRAGMA user_version = {number};\nCOMMIT;"
+        )
+
+
+def connect(path: Optional[Path] = None) -> sqlite3.Connection:
+    """Open (creating and migrating if needed) the writable database."""
+    path = Path(path) if path else DB_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA busy_timeout=10000")
+    _migrate(conn)
+    return conn
+
+
+def connect_ro(path: Optional[Path] = None) -> sqlite3.Connection:
+    """Open the database read-only (for the dashboard). The file must exist."""
+    path = Path(path) if path else DB_PATH
+    conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=10000")
+    return conn
+
+
+def upsert(conn: sqlite3.Connection, table: str, rows: Iterable[dict]) -> int:
+    """
+    Insert rows, replacing the non-key columns of any existing row with the same
+    primary key. Returns the number of rows submitted. Does not commit; wrap a
+    job in ``with conn:``. Table and column names are checked against the schema.
+    """
+    rows = list(rows)
+    if not rows:
+        return 0
+    known = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+    ).fetchone()
+    if not known:
+        raise ValueError(f"Unknown table: {table!r}")
+    info = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    columns = [r["name"] for r in info]
+    pk = [r["name"] for r in sorted(info, key=lambda r: r["pk"]) if r["pk"]]
+    keys = list(rows[0].keys())
+    unknown = [k for k in keys if k not in columns]
+    if unknown:
+        raise ValueError(f"{table} has no column(s) {unknown}")
+    updates = [k for k in keys if k not in pk]
+    sql = f"INSERT INTO {table} ({', '.join(keys)}) VALUES ({', '.join('?' for _ in keys)})"
+    if updates:
+        sets = ", ".join(f"{k}=excluded.{k}" for k in updates)
+        sql += f" ON CONFLICT ({', '.join(pk)}) DO UPDATE SET {sets}"
+    else:
+        sql += " ON CONFLICT DO NOTHING"
+    conn.executemany(sql, [tuple(r[k] for k in keys) for r in rows])
+    return len(rows)
+
+
+def record_run(
+    conn: sqlite3.Connection, job: str, started_at: str, duration_s: float,
+    success: bool, rows_written: int = 0, error: Optional[str] = None,
+) -> None:
+    """Append a row to collector_runs and commit (call after the job's transaction)."""
+    with conn:
+        conn.execute(
+            "INSERT INTO collector_runs "
+            "(job, started_at, finished_at, duration_s, success, rows_written, error) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (job, started_at, utc_now(), round(duration_s, 2), int(success),
+             rows_written, error[:500] if error else None),
+        )
+
+
+if __name__ == "__main__":
+    c = connect()
+    print(f"{DB_PATH} schema v{c.execute('PRAGMA user_version').fetchone()[0]}")
+    c.close()

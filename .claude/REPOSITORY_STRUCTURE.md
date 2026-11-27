@@ -15,6 +15,10 @@ RaspPi-Remote-Worker/
 │   │   ├── collector/         # fetch (elexon, agile, gsp), store (data/grid.db), summarise, prune, CLI
 │   │   ├── dashboard/         # Dash app, queries.py, pages/
 │   │   └── deploy/            # systemd timers and install_grid.sh
+│   ├── stocks/                # Stock bar collector (own timers, not sheet-driven); see docs/stocks.md
+│   │   ├── collect.py
+│   │   ├── collector/         # config (watchlist), store (data/stocks.db), Yahoo fetch, CLI
+│   │   └── deploy/            # systemd timers and install_stocks.sh
 │   ├── other-ideas.py         # Notes for future scripts (not runnable)
 │   └── utils/
 │       ├── control_panel.py   # ControlPanel + ScriptStatus (all Sheets I/O)

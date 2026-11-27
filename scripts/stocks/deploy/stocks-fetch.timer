@@ -1,0 +1,16 @@
+[Unit]
+Description=Fetch stock bars after the LSE/Xetra close and after the US close
+
+[Timer]
+# Pi timezone must be Europe/London. LSE and Xetra close by 16:30 UK; NYSE,
+# NASDAQ and TSX close 20:00 or 21:00 UK depending on the US/UK clock change
+# weeks, so 22:15 is always after. Each run re-fetches the last 5 days, so a
+# missed run is filled in by the next one.
+OnCalendar=Mon..Fri *-*-* 17:15:00
+OnCalendar=Mon..Fri *-*-* 22:15:00
+RandomizedDelaySec=60
+Persistent=true
+Unit=stocks-collector@fetch.service
+
+[Install]
+WantedBy=timers.target
