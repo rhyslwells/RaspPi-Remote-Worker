@@ -2,9 +2,37 @@
 
 `scripts/stocks/` collects stock bars on systemd timers, separate from the sheet runner. Same shape as [grid](grid.md): a collector writes `data/stocks.db`, later jobs read it, nothing imports another job's code. Specs and locked scopes for the planned forecaster, evaluator, trained models and reporting are in `debug/stocks/` (one folder per feature; gitignored, local only).
 
-## Status
+## Direction
 
-Feature 1 (collector) is built. The dashboard is built too (it reads forecast tables that nothing fills yet, so it only shows real bars on the Decide price chart and the Status page until the forecaster, evaluator and trainer exist). Neither is served on the Pi yet, and the forecaster, evaluator and trainer are not built. Where things stand and what is next: `debug/stocks/progress.md` (local, gitignored).
+This is about **holding for days, not day trading**, and it does not need live data. The intended pipeline runs once a night:
+
+```mermaid
+flowchart LR
+    Y[Yahoo daily bars] -->|nightly timer| D[(stocks.db)]
+    D --> T[train on daily bars<br/>up to a cutoff date]
+    T --> F[forecast 1 to 21<br/>trading days ahead]
+    F --> D
+    D --> E[evaluate on holdout days<br/>after the cutoff]
+    E --> D
+    D --> W[dashboard:<br/>Suggestions, Decide,<br/>Models, What if]
+```
+
+- **Data:** daily bars fetched once a night after the last close. The 5-minute bars are not needed for this and the collector's twice-nightly 5-minute fetch can be trimmed later.
+- **Models:** trained on daily bars, forecasting 1, 2, 5, 10 and 21 trading days ahead (up to about a month). Suggestions rest on the general trend of the daily data over roughly the last month, not on intraday noise.
+- **Honest scoring:** a model is trained only on days before a cutoff. Forecasts it issues for days after the cutoff are the holdout test, scored as simulated trades net of cost against always-long and naive. The dashboard only calls a model best, or a trade backed, once it has at least 100 scored trades.
+- **Nothing here is financial advice.** It is an experiment to see whether any model beats the naive baseline after costs.
+
+## Status (2026-11-27)
+
+| Part | State |
+|------|-------|
+| Collector (daily and 5-minute bars, 21 tickers) | built, committed; **not installed on the Pi**, so no real history is accumulating yet |
+| Schema v3 (`symbols`, `bars_5m`, `bars_1d`, `collector_runs`, `forecasts` with `bar_size`, `forecast_evals`) | built |
+| Dashboard (Suggestions, Decide, Models, What if, Status) | built, run locally only, **on synthetic demo data**; not served on the Pi; not yet reviewed in a browser |
+| Forecaster, evaluator, training scripts | **not built**. Nothing writes forecasts or scores yet, so on real data the dashboard shows only the price and trend sections on Decide and the Status page |
+| Nightly timers for the daily-only pipeline, dashboard service | not set up (the installed timer set is still the original twice-nightly fetch) |
+
+Planning notes, specs and the next steps are in `debug/stocks/` (local, gitignored): start at `debug/stocks/progress.md`.
 
 ## Watchlist
 
@@ -22,11 +50,13 @@ python scripts/stocks/collect.py prune                    # trim run history
 
 ## Data
 
-`stocks.db` (WAL): `bars_5m` (UTC bar start), `bars_1d` (exchange-local trading day), `symbols` (ticker, exchange, currency; feeds the dashboard ticker picker), `collector_runs`. Yahoo only keeps about 60 days of 5m history, so the history builds up over time; each run re-fetches the last 5 days.
+`stocks.db` (WAL, schema v3): `bars_5m` (UTC bar start), `bars_1d` (exchange-local trading day), `symbols` (ticker, exchange, currency; feeds the dashboard ticker picker), `collector_runs`, and the two tables the forecaster and evaluator will fill: `forecasts` (append-only; one row per stock, model, issue time and horizon, with `bar_size` `5m` or `1d`, median, q10, q90, chance of a rise and a long, short or no-trade call) and `forecast_evals` (one scored simulated trade per forecast once its target has passed). Yahoo only keeps about 60 days of 5m history, so the history builds up over time; each run re-fetches the last 5 days. Daily bars are what the multi-day models need, and the install-day order matters: every night the timers are not running is a day of history lost.
 
 Timers: `stocks-fetch` Mon-Fri 17:15 and 22:15 UK, `stocks-backup` Sundays 04:00 (newest 4 kept), `stocks-prune` Sundays 04:30.
 
 ## Local dashboard
+
+A sample of the multi-day view needs data the forecaster does not produce yet, so the dashboard is explored on synthetic demo data (a year of daily bars plus invented models with made-up skill: **do not read anything into which demo model wins**).
 
 `python debug_stocks.py` runs the dashboard with hot reload on port 8052, like `debug_grid.py` for grid: real data in `data/stocks.db` if it exists, otherwise synthetic demo data; `--demo` forces the demo and `--reseed` rebuilds it. Open http://127.0.0.1:8052.
 
@@ -40,7 +70,7 @@ Each page has one job, with nothing repeated between them:
 - **What if**: the backward look. Pick a stock (or all), model, horizon, stake per trade and time frame (a day to all history) and see the net result, return on the money staked, wins, best and worst trade, worst dip and a cumulative P&L curve against always-long and naive. It replays scored forecasts.
 - **Status**: bars per stock, model versions and collector runs.
 
-The verdict says a trade is backed only if the model has at least 100 scored trades that are positive after the assumed cost (`COST_BPS`) and ahead of always-long on the same windows. It is an experiment, not financial advice. Needs Dash (the `grid` extra).
+The verdict says a trade is backed only if the model has at least 100 scored trades that are positive after the assumed cost (`COST_BPS`) and ahead of always-long on the same windows. It is an experiment, not financial advice. Needs Dash (the `grid` extra). When the real database was created before schema v3, `debug_stocks.py` opens it once writable to apply the missing additive migrations, because the dashboard itself is read-only.
 
 ## Install on the Pi
 
