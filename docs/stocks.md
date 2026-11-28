@@ -48,6 +48,8 @@ What was agreed while building this, so it does not have to be re-derived. Each 
 | Trained models (AutoGluon), training scripts | **not built**; the Pi memory and time check comes first |
 | Nightly timers for the daily-only pipeline, dashboard service | not set up (the installed timer set is still the original twice-nightly fetch) |
 
+Two exploration notebooks sit beside the dashboard (Marimo tab, [docs/notebooks.md](notebooks.md)): `stocks_predictability` asks whether the daily closes hold any signal worth forecasting, and `stocks_sample_size` shows how many independent trades it takes to tell an edge from luck. Run them before building trained models.
+
 Planning notes, specs and the next steps are in `debug/stocks/` (local, gitignored): start at `debug/stocks/progress.md`.
 
 ## Watchlist

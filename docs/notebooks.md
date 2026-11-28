@@ -1,6 +1,14 @@
 # Notebooks (marimo apps in the control panel)
 
-The control panel has a **Marimo** tab. It shows whether the notebook server is running (and whether it starts at boot), then one card for each file in `scripts/marimo/`. A card shows the notebook's title and a short description (both read from the notebook itself) and an Open link, which opens the notebook full screen in its own browser tab. Each notebook is a [marimo](https://marimo.io) app, in app mode: you can use its widgets (dropdowns, sliders) on the phone, but the code is hidden and cannot be edited there. The first one is `scripts/marimo/pulse.py`, a read-only view of the Pi health samples in `data/pulse_monitor.db` (CPU temperature, load, memory, disk, with a range selector).
+The control panel has a **Marimo** tab. It shows whether the notebook server is running (and whether it starts at boot), then one card for each file in `scripts/marimo/`. A card shows the notebook's title and a short description (both read from the notebook itself) and an Open link, which opens the notebook full screen in its own browser tab. Each notebook is a [marimo](https://marimo.io) app, in app mode: you can use its widgets (dropdowns, sliders) on the phone, but the code is hidden and cannot be edited there. The included notebooks are read-only:
+
+| Notebook | Reads | Shows |
+|---|---|---|
+| `pulse.py` | `data/pulse_monitor.db` | Pi health samples (CPU temperature, load, memory, disk, with a range selector) |
+| `stocks_predictability.py` | `data/stocks.db` (daily bars) | Whether daily closes carry any signal: autocorrelation, variance ratios, and past-vs-next return per hold length, each against a shuffled-returns control |
+| `stocks_sample_size.py` | `data/stocks.db` (bars, scored forecasts) | How many independent trades, and months, it takes to tell an edge from luck; block-bootstrap intervals on each model's scored net gain |
+
+The stocks notebooks take their maths from `scripts/stocks/explore.py` and need numpy (the `stocks` extra; installed on the Pi). On a laptop use `uv run --extra notebooks --extra stocks ...`. `STOCKS_DB` points them at another database, such as the demo one.
 
 ## How it fits together
 

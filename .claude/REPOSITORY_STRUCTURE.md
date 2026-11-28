@@ -21,6 +21,7 @@ RaspPi-Remote-Worker/
 │   │   └── deploy/            # systemd timers and install_grid.sh
 │   ├── stocks/                # Stock bar collector, forecaster and dashboard (own timers); see docs/stocks.md
 │   │   ├── collect.py, forecast.py, seed_demo.py
+│   │   ├── explore.py         # Pure statistics for the stocks notebooks (scripts/marimo/stocks_*.py)
 │   │   ├── collector/         # config (watchlist), store (data/stocks.db), Yahoo fetch, CLI
 │   │   ├── forecaster/        # baseline models and the scoring engine
 │   │   ├── dashboard/         # Dash app, queries.py, pages/

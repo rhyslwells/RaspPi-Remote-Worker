@@ -2,6 +2,16 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.18.0 - 2026-11-28
+
+Two exploration notebooks for the stocks forecasting work. Nothing to install or restart: pull, and the Marimo tab shows two new cards (they need the `stocks` extra for numpy, which the Pi already has).
+
+- **`stocks_predictability`**: is there any signal in daily closes to forecast? Autocorrelation with a white-noise band, variance ratios and "does the last h days predict the next h" (the bet `momentum_20` makes), each against a shuffled-returns control, with the momentum hit rate next to always-long's.
+- **`stocks_sample_size`**: how long until we can tell? Part 1 needs no forecasts: months of data needed to see a given net edge per hold length, from volatility and the number of roughly independent stocks. Part 2 puts block-bootstrap intervals on each model's scored net gain per trade (and always-long), so overlapping forecasts are not counted as independent.
+- **`scripts/stocks/explore.py`**: the maths behind both (numpy, no writes). `tests/test_stocks_explore.py` adds 7 tests.
+- Read only: both open `data/stocks.db` with `mode=ro`, and say so when it is missing or empty.
+- Checked: `uv run pytest tests` (35 passed), ruff, and both notebooks run end to end (`marimo export html`) against a synthetic demo database, plus the empty state with no database. Not checked: on real stocks data (the Pi has none yet), in a browser or on a phone.
+
 ## 0.17.0 - 2026-11-28
 
 A Docs tab in the control panel. Restart `remote-worker-web.service` after pulling; nothing else to install.

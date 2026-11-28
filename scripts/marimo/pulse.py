@@ -1,3 +1,18 @@
+# How to run this notebook (from the repo root; needs the notebooks extra):
+#
+#   Edit it (code and output, opens a browser):
+#       uv run --extra notebooks marimo edit scripts/marimo/pulse.py
+#
+#   Run it as an app, read-only, like the control panel's Marimo tab shows it:
+#       uv run --extra notebooks marimo run scripts/marimo/pulse.py
+#
+#   Or serve every notebook in this folder, as the Pi does (http://127.0.0.1:2718/nb/pulse/):
+#       uv run --extra notebooks python tools/dev.py notebooks
+#
+# It reads data/pulse_monitor.db read-only. On a laptop that file only exists if you have
+# run pulse_monitor.py locally; otherwise the page says "No samples yet".
+# The title and description on the control panel card come from the first mo.md cell below.
+
 import marimo
 
 __generated_with = "0.26.0"
