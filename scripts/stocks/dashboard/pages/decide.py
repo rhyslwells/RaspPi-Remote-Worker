@@ -6,6 +6,7 @@ import dash
 import dash_bootstrap_components as dbc
 import plotly.graph_objects as go
 from dash import Input, Output, dcc, html
+from dash.exceptions import PreventUpdate
 
 from stocks.collector import config
 from stocks.dashboard import components, queries
@@ -29,14 +30,14 @@ def layout():
                         [html.Label("Stake (£)", className="small text-muted me-2 mb-0"),
                          dbc.Input(id="dc-stake", type="number", min=1, step=1, value=100, debounce=True,
                                    persistence=True, persistence_type="local", style={"width": "7rem"})],
-                        className="d-flex align-items-center mb-2 ms-4",
+                        className="ctl d-flex align-items-center mb-2 ms-4",
                     ),
                     html.Div(
                         [html.Label("Trend window", className="small text-muted me-2 mb-0"),
                          dcc.Dropdown(id="dc-trend", options=[{"label": l, "value": d} for l, d in TRENDS],
                                       value=90, clearable=False, persistence=True, persistence_type="local",
                                       className="control-box")],
-                        className="d-flex align-items-center mb-2 ms-4",
+                        className="ctl d-flex align-items-center mb-2 ms-4",
                     ),
                 ],
                 className="d-flex flex-wrap align-items-center",
@@ -209,6 +210,21 @@ def _history_table(rows):
                              html.Td(f"{r['pred_close']:,.2f}"), html.Td(band), html.Td(actual),
                              html.Td(result), html.Td(pnl)]))
     return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True)
+
+
+@dash.callback(
+    Output("sym", "value"), Output("model", "value"),
+    Output("horizon", "value"),
+    Input("url", "search"), prevent_initial_call=False,
+)
+def from_link(search):
+    """Deep link, e.g. /?symbol=AAPL&horizon=1d:5&model=naive. Missing or unknown parts keep your choices."""
+    link = components.parse_link(search)
+    if not link:
+        raise PreventUpdate
+    sym = components.match_symbol(link.get("symbol"))
+    return (sym or dash.no_update, link["model"] if link.get("model") in queries.models() else dash.no_update,
+            link["horizon"] if link.get("horizon") in queries.horizons() else dash.no_update)
 
 
 @dash.callback(

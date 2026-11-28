@@ -58,6 +58,10 @@ EXCLUDED = {"runner", "run_script", "pulse_monitor"}
 KEEP_RUNS = 20            # logs and history kept per script
 DEFAULT_TIMEOUT_S = 1800  # a script can override with TIMEOUT_S
 STOP_GRACE_S = 5          # SIGTERM first, SIGKILL after this (Linux)
+# Dashboard base URL per tab, read from the environment (an override; the page falls back to
+# this host on the dashboard's default port, see index.html).
+DASHBOARD_ENV = {"grid": "GRID_DASHBOARD_URL", "stocks": "STOCKS_DASHBOARD_URL"}
+
 SECTIONS = ("general", "pi", "grid", "stocks")  # tabs on the page; a script picks one with SECTION
 ENTRY_POINTS = ("main", "test_sheet_connection")  # the second is test_connection's
 
@@ -148,7 +152,8 @@ def discover() -> Dict[str, dict]:
 
     A script is listed if it defines main() (or the legacy test_sheet_connection())
     and is not on the exclusion list. PARAMS, CONFIRM, TIMEOUT_S, DESCRIPTION and SECTION (general, pi, grid or
-    stocks; the tab the script appears on, default general) must be literals.
+    stocks; the tab the script appears on, default general) and DASHBOARD (a path such as "/status" on that
+    tab's dashboard) must be literals.
     """
     found: Dict[str, dict] = {}
     for path in sorted(TASK_DIR.glob("*.py")):
@@ -166,6 +171,7 @@ def discover() -> Dict[str, dict]:
         timeout = None
         about = None
         section = "general"
+        dashboard = None
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name in ENTRY_POINTS:
                 has_entry = True
@@ -188,6 +194,8 @@ def discover() -> Dict[str, dict]:
                     about = value.strip()
                 elif key == "SECTION" and value in SECTIONS:
                     section = value
+                elif key == "DASHBOARD" and isinstance(value, str) and value.startswith("/"):
+                    dashboard = value
         if not has_entry:
             continue
 
@@ -202,6 +210,8 @@ def discover() -> Dict[str, dict]:
             "confirm": confirm,
             "timeout": timeout or DEFAULT_TIMEOUT_S,
             "section": section,
+            "dashboard_path": dashboard,  # page on the section's dashboard showing this script's result
+            "dashboard_base": (os.environ.get(DASHBOARD_ENV.get(section, "")) or "").rstrip("/") or None,
         }
     return found
 

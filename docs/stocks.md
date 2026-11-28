@@ -82,3 +82,11 @@ bash scripts/stocks/deploy/install_stocks.sh
 ```
 
 Logs: `journalctl -u 'stocks-collector@*'` and `logs/stocks_collector.log`.
+
+### Dashboard on the Pi
+
+After the timers, `pi_sync` with action `install_stocks_dashboard` (or `bash scripts/stocks/deploy/install_stocks_dashboard.sh` over SSH) installs `stocks-dashboard.service` (gunicorn, one worker, `127.0.0.1:8052`, read-only on `stocks.db`) and publishes it to your tailnet only with `tailscale serve --https=8052`, so the phone opens `https://<pi-name>.<tailnet>.ts.net:8052`. It needs Tailscale already set up (`install_web.sh`) and the `grid` extra for Dash (`pi_sync` dependencies). The control panel's Stocks tab "Open dashboard" button points at this address. `--uninstall` removes it. Log: `logs/stocks-dashboard.log`. Never use `tailscale funnel` for it: it shows trade ideas.
+
+### Deep links and phones
+
+Pages accept query strings: `/?symbol=AAPL&horizon=1d:5&model=naive` (Decide; `symbol` takes `AAPL` or `SHEL.L`) and `/suggestions?horizon=1d:5&model=naive`. Unknown values are ignored and your last choices stay. On a phone-width screen (about 390 px) controls stack full width with 16 px inputs, and Suggestions shows one card per idea instead of a table; each card links to Decide for that stock.

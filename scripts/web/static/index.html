@@ -112,6 +112,9 @@ pre {
 .legend { font-size: .8rem; color: var(--mut); display: flex; gap: 14px; margin-top: 4px; }
 .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .legend .s0 { background: var(--btn); } .legend .s1 { background: var(--run); }
+.dashlink { display: block; margin: 0 0 10px; padding: 12px; text-align: center; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--card); color: var(--btn); text-decoration: none; font-weight: 600; min-height: 20px; }
+.viewlink { font-size: .9rem; color: var(--btn); text-decoration: none; align-self: center; margin-left: auto; }
 .tabs { margin-top: 10px; display: flex; }
 .tabs button { flex: 1; min-height: 44px; font-size: .95rem; }
 [hidden] { display: none !important; }
@@ -132,6 +135,7 @@ pre {
 </header>
 
 <div id="error" class="error" hidden></div>
+<a id="dashlink" class="dashlink" target="_blank" rel="noopener" hidden></a>
 <section id="health"></section>
 <section id="scripts"></section>
 
@@ -290,14 +294,30 @@ function buildCard(info) {
     card.psum.textContent = summarise(card);
   }
 
+  card.viewLink = h("a", { class: "viewlink", target: "_blank", rel: "noopener", hidden: true }, "View result ↗");
   card.el = h("div", { class: "card" },
     h("div", { class: "row" }, h("span", { class: "name" }, info.label), card.badge),
     info.description ? h("div", { class: "desc" }, info.description.split(/\n\s*\n/).map(p => h("p", {}, p))) : null,
     params,
-    h("div", { class: "row actions" }, card.runBtn, card.stopBtn, card.outBtn),
+    h("div", { class: "row actions" }, card.runBtn, card.stopBtn, card.outBtn, card.viewLink),
     card.meta,
     card.logBox);
   return card;
+}
+
+// Dashboards run on this same host (the Pi, over Tailscale), each on its own port. An
+// environment variable on the Pi (GRID_DASHBOARD_URL, STOCKS_DASHBOARD_URL) overrides the
+// address. The control panel links to dashboards; they never link back.
+const DASH_PORT = { grid: 8050, stocks: 8052 };
+function dashboardBase(section, override) {
+  if (override) return override;
+  // The panel is served over https by tailscale serve; the dashboards are published the same way on their own port.
+  const proto = location.protocol === "https:" ? "https:" : "http:";
+  return DASH_PORT[section] ? proto + "//" + location.hostname + ":" + DASH_PORT[section] : null;
+}
+function dashboardUrl(section, path, override) {
+  const base = dashboardBase(section, override);
+  return base && path ? base + path : null;
 }
 
 function updateCard(card, info) {
@@ -307,6 +327,9 @@ function updateCard(card, info) {
   card.runBtn.disabled = running;
   card.stopBtn.hidden = !running;
   card.outBtn.hidden = !info.run_id;
+  const view = dashboardUrl(info.section, info.dashboard_path, info.dashboard_base);
+  card.viewLink.hidden = !view;
+  if (view) card.viewLink.href = view;
   card.outBtn.textContent = card.logRun != null ? "Hide output" : "Output";
   for (const f of card.fields) f.input.disabled = running;
   if (info.last) {
@@ -494,6 +517,11 @@ function inTab(name, t) { return !!cards[name] && cards[name].info.section === t
 function applyTab() {
   for (const [name, card] of Object.entries(cards)) card.el.hidden = !inTab(name, tab);
   document.getElementById("health").hidden = tab !== "pi";
+  const dl = document.getElementById("dashlink");
+  const first = Object.values(cards).find(c => c.info.section === tab);
+  const base = dashboardBase(tab, first && first.info.dashboard_base);
+  dl.hidden = !base;
+  if (base) { dl.href = base + "/"; dl.textContent = "Open " + tab + " dashboard ↗"; }
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === tab);
   renderHistory(historyRows);
 }

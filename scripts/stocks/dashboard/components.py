@@ -27,8 +27,25 @@ def _select(component_id: str, label: str, options, value, className="") -> html
                 persistence=True, persistence_type="local", className="control-box",
             ),
         ],
-        className=f"d-flex align-items-center {className}".strip(),
+        className=f"ctl d-flex align-items-center {className}".strip(),
     )
+
+
+def parse_link(search) -> dict:
+    """Query string of a deep link as a dict of the first value of each key (?symbol=AAPL&horizon=1d:5)."""
+    from urllib.parse import parse_qs
+    return {k: v[0] for k, v in parse_qs((search or "").lstrip("?")).items() if v}
+
+
+def match_symbol(text):
+    """A watchlist symbol from either its Yahoo code (SHEL.L) or its short ticker (SHEL); None if unknown."""
+    if not text:
+        return None
+    wanted = text.strip().upper()
+    for s in queries.symbols():
+        if wanted in (s["yahoo"].upper(), s["ticker"].upper()):
+            return s["yahoo"]
+    return None
 
 
 def ticker_select(component_id: str = "sym"):
@@ -92,7 +109,7 @@ def style(fig: go.Figure, height: int = 380, ytitle: str = "") -> go.Figure:
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         height=height,
-        margin=dict(l=48, r=12, t=28, b=36),
+        margin=dict(l=44, r=10, t=26, b=36),
         legend=dict(orientation="h", y=-0.2),
         yaxis_title=ytitle,
         hovermode="x unified",

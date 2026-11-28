@@ -3,6 +3,7 @@
 import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, dcc, html
+from dash.exceptions import PreventUpdate
 
 from stocks.collector import config
 from stocks.dashboard import components, queries
@@ -14,7 +15,7 @@ CONFIDENCE = [("Any confidence", 0), ("55% or more", 0.55), ("60% or more", 0.6)
 
 def _control(label, child):
     return html.Div([html.Label(label, className="small text-muted me-2 mb-0"), child],
-                    className="d-flex align-items-center mb-2 me-4")
+                    className="ctl d-flex align-items-center mb-2 me-4")
 
 
 def layout():
@@ -40,6 +41,19 @@ def layout():
 
 def _when(local, daily):
     return f"{local:%a %d %b}" if daily else f"{local:%a %H:%M}"
+
+
+@dash.callback(
+    Output("s-model", "value"), Output("s-horizon", "value"),
+    Input("url", "search"), prevent_initial_call=False,
+)
+def from_link(search):
+    """Deep link, e.g. /suggestions?horizon=1d:5&model=naive. Unknown values keep your choices."""
+    link = components.parse_link(search)
+    if not link:
+        raise PreventUpdate
+    return (link["model"] if link.get("model") in queries.models() else dash.no_update,
+            link["horizon"] if link.get("horizon") in queries.horizons() else dash.no_update)
 
 
 @dash.callback(
@@ -75,13 +89,27 @@ def body(model, horizon, stake, min_conf, _marker):
     head = html.Thead(html.Tr([html.Th(h) for h in (
         "#", "Stock", "Action", "Entry", "Sell by", "Chance of gain", "Expected move",
         f"Expected profit (£{stake:g})", "Worst to best case", "Evidence")]))
-    body_rows = []
+    body_rows, cards = [], []
     for i, t in enumerate(trades, 1):
         fc, sym, idea = t["fc"], t["sym"], t["idea"]
         cases = idea["cases"]
         exp = t["expected"]
         move = (fc["pred_close"] / fc["last_close"] - 1) * 100
         v = queries.verdict(fc, rec)
+        cards.append(dbc.Card(dbc.CardBody([
+            html.Div([html.Strong(sym["ticker"]), html.Span(f" {sym['exchange']}", className="text-muted small ms-1"),
+                      dbc.Badge(idea["action"], color="success" if idea["sign"] == 1 else "danger", className="ms-2"),
+                      html.Span(components.money(exp), className="float-end fw-bold "
+                                + ("text-success" if (exp or 0) > 0 else "text-danger"))]),
+            html.Div(f"{idea['action'].capitalize()} at {idea['entry']:,.2f} {sym['currency']}, "
+                     f"sell by {_when(queries.to_local(fc['target_ts'], sym['tz']), daily)}"),
+            html.Div(f"{components.pct(idea['p_win'], 0)} chance of gain, expected move {move:+.2f}%"
+                     + (f", {components.money(cases[2]['pnl'])} to {components.money(cases[0]['pnl'])}"
+                        if len(cases) == 3 else ""), className="small text-muted"),
+            html.Div([dbc.Badge(v["label"].split(": ")[-1] if ": " in v["label"] else v["label"], color=v["colour"]),
+                      dcc.Link("Open in Decide", href=f"/?symbol={sym['yahoo']}&model={model}&horizon={horizon}",
+                               className="float-end small")], className="mt-1"),
+        ]), className="mb-2"))
         body_rows.append(html.Tr([
             html.Td(str(i)),
             html.Td([html.Strong(sym["ticker"]), html.Span(f" {sym['exchange']}", className="text-muted small")]),
@@ -95,8 +123,11 @@ def body(model, horizon, stake, min_conf, _marker):
                     if len(cases) == 3 else ""),
             html.Td(dbc.Badge(v["label"].split(": ")[-1] if ": " in v["label"] else v["label"], color=v["colour"])),
         ]))
-    table = (dbc.Table([head, html.Tbody(body_rows)], size="sm", responsive=True, hover=True)
-             if body_rows else components.empty("No suggestions meet that confidence level."))
+    table = (html.Div([
+        html.Div(cards, className="d-md-none"),  # phone: one card per idea
+        html.Div(dbc.Table([head, html.Tbody(body_rows)], size="sm", responsive=True, hover=True),
+                 className="d-none d-md-block"),
+    ]) if body_rows else components.empty("No suggestions meet that confidence level."))
     skipped = len(result["trades"]) - len(trades)
     return html.Div([
         banner,

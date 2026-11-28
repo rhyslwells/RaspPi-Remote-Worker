@@ -22,12 +22,14 @@ DESCRIPTION = (
     "stocks packages (needed after a pull that changed pyproject.toml). Install stocks "
     "timers and Install grid timers run the install script for that subsystem: they copy "
     "its systemd units into /etc/systemd/system and start them, and are safe to repeat. "
+    "Install stocks dashboard sets up the stocks dashboard as a service on the Pi and "
+    "publishes it to your tailnet (the control panel's Open dashboard button goes there). "
     "Needs passwordless sudo and the Pi's timezone set to Europe/London. Nothing is "
     "removed; uninstalling stays an SSH job."
 )
 PARAMS = [
     {"name": "action", "label": "Action", "type": "choice", "required": True,
-     "options": ["status", "dependencies", "install_stocks", "install_grid"],
+     "options": ["status", "dependencies", "install_stocks", "install_grid", "install_stocks_dashboard"],
      "default": "status",
      "help": "Run dependencies first if a pull added packages; install_stocks checks for them."},
 ]
@@ -35,6 +37,7 @@ PARAMS = [
 INSTALLERS = {
     "install_stocks": ("stocks", "scripts/stocks/deploy/install_stocks.sh"),
     "install_grid": ("grid", "scripts/grid/deploy/install_grid.sh"),
+    "install_stocks_dashboard": ("stocks dashboard", "scripts/stocks/deploy/install_stocks_dashboard.sh"),
 }
 SYSTEMCTL = "/usr/bin/systemctl"
 BASH = "/usr/bin/bash"
@@ -77,9 +80,10 @@ def install(action: str):
         timeout=300,
     )
     out = _tail(result.stdout + "\n" + result.stderr)
+    what = "service" if "dashboard" in name else "timers"
     if result.returncode != 0:
-        return (False, f"{name} timers not installed", out)
-    return (True, f"{name} timers installed", out)
+        return (False, f"{name} {what} not installed", out)
+    return (True, f"{name} {what} installed", out)
 
 
 def main(params=None):

@@ -18,7 +18,7 @@ FRAMES = [("Last day", 1), ("Last 3 days", 3), ("Last week", 7), ("Last 2 weeks"
 
 def _control(label, child):
     return html.Div([html.Label(label, className="small text-muted me-2 mb-0"), child],
-                    className="d-flex align-items-center mb-2 me-4")
+                    className="ctl d-flex align-items-center mb-2 me-4")
 
 
 def layout():

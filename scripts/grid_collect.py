@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 SECTION = "grid"  # tab on the web page: general, pi, grid or stocks
+DASHBOARD = "/status"  # page on the grid dashboard that shows what this collected
 TIMEOUT_S = 1800
 DESCRIPTION = (
     "Runs a grid collector job now, the same command the timers use. Elexon fetches "

@@ -1,0 +1,27 @@
+[Unit]
+Description=Stocks dashboard (Dash under gunicorn, read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__REPO__
+Environment="PATH=__REPO__/.venv/bin"
+# Localhost only, one worker (the Pi is small). Published to the tailnet only with
+# `tailscale serve` (see install_stocks_dashboard.sh). Never Funnel.
+ExecStart=__REPO__/.venv/bin/gunicorn --chdir scripts --workers 1 --threads 2 --bind 127.0.0.1:8052 --timeout 60 stocks.dashboard.app:server
+Restart=always
+RestartSec=5
+# The dashboard only reads stocks.db. data/ stays writable because SQLite in WAL mode needs
+# to touch the -wal and -shm files even for a read-only connection.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=__REPO__/data __REPO__/logs
+StandardOutput=append:__REPO__/logs/stocks-dashboard.log
+StandardError=append:__REPO__/logs/stocks-dashboard.log
+
+[Install]
+WantedBy=multi-user.target
