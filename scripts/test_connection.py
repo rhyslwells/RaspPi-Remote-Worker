@@ -15,9 +15,9 @@ from utils.control_panel import ControlPanel
 
 SECTION = "general"  # tab on the web page: general, pi, grid or stocks
 DESCRIPTION = (
-    "Checks the optional Google Sheet mirror: that this machine can sign in and open "
-    "the Log tab. Runs work without it; the Sheet only receives a copy of each result. "
-    "It changes nothing. It has no parameters."
+    "Checks the Google Sheet mirror, which is deprecated: that this machine can sign in "
+    "and open the Log tab. Runs work without it; the Sheet only receives a copy of each "
+    "result. It changes nothing. It has no parameters."
 )
 
 

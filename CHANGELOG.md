@@ -8,7 +8,7 @@ Web UI tidy-up from `debug/ui/notes.md`. Restart the web service after pulling.
 
 - **DB Report's script name is a dropdown** of the databases in `data/` (blank lists all). `choice` parameters accept `options_from: "databases"` as a live list (`utils/params.py`); the form and the validation both read it. Optional choice fields get a "(none / all)" entry.
 - Script descriptions are collapsed under "About" on each card. Order: Test Connection, Git Pull, Pi Sync, Restart Pi.
-- Test Connection's text now calls the Sheet an optional mirror.
+- Test Connection's text now calls the Sheet mirror deprecated. Removing the mirror is a separate change.
 - Recent runs: tapping a row shows that run's output under it.
 - Stocks dashboard: dark mode is the default, the phone summary boxes are smaller, and the Model and Hold-for boxes say "No forecasts yet" instead of looking blank.
 - Checked: `uv run pytest` (15 passed), the new option list and validation, the empty-forecast dropdowns. Not checked on a phone or the Pi.
