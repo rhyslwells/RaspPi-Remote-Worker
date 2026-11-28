@@ -128,9 +128,9 @@ Options: `--stop-sheet-runner` stops the retired Sheet runner service if an olde
 
 Check it with `systemctl status remote-worker-web.service` and `tail -n 50 logs/web-service.log`. After pulling new code, run `restart_pi` with mode `web` (or `sudo systemctl restart remote-worker-web.service`).
 
-### Notebook tabs (optional)
+### Marimo tab (optional)
 
-The control panel can show marimo notebooks as extra tabs ([notebooks.md](notebooks.md)). They run in their own service. After `git pull` (which syncs the `notebooks` extra), run `bash scripts/web/deploy/install_notebooks.sh` once: it installs `notebooks.service` (localhost:2718) and publishes it to the tailnet on https port 2718, the same way as the dashboards. `--uninstall` removes it.
+The control panel can show marimo notebooks in a Marimo tab ([notebooks.md](notebooks.md)). They run in their own service. After `git pull` (which syncs the `notebooks` extra), run `bash scripts/web/deploy/install_notebooks.sh` once (or Pi Sync, action `install_notebooks`, from the page): it installs `notebooks.service` (localhost:2718) and publishes it to the tailnet on https port 2718, the same way as the dashboards. `--uninstall` removes it.
 
 ## Troubleshooting
 

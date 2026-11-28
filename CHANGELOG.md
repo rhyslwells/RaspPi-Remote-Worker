@@ -4,14 +4,15 @@ Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules 
 
 ## 0.16.0 - 2026-11-28
 
-Marimo notebooks as tabs in the control panel ([docs/notebooks.md](docs/notebooks.md)). Restart `remote-worker-web.service` after pulling, then on the Pi run `git_pull_update` (or `uv sync --locked --extra grid --extra stocks --extra notebooks`) and `bash scripts/web/deploy/install_notebooks.sh`.
+A Marimo tab in the control panel ([docs/notebooks.md](docs/notebooks.md)). Restart `remote-worker-web.service` after pulling, then run `git_pull_update` (or `pi_sync` action `dependencies`) and `pi_sync` action `install_notebooks` (or `bash scripts/web/deploy/install_notebooks.sh` over SSH).
 
 - **New optional extra `notebooks`** (`marimo`, `plotly`). `git_pull_update` and `pi_sync` now sync it too (`SYNC_EXTRAS`), because a plain sync would strip it again; `raspi-helper.sh` likewise. `setup_initial.sh` is unchanged and does not install it.
-- **`notebooks/`** holds read-only marimo apps, one tab each on the page (after General, Pi, Grid, Stocks), shown in an iframe. First notebook: `pulse.py`, charts of the Pi health samples (CPU temperature, load, memory, disk) with a range selector, read-only from `data/pulse_monitor.db`.
-- **`scripts/web/notebooks.py`** lists the notebooks (`GET /api/notebooks`) and is the notebook server (one process, `/nb/<name>/`, localhost:2718).
+- **`notebooks/`** holds read-only marimo apps. One **Marimo** tab on the page (after General, Pi, Grid, Stocks) shows whether the notebook server is running and whether it starts at boot, then one card per notebook with an Open link (full screen) and a Show here button (inline iframe), so more notebooks only add cards. First notebook: `pulse.py`, charts of the Pi health samples (CPU temperature, load, memory, disk) with a range selector, read-only from `data/pulse_monitor.db`.
+- **`pi_sync` has a new action `install_notebooks`** (runs `install_notebooks.sh`), so the service is installed from the page.
+- **`scripts/web/notebooks.py`** lists the notebooks and the server status (`GET /api/notebooks`: running, enabled at boot) and is the notebook server (one process, `/nb/<name>/`, localhost:2718).
 - **New unit `scripts/web/deploy/notebooks.service`** (sandboxed, 400 MB cap) and `install_notebooks.sh`, which publishes it with `tailscale serve --https=2718` like the dashboards. The server is separate from the web UI, so a heavy notebook cannot stop the Run page. Not installed on the Pi yet.
-- `tools/dev.py notebooks` runs the notebook server locally. `tests/test_notebooks.py` adds 4 tests.
-- Checked: `uv run pytest tests` (19 passed), ruff on the changed files, the page script parses, the server serves `/nb/pulse/` in app mode (no editing) and refuses odd paths, the notebook's cells run against a synthetic database and show the empty state when it is missing. Not checked: the page in a browser or on a phone, the Pi, `tailscale serve`, memory use on the Pi.
+- `tools/dev.py notebooks` runs the notebook server locally. `tests/test_notebooks.py` adds 7 tests.
+- Checked: `uv run pytest tests` (22 passed), ruff on the changed files, the page script parses, the server serves `/nb/pulse/` in app mode (no editing) and refuses odd paths, the notebook's cells run against a synthetic database and show the empty state when it is missing. Not checked: the page in a browser or on a phone, the Pi, `tailscale serve`, memory use on the Pi.
 
 ## 0.15.0 - 2026-11-28
 

@@ -25,12 +25,13 @@ DESCRIPTION = (
     "its systemd units into /etc/systemd/system and start them, and are safe to repeat. "
     "Install stocks dashboard sets up the stocks dashboard as a service on the Pi and "
     "publishes it to your tailnet (the control panel's Open dashboard button goes there). "
+    "Install notebooks does the same for the Marimo tab's notebook server, and starts it at boot. "
     "Needs passwordless sudo and the Pi's timezone set to Europe/London. Nothing is "
     "removed; uninstalling stays an SSH job."
 )
 PARAMS = [
     {"name": "action", "label": "Action", "type": "choice", "required": True,
-     "options": ["status", "dependencies", "install_stocks", "install_grid", "install_stocks_dashboard"],
+     "options": ["status", "dependencies", "install_stocks", "install_grid", "install_stocks_dashboard", "install_notebooks"],
      "default": "status",
      "help": "Run dependencies first if a pull added packages; install_stocks checks for them."},
 ]
@@ -39,6 +40,7 @@ INSTALLERS = {
     "install_stocks": ("stocks", "scripts/stocks/deploy/install_stocks.sh"),
     "install_grid": ("grid", "scripts/grid/deploy/install_grid.sh"),
     "install_stocks_dashboard": ("stocks dashboard", "scripts/stocks/deploy/install_stocks_dashboard.sh"),
+    "install_notebooks": ("notebooks", "scripts/web/deploy/install_notebooks.sh"),
 }
 SYSTEMCTL = "/usr/bin/systemctl"
 BASH = "/usr/bin/bash"
@@ -86,7 +88,7 @@ def install(action: str):
         timeout=300, env=env,
     )
     out = _tail(result.stdout + "\n" + result.stderr)
-    what = "service" if "dashboard" in name else "timers"
+    what = "service" if ("dashboard" in name or name == "notebooks") else "timers"
     if result.returncode != 0:
         return (False, f"{name} {what} not installed", out)
     return (True, f"{name} {what} installed", out)

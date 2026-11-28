@@ -1,6 +1,6 @@
 # Notebooks (marimo apps in the control panel)
 
-Each file in `notebooks/` is a [marimo](https://marimo.io) notebook shown as its own tab on the control panel, in app mode: you can use its widgets (dropdowns, sliders) on the phone, but the code is hidden and cannot be edited there. The first one is `notebooks/pulse.py`, a read-only view of the Pi health samples in `data/pulse_monitor.db` (CPU temperature, load, memory, disk, with a range selector).
+The control panel has a **Marimo** tab. It shows whether the notebook server is running (and whether it starts at boot), then one card for each file in `notebooks/`. A card has an Open link (the notebook full screen, best on a phone) and a Show here button (the notebook inside the page). Each notebook is a [marimo](https://marimo.io) app, in app mode: you can use its widgets (dropdowns, sliders) on the phone, but the code is hidden and cannot be edited there. The first one is `notebooks/pulse.py`, a read-only view of the Pi health samples in `data/pulse_monitor.db` (CPU temperature, load, memory, disk, with a range selector).
 
 ## How it fits together
 
@@ -13,13 +13,14 @@ flowchart LR
     N -->|read only| D[(data/*.db)]
 ```
 
-- `scripts/web/notebooks.py` lists the notebooks (`GET /api/notebooks`) and is also the notebook server: one process, every notebook at `/nb/<name>/`. New files in `notebooks/` appear without restarting the server; the page picks them up within a minute (or on reload).
+- `scripts/web/notebooks.py` lists the notebooks and the server status (`GET /api/notebooks`) and is also the notebook server: one process, every notebook at `/nb/<name>/`. New files in `notebooks/` appear without restarting the server; the tab picks them up within 10 seconds while it is open.
 - The server is its own systemd service (`notebooks.service`), separate from the web UI, so a heavy notebook can never stop the Run page. It listens on `127.0.0.1:2718` and is published to the tailnet only, at `https://<pi-name>.<tailnet>.ts.net:2718`, with `tailscale serve` (never Funnel), the same way as the dashboards. The service is capped at 400 MB of memory.
-- The page loads each notebook in an iframe from that address. If the server is not reachable the tab says so. "Open full screen" opens the notebook on its own, which is often nicer on a phone.
+- **Status:** the web UI checks that something answers on `127.0.0.1:2718` (the badge) and asks systemd whether `notebooks.service` is enabled, i.e. starts at boot. If either is wrong the tab says to run Pi Sync, action `install_notebooks`.
+- **At boot:** the installer runs `systemctl enable --now`, so the service starts whenever the Pi powers on, and the Serve route is remembered by Tailscale.
 
 ## Adding a notebook
 
-1. Create `notebooks/<name>.py`. The name may use letters, digits, `_` and `-`; files starting with `_` are ignored. The tab title is the name with spaces and capitals (`my_notes` shows as "My Notes").
+1. Create `notebooks/<name>.py`. The name may use letters, digits, `_` and `-`; files starting with `_` are ignored. The card title is the name with spaces and capitals (`my_notes` shows as "My Notes").
 2. Start from `notebooks/pulse.py`: it puts `scripts/` on the path (`mo.notebook_dir().parent / "scripts"`) so it can use `utils/`.
 3. Read data read-only: `collector_base.connect_ro(path)` opens SQLite with `mode=ro`. Never write to `data/`, and never read `credentials.json` or the Sheet from a notebook.
 4. Push. Nothing needs restarting for a new notebook; restart `notebooks.service` after a change to `scripts/utils/` that a notebook imports.
@@ -34,13 +35,15 @@ git pull                              # git_pull_update also syncs the notebooks
 bash scripts/web/deploy/install_notebooks.sh
 ```
 
+Or from the page, with no SSH: Pi tab, **Pi Sync**, action `dependencies`, then action `install_notebooks`.
+
 If marimo is missing, run `uv sync --locked --extra grid --extra stocks --extra notebooks` first (`pi_sync` action `dependencies` does the same). The script installs and starts `notebooks.service`, checks it answers on localhost and publishes port 2718 with `tailscale serve`. Safe to run again. `--uninstall` removes the service and the Serve route; `notebooks/` and `data/` stay. Logs: `logs/notebooks.log`.
 
 ## Trying it on a laptop
 
 ```
 python tools/dev.py notebooks      # http://127.0.0.1:2718/nb/pulse/
-python tools/dev.py control        # in a second terminal: the Notebooks tabs now work
+python tools/dev.py control        # in a second terminal: the Marimo tab now works
 ```
 
 Needs `uv sync --extra notebooks`. The pulse notebook reads the real `data/pulse_monitor.db` if it exists, otherwise it shows "No samples yet".

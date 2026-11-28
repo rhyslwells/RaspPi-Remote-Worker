@@ -16,9 +16,11 @@ Design: docs/notebooks.md.
 
 import os
 import re
+import socket
+import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Any, Dict, List
 
 NOTEBOOK_DIR = Path(__file__).resolve().parents[2] / "notebooks"
 PORT = 2718  # marimo's own default
@@ -38,6 +40,33 @@ def list_notebooks(directory: Path = NOTEBOOK_DIR) -> List[Dict[str, str]]:
         if _NAME.match(path.stem):
             found.append({"name": path.stem, "title": path.stem.replace("_", " ").replace("-", " ").title()})
     return found
+
+
+def service_status() -> Dict[str, Any]:
+    """
+    Is the notebook server up, and will it start at boot?
+    `running` is the real test: something answers on localhost. `enabled` comes from
+    systemd: True (starts at boot), False (installed but disabled), None (not installed,
+    or not on the Pi, where there is no systemd to ask).
+    """
+    port = int(os.environ.get("PI_NOTEBOOKS_PORT", str(PORT)))
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            running = True
+    except OSError:
+        running = False
+    enabled = None
+    if sys.platform.startswith("linux"):
+        try:
+            out = subprocess.run(
+                ["/usr/bin/systemctl", "is-enabled", "notebooks.service"],
+                capture_output=True, text=True, timeout=5, check=False,
+            ).stdout.strip()
+            enabled = True if out in ("enabled", "enabled-runtime", "static") else (
+                False if out == "disabled" else None)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return {"running": running, "enabled": enabled}
 
 
 def build_app(directory: Path = NOTEBOOK_DIR):

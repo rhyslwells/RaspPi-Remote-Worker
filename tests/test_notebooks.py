@@ -32,3 +32,24 @@ def test_every_notebook_compiles(tmp_path):
             cfile=str(tmp_path / f"{nb['name']}.pyc"),
             doraise=True,
         )
+
+
+def test_service_status_shape_and_api():
+    status = notebooks.service_status()
+    assert set(status) == {"running", "enabled"}
+    assert isinstance(status["running"], bool)
+    assert status["enabled"] in (True, False, None)
+    assert web_app.notebook_list()["service"].keys() == status.keys()
+
+
+def test_service_status_not_running_on_a_closed_port(monkeypatch):
+    monkeypatch.setenv("PI_NOTEBOOKS_PORT", "1")  # nothing listens on port 1
+    assert notebooks.service_status()["running"] is False
+
+
+def test_pi_sync_offers_install_notebooks():
+    import pi_sync
+
+    assert "install_notebooks" in pi_sync.INSTALLERS
+    assert "install_notebooks" in pi_sync.PARAMS[0]["options"]
+    assert (pi_sync.REPO_ROOT / pi_sync.INSTALLERS["install_notebooks"][1]).is_file()

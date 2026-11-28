@@ -69,8 +69,13 @@ def scripts():
 
 @app.get("/api/notebooks")
 def notebook_list():
-    """One tab per notebooks/<name>.py. The notebooks themselves run in notebooks.service."""
-    return {"port": notebooks.PORT, "mount": notebooks.MOUNT, "notebooks": notebooks.list_notebooks()}
+    """The Marimo tab: notebooks/<name>.py plus the server status. They run in notebooks.service."""
+    return {
+        "port": notebooks.PORT,
+        "mount": notebooks.MOUNT,
+        "service": notebooks.service_status(),
+        "notebooks": notebooks.list_notebooks(),
+    }
 
 
 @app.get("/api/health")
