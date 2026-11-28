@@ -4,7 +4,7 @@
 RaspPi-Remote-Worker/
 ├── scripts/
 │   ├── run_script.py          # Runs one task script as its own process (used by the web UI)
-│   ├── web/                   # Web UI: engine.py, app.py, health.py, static/index.html, deploy/ (service, timer, install_web.sh)
+│   ├── web/                   # Web UI: engine.py, app.py, health.py, notebooks.py (notebook list + server), static/index.html, deploy/ (units, timer, install_web.sh, install_notebooks.sh)
 │   ├── test_connection.py     # Sheet connectivity check
 │   ├── prime_hunter.py        # Example parameterised task
 │   ├── restart_pi.py          # Schedules a web-service restart or Pi reboot via sudo + systemd
@@ -31,12 +31,13 @@ RaspPi-Remote-Worker/
 │       ├── params.py          # PARAMS validation, NOT_TASK_SCRIPTS
 │       ├── collector_base.py  # Code shared by the grid and stocks collectors
 │       └── health_metrics.py  # Pi health readings (sampler and page)
-├── tools/dev.py               # Run the web UI or a dashboard locally with hot reload
+├── notebooks/                 # Marimo notebooks, one tab each in the web UI (read-only apps); see docs/notebooks.md
+├── tools/dev.py               # Run the web UI, a dashboard or the notebooks locally with hot reload
 ├── tests/                     # Offline pytest suite (uv run pytest)
 ├── docs/
 │   ├── setup.md               # Setup, service, helper script, troubleshooting
 │   ├── scripts.md             # How scripts run, writing scripts, Sheet mirror, included scripts
-│   ├── web-ui.md, grid.md, stocks.md
+│   ├── web-ui.md, notebooks.md, grid.md, stocks.md
 │   ├── script_ideas.md        # Script backlog (ideas)
 │   ├── improvements.md        # Open improvements (proposed)
 │   ├── knowledge/             # Symbolic_Regression, SD_CARD_FORMAT

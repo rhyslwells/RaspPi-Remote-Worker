@@ -121,8 +121,10 @@ details.about[open] summary::before { content: "\25BE "; }
 .dashlink { display: block; margin: 0 0 10px; padding: 12px; text-align: center; border: 1px solid var(--line);
   border-radius: 12px; background: var(--card); color: var(--btn); text-decoration: none; font-weight: 600; min-height: 20px; }
 .viewlink { font-size: .9rem; color: var(--btn); text-decoration: none; align-self: center; margin-left: auto; }
-.tabs { margin-top: 10px; display: flex; }
-.tabs button { flex: 1; min-height: 44px; font-size: .95rem; }
+.tabs { margin-top: 10px; display: flex; overflow-x: auto; }
+.tabs button { flex: 1; min-height: 44px; font-size: .95rem; white-space: nowrap; }
+#nbframe { display: block; width: 100%; height: calc(100vh - 200px); min-height: 420px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -144,8 +146,13 @@ details.about[open] summary::before { content: "\25BE "; }
 <a id="dashlink" class="dashlink" target="_blank" rel="noopener" hidden></a>
 <section id="health"></section>
 <section id="scripts"></section>
+<section id="notebook" hidden>
+  <div id="nbmsg" class="error" hidden></div>
+  <a id="nblink" class="dashlink" target="_blank" rel="noopener">Open full screen ↗</a>
+  <iframe id="nbframe" title="Notebook" hidden></iframe>
+</section>
 
-<h2>Recent runs</h2>
+<h2 id="historyhead">Recent runs</h2>
 <div class="card" id="history"><span class="mut">No runs yet</span></div>
 
 <script>
@@ -524,7 +531,66 @@ const openRuns = new Map();   // run id -> output text, for rows opened in Recen
 function orderOf(name) { const i = ORDER.indexOf(name); return i < 0 ? ORDER.length : i; }
 function inTab(name, t) { return !!cards[name] && cards[name].info.section === t; }
 
+// Notebook tabs (marimo apps, one tab each) are added after the four above. They are
+// listed by /api/notebooks and shown as an iframe to the notebook server, which runs on
+// this same host on its own port, published like the dashboards.
+const NB = "nb:";
+let notebookInfo = { port: 2718, mount: "/nb", notebooks: [] };
+function notebookUrl(name) {
+  const proto = location.protocol === "https:" ? "https:" : "http:";
+  return proto + "//" + location.hostname + ":" + notebookInfo.port + notebookInfo.mount + "/" + name + "/";
+}
+
+async function loadNotebooks() {
+  try {
+    notebookInfo = await call("/notebooks");
+  } catch (e) { return; }   // keep what we had; the four fixed tabs always work
+  const bar = document.getElementById("tabs");
+  const wanted = notebookInfo.notebooks.map(n => NB + n.name);
+  for (const b of [...bar.querySelectorAll("button")]) {
+    if (b.dataset.tab.startsWith(NB) && !wanted.includes(b.dataset.tab)) b.remove();
+  }
+  for (const n of notebookInfo.notebooks) {
+    const key = NB + n.name;
+    if (!bar.querySelector('button[data-tab="' + key + '"]')) {
+      bar.append(h("button", { type: "button", class: "ghost", "data-tab": key, onclick: () => setTab(key) }, n.title));
+    }
+  }
+  if (tab.startsWith(NB) && !wanted.includes(tab)) tab = "general";  // that notebook was removed
+  applyTab();
+}
+
+async function showNotebook(key) {
+  const frame = document.getElementById("nbframe");
+  const msg = document.getElementById("nbmsg");
+  const url = notebookUrl(key.slice(NB.length));
+  document.getElementById("nblink").href = url;
+  if (frame.dataset.nb === key) return;   // already showing it; do not reload on every refresh
+  frame.hidden = true;
+  frame.removeAttribute("src");
+  frame.dataset.nb = "";
+  try {
+    // An opaque answer is enough: it only proves the notebook server is up.
+    await fetch(url, { mode: "no-cors", cache: "no-store" });
+  } catch (e) {
+    msg.textContent = "The notebook server is not reachable. Is notebooks.service running and published (docs/notebooks.md)?";
+    msg.hidden = false;
+    return;   // tried again on the next refresh
+  }
+  if (tab !== key) return;                // the user moved to another tab meanwhile
+  msg.hidden = true;
+  frame.dataset.nb = key;
+  frame.src = url;
+  frame.hidden = false;
+}
+
 function applyTab() {
+  const isNb = tab.startsWith(NB);
+  document.getElementById("notebook").hidden = !isNb;
+  document.getElementById("historyhead").hidden = isNb;
+  document.getElementById("history").hidden = isNb;
+  if (isNb) showNotebook(tab);
+  else document.getElementById("nbframe").dataset.nb = "";
   for (const [name, card] of Object.entries(cards)) card.el.hidden = !inTab(name, tab);
   document.getElementById("health").hidden = tab !== "pi";
   const dl = document.getElementById("dashlink");
@@ -540,7 +606,7 @@ function setTab(t) {
   try { localStorage.setItem("tab", t); } catch (e) {}
   applyTab();
 }
-try { const t = localStorage.getItem("tab"); if (TABS.includes(t)) tab = t; } catch (e) {}
+try { const t = localStorage.getItem("tab"); if (TABS.includes(t) || (t && t.startsWith(NB))) tab = t; } catch (e) {}
 
 function renderHistory(rows) {
   rows = rows.filter(r => inTab(r.script, tab)).slice(0, 15);
@@ -602,7 +668,8 @@ async function loop() {
   await Promise.all(Object.values(cards).map(loadLog));
   setTimeout(loop, anyRunning ? 1500 : 5000);
 }
-loop();
+loadNotebooks().then(loop);
+setInterval(loadNotebooks, 60000);
 refreshHealth();
 setInterval(refreshHealth, 30000);
 </script>

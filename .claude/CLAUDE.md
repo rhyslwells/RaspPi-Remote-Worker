@@ -10,7 +10,7 @@ Embedded assistant for a small Raspberry Pi task-runner. A web UI (systemd servi
 
 ## Quick Navigation
 
-Human-facing docs are the source of truth for behaviour and are not repeated here: [README](../README.md), [docs/scripts.md](../docs/scripts.md) (how scripts run, script template, Sheet mirror, included scripts), [docs/web-ui.md](../docs/web-ui.md), [docs/grid.md](../docs/grid.md), [docs/stocks.md](../docs/stocks.md), [docs/setup.md](../docs/setup.md) (Pi setup, service, helper script), [docs/improvements.md](../docs/improvements.md), [docs/script_ideas.md](../docs/script_ideas.md).
+Human-facing docs are the source of truth for behaviour and are not repeated here: [README](../README.md), [docs/scripts.md](../docs/scripts.md) (how scripts run, script template, Sheet mirror, included scripts), [docs/web-ui.md](../docs/web-ui.md), [docs/grid.md](../docs/grid.md), [docs/stocks.md](../docs/stocks.md), [docs/notebooks.md](../docs/notebooks.md), [docs/setup.md](../docs/setup.md) (Pi setup, service, helper script), [docs/improvements.md](../docs/improvements.md), [docs/script_ideas.md](../docs/script_ideas.md).
 
 - [**ARCHITECTURE.md**](ARCHITECTURE.md) - Design decisions and their consequences
 - [**SCRIPT_CONTRACT.md**](SCRIPT_CONTRACT.md) - Rules to apply when writing a task script
@@ -48,6 +48,7 @@ sequenceDiagram
 - `scripts/utils/control_panel.py` - `ControlPanel` class: Sheet login, `ScriptStatus` (SUCCESS / FAILED), Log and System Health writes. Only the mirror uses it
 - `scripts/*.py` - task scripts. Contract: `main(params=None)` returns `(success: bool, message: str, details: str)`; parameters are declared in a literal `PARAMS` list. `NOT_TASK_SCRIPTS` (`utils/params.py`) lists the files in `scripts/` that are not tasks
 - `scripts/grid/`, `scripts/stocks/` - data collectors on systemd timers with Dash dashboards. They share `scripts/utils/collector_base.py` (timestamps, SQLite connect/upsert, `JobLock`, logging)
+- `notebooks/` + `scripts/web/notebooks.py` - read-only marimo apps, one tab each in the web UI; served by their own `notebooks.service` on localhost:2718 (published with `tailscale serve --https=2718`). Notebooks only read `data/`. See `docs/notebooks.md`
 - `scripts/pulse_monitor.py` + `pulse-sample.timer` - Pi health samples every 5 minutes into `data/pulse_monitor.db`; readings are in `scripts/utils/health_metrics.py`
 - Sheet: spreadsheet `RaspPI-Remote-Worker`, worksheets `Log` (Timestamp, Script Name, Status, Message, Details) and `System Health`
 - `tools/dev.py` runs the web UI or a dashboard locally; `tests/` is an offline pytest suite (`uv run pytest`)
@@ -99,6 +100,6 @@ Report these if relevant to the task; fix only when asked.
 ## Tools & Environment
 
 - **Python:** >=3.10, managed with `uv` (`uv sync`), venv at `.venv`
-- **Libraries in use:** fastapi, uvicorn (web UI, core); gspread, oauth2client (Sheet mirror, legacy auth, kept as-is); requests, dash, plotly (extra `grid`); pandas, yfinance (extra `stocks`). Install on the Pi with `uv sync --locked --extra grid --extra stocks`
+- **Libraries in use:** fastapi, uvicorn (web UI, core); gspread, oauth2client (Sheet mirror, legacy auth, kept as-is); requests, dash, plotly (extra `grid`); pandas, yfinance (extra `stocks`); marimo, plotly (extra `notebooks`). Install on the Pi with `uv sync --locked --extra grid --extra stocks --extra notebooks`
 - **Lint/format config:** ruff and black, line length 88 (dev extras)
 - **Docs:** plain markdown in `docs/`

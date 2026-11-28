@@ -11,7 +11,7 @@ The contract, template and registration steps are in [docs/scripts.md](../docs/s
 7. Do not put secrets in `message` or `details`; they are written to a shared Sheet. Keep `details` well under 50,000 characters.
 8. New scripts define `main()`; the web UI lists a script only if it has one.
 9. Constructing `ControlPanel` hits the live Sheet. Do not do it while verifying unless the user asked. Task scripts normally do not need it; the web UI mirrors the result for them.
-10. New dependency: add to `pyproject.toml` (ask first) and tell the user the Pi must `uv sync --locked --extra grid --extra stocks`.
+10. New dependency: add to `pyproject.toml` (ask first) and tell the user the Pi must `uv sync --locked --extra grid --extra stocks --extra notebooks`.
 11. Persist script data with `utils.script_db.connect("<script>")` (stdlib SQLite, `data/<script>.db`), not ad hoc files. A database error must not fail the run: catch it and carry on (see `store_primes` in `prime_hunter.py`). `run_script.py` already records each run's parameters and result in the `runs` table; do not duplicate that.
 12. Anything that stops or restarts the service or the Pi must schedule it and return first (see `restart_pi.py`); never do it inline.
 13. The service `PATH` is the venv `bin` only: call system tools by absolute path (`/usr/bin/sudo`) or search fallback dirs, as `git_pull_update.py` does. Use `sudo -n` so a missing password fails instead of hanging.

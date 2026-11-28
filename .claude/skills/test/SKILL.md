@@ -21,7 +21,7 @@ Verify against the acceptance criteria. There are no committed tests, so verific
    - Run from the repo root so `credentials.json` resolves
    - `python scripts/test_connection.py`, or run the script from the web page with Sheet writes on and watch the `Log` tab
    - Confirm the Log row content (status SUCCESS or FAILED, message, details)
-4. **Pi** - only if the user asked: pull, `uv sync --locked --extra grid --extra stocks`, restart `remote-worker-web.service`, check `logs/web-service.log`
+4. **Pi** - only if the user asked: pull, `uv sync --locked --extra grid --extra stocks --extra notebooks`, restart `remote-worker-web.service`, check `logs/web-service.log`
 
 ## Contract checks
 

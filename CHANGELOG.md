@@ -2,6 +2,17 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.16.0 - 2026-11-28
+
+Marimo notebooks as tabs in the control panel ([docs/notebooks.md](docs/notebooks.md)). Restart `remote-worker-web.service` after pulling, then on the Pi run `git_pull_update` (or `uv sync --locked --extra grid --extra stocks --extra notebooks`) and `bash scripts/web/deploy/install_notebooks.sh`.
+
+- **New optional extra `notebooks`** (`marimo`, `plotly`). `git_pull_update` and `pi_sync` now sync it too (`SYNC_EXTRAS`), because a plain sync would strip it again; `raspi-helper.sh` likewise. `setup_initial.sh` is unchanged and does not install it.
+- **`notebooks/`** holds read-only marimo apps, one tab each on the page (after General, Pi, Grid, Stocks), shown in an iframe. First notebook: `pulse.py`, charts of the Pi health samples (CPU temperature, load, memory, disk) with a range selector, read-only from `data/pulse_monitor.db`.
+- **`scripts/web/notebooks.py`** lists the notebooks (`GET /api/notebooks`) and is the notebook server (one process, `/nb/<name>/`, localhost:2718).
+- **New unit `scripts/web/deploy/notebooks.service`** (sandboxed, 400 MB cap) and `install_notebooks.sh`, which publishes it with `tailscale serve --https=2718` like the dashboards. The server is separate from the web UI, so a heavy notebook cannot stop the Run page. Not installed on the Pi yet.
+- `tools/dev.py notebooks` runs the notebook server locally. `tests/test_notebooks.py` adds 4 tests.
+- Checked: `uv run pytest tests` (19 passed), ruff on the changed files, the page script parses, the server serves `/nb/pulse/` in app mode (no editing) and refuses odd paths, the notebook's cells run against a synthetic database and show the empty state when it is missing. Not checked: the page in a browser or on a phone, the Pi, `tailscale serve`, memory use on the Pi.
+
 ## 0.15.0 - 2026-11-28
 
 Web UI tidy-up from `debug/ui/notes.md`. Restart the web service after pulling.

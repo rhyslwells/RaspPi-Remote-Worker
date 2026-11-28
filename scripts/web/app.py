@@ -21,7 +21,7 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from web import engine, health  # noqa: E402
+from web import engine, health, notebooks  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 
@@ -65,6 +65,12 @@ def index():
 @app.get("/api/scripts")
 def scripts():
     return engine.list_scripts()
+
+
+@app.get("/api/notebooks")
+def notebook_list():
+    """One tab per notebooks/<name>.py. The notebooks themselves run in notebooks.service."""
+    return {"port": notebooks.PORT, "mount": notebooks.MOUNT, "notebooks": notebooks.list_notebooks()}
 
 
 @app.get("/api/health")

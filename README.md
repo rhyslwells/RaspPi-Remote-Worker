@@ -1,6 +1,6 @@
 # RaspPi Remote Worker
 
-Version 0.15.0 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
+Version 0.16.0 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
 
 A Raspberry Pi task runner with a web page for your phone. A systemd service on the Pi serves the page over Tailscale; each task script in `scripts/` appears on it as a card with a form for its parameters, a Run and Stop button, live output and its run history. Finished runs are also copied to a Google Sheet `Log` tab. (The older Sheet-polling runner has been retired.)
 
@@ -58,7 +58,8 @@ scripts/
   grid_collect.py, stocks_collect.py, stocks_forecast.py   run collector jobs from the page
   grid/, stocks/           the two data subsystems (collector, dashboard, deploy units)
   other-ideas.py           notes for future scripts (not runnable)
-tools/dev.py             run the web UI or a dashboard locally with hot reload
+notebooks/               marimo notebooks, one tab each in the control panel (read-only apps)
+tools/dev.py             run the web UI, a dashboard or the notebooks locally with hot reload
 tests/                   offline pytest suite (uv run pytest)
 docs/                    setup, reference, ideas, improvements
 setup_initial.sh         Pi first-time install
@@ -78,6 +79,7 @@ data/                    SQLite databases (generated, gitignored)
 | [docs/setup.md](docs/setup.md) | Google Cloud, flashing and connecting to the Pi, install, service management, helper script, troubleshooting |
 | [docs/scripts.md](docs/scripts.md) | How scripts run, writing scripts, the Sheet mirror, the included scripts, versioning |
 | [docs/web-ui.md](docs/web-ui.md) | The web UI: purpose, design, how to use it |
+| [docs/notebooks.md](docs/notebooks.md) | Marimo notebook tabs: how they run, adding one, setup |
 | [docs/grid.md](docs/grid.md), [docs/stocks.md](docs/stocks.md) | The grid and stocks subsystems |
 | [docs/faq.md](docs/faq.md) | Quick answers: does the Pi auto-update, what needs a restart |
 | [docs/script_ideas.md](docs/script_ideas.md) | Backlog of scripts to try (ideas, not implemented) |

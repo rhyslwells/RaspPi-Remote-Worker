@@ -6,6 +6,7 @@ Run one of the apps locally with hot reload, for trying changes on the laptop.
     python tools/dev.py control --sheet-log     # ...also write finished runs to the Sheet Log tab
     python tools/dev.py grid [--demo|--reseed]  # grid dashboard, http://127.0.0.1:8050
     python tools/dev.py stocks [--demo|--reseed]  # stocks dashboard, http://127.0.0.1:8052
+    python tools/dev.py notebooks               # marimo notebooks, http://127.0.0.1:2718/nb/<name>/
 
 Run it from the repo root. Everything listens on localhost only.
 
@@ -57,6 +58,19 @@ def run_control(args) -> int:
     return 0
 
 
+def run_notebooks(args) -> int:
+    # Needs the notebooks extra (uv sync --extra notebooks). Read-only apps; run it next
+    # to `control` and the Notebooks tabs on the page work. The pulse notebook reads the
+    # real data/pulse_monitor.db when it exists.
+    sys.path.insert(0, str(SCRIPTS))
+    import uvicorn
+    from web import notebooks
+
+    print("Notebooks:", ", ".join(n["name"] for n in notebooks.list_notebooks()) or "(none)")
+    uvicorn.run(notebooks.build_app(), host="127.0.0.1", port=args.port or notebooks.PORT)
+    return 0
+
+
 def run_dashboard(name: str, args) -> int:
     env_var, real_name, demo_name, default_port, package, app_module = DASHBOARDS[name]
     sys.path.insert(0, str(SCRIPTS))
@@ -94,7 +108,7 @@ def run_dashboard(name: str, args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run an app locally with hot reload.")
-    parser.add_argument("app", choices=["control", *DASHBOARDS])
+    parser.add_argument("app", choices=["control", "notebooks", *DASHBOARDS])
     parser.add_argument("--port", type=int, help="override the default port")
     parser.add_argument("--sheet-log", action="store_true",
                         help="control only: write finished runs (and samples) to the Sheet")
@@ -104,6 +118,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.app == "control":
         return run_control(args)
+    if args.app == "notebooks":
+        return run_notebooks(args)
     return run_dashboard(args.app, args)
 
 

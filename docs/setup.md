@@ -38,7 +38,7 @@ bash scripts/web/deploy/install_web.sh     # web UI service, health timer, Tails
 
 Run both as the normal user (not root); they ask for `sudo` when needed.
 
-Manual dependency install, if you skip the script: `uv venv .venv && source .venv/bin/activate && uv sync --extra grid --extra stocks`.
+Manual dependency install, if you skip the script: `uv venv .venv && source .venv/bin/activate && uv sync --extra grid --extra stocks --extra notebooks`.
 
 ## 4. Deploy credentials
 
@@ -81,7 +81,7 @@ Manual commands:
 ```bash
 cd ~/Desktop/RaspPi-Remote-Worker
 git pull origin main
-source .venv/bin/activate && uv sync --locked --extra grid --extra stocks
+source .venv/bin/activate && uv sync --locked --extra grid --extra stocks --extra notebooks
 sudo systemctl restart remote-worker-web.service
 ```
 
@@ -128,6 +128,10 @@ Options: `--stop-sheet-runner` stops the retired Sheet runner service if an olde
 
 Check it with `systemctl status remote-worker-web.service` and `tail -n 50 logs/web-service.log`. After pulling new code, run `restart_pi` with mode `web` (or `sudo systemctl restart remote-worker-web.service`).
 
+### Notebook tabs (optional)
+
+The control panel can show marimo notebooks as extra tabs ([notebooks.md](notebooks.md)). They run in their own service. After `git pull` (which syncs the `notebooks` extra), run `bash scripts/web/deploy/install_notebooks.sh` once: it installs `notebooks.service` (localhost:2718) and publishes it to the tailnet on https port 2718, the same way as the dashboards. `--uninstall` removes it.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -135,6 +139,6 @@ Check it with `systemctl status remote-worker-web.service` and `tail -n 50 logs/
 | Web service will not start | `journalctl -u remote-worker-web.service -n 50`; paths in the unit match the real location |
 | `Credentials file not found` | Only matters for the Sheet mirror: the service must run from the repo root with `credentials.json` there |
 | `Could not find spreadsheet` | Name must match `RaspPI-Remote-Worker`; sheet must be shared with the service account |
-| Service restarts repeatedly | Look for missing dependencies in `logs/web-service.log` (`uv sync --locked --extra grid --extra stocks`) |
+| Service restarts repeatedly | Look for missing dependencies in `logs/web-service.log` (`uv sync --locked --extra grid --extra stocks --extra notebooks`) |
 | A run shows failed after a reboot | The reboot ended it; run it again |
 | `Please don't run this script as root` | Run the setup scripts without `sudo` |

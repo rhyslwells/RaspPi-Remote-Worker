@@ -1,6 +1,6 @@
 [project]
 name = "remote-worker"
-version = "0.15.0"
+version = "0.16.0"
 description = "Raspberry Pi Remote Worker - web UI task runner, grid and stocks collectors"
 requires-python = ">=3.10"
 
@@ -28,6 +28,10 @@ dev = [
     "pytest-cov>=4.0.0",
     "black>=23.0.0",
     "ruff>=0.1.0",
+]
+notebooks = [
+    "marimo>=0.9.0",
+    "plotly>=5.22.0",
 ]
 
 [tool.uv]

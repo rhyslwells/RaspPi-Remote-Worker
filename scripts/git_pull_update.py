@@ -33,7 +33,7 @@ VERSION_PATTERN = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
 DEPENDENCY_FILES = ("pyproject.toml", "uv.lock")
 # uv sync removes packages that are not selected, so a plain sync would strip the
 # grid dashboard and stocks collector packages. Keep these in step with pyproject.toml.
-SYNC_EXTRAS = ("grid", "stocks")
+SYNC_EXTRAS = ("grid", "stocks", "notebooks")
 # The web UI (remote-worker-web.service) loads scripts/web/ once at start. It also
 # imports scripts/utils/ and pulse_monitor.py, so those restart it too.
 WEB_RESTART_PREFIXES = ("scripts/web/", "scripts/utils/", "scripts/pulse_monitor.py")

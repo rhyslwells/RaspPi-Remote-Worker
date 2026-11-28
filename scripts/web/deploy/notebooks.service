@@ -1,0 +1,33 @@
+# Remote Worker - marimo notebooks (read-only apps, one tab each in the control panel).
+# Placeholders __USER__ and __REPO__ are filled in by install_notebooks.sh.
+[Unit]
+Description=Remote Worker - notebooks (marimo apps, read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__REPO__
+Environment="PATH=__REPO__/.venv/bin"
+# Localhost only. Published to the tailnet only with `tailscale serve --https=2718`
+# (see install_notebooks.sh). Never Funnel.
+Environment="PI_NOTEBOOKS_HOST=127.0.0.1"
+Environment="PI_NOTEBOOKS_PORT=2718"
+ExecStart=__REPO__/.venv/bin/python3 scripts/web/notebooks.py
+Restart=always
+RestartSec=5
+# Memory cap so a heavy notebook is killed instead of starving the web UI and the Pi.
+MemoryMax=400M
+# Notebooks only read data/. It stays writable because SQLite in WAL mode needs to touch
+# the -wal and -shm files even for a read-only connection.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=__REPO__/data __REPO__/logs
+StandardOutput=append:__REPO__/logs/notebooks.log
+StandardError=append:__REPO__/logs/notebooks.log
+
+[Install]
+WantedBy=multi-user.target
