@@ -21,7 +21,7 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from web import engine, health, notebooks  # noqa: E402
+from web import docs, engine, health, notebooks  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 
@@ -76,6 +76,20 @@ def notebook_list():
         "service": notebooks.service_status(),
         "notebooks": notebooks.list_notebooks(),
     }
+
+
+@app.get("/api/docs")
+def doc_list():
+    """The Docs tab: README and docs/*.md (never docs/notes.md)."""
+    return docs.list_docs()
+
+
+@app.get("/api/docs/{name}")
+def doc_text(name: str):
+    text = docs.read_doc(name)
+    if text is None:
+        return JSONResponse({"message": "No such document"}, status_code=404)
+    return {"name": name, "text": text}
 
 
 @app.get("/api/health")

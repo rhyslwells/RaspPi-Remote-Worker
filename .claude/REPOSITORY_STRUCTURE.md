@@ -4,7 +4,7 @@
 RaspPi-Remote-Worker/
 ├── scripts/
 │   ├── run_script.py          # Runs one task script as its own process (used by the web UI)
-│   ├── web/                   # Web UI: engine.py, app.py, health.py, notebooks.py (notebook list + server), static/index.html, deploy/ (units, timer, install_web.sh, install_notebooks.sh)
+│   ├── web/                   # Web UI: engine.py, app.py, health.py, docs.py (Docs tab), notebooks.py (notebook list + server), static/index.html, deploy/ (units, timer, install_web.sh, install_notebooks.sh)
 │   ├── test_connection.py     # Sheet connectivity check
 │   ├── prime_hunter.py        # Example parameterised task
 │   ├── restart_pi.py          # Schedules a web-service restart or Pi reboot via sudo + systemd

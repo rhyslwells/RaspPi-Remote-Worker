@@ -125,6 +125,24 @@ details.about[open] summary::before { content: "\25BE "; }
 .tabs button { flex: 1; min-height: 44px; font-size: .95rem; white-space: nowrap; }
 .nbframe { display: block; width: 100%; height: calc(100vh - 260px); min-height: 420px; margin-top: 10px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+details.doc > summary, details.sec > summary { cursor: pointer; font-weight: 600; min-height: 28px; display: flex; align-items: center; }
+details.doc > summary { font-size: 1rem; }
+details.sec { border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; }
+details.sec > summary { padding: 8px 12px; font-size: .92rem; }
+.docwrap { margin-top: 8px; }
+.docbody { font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
+.secbody { padding: 0 12px 10px; }
+.docbody p, .docbody ul, .docbody ol { margin: 6px 0; }
+.docbody ul, .docbody ol { padding-left: 20px; }
+.docbody li { margin: 2px 0; }
+.docbody h4 { margin: 12px 0 4px; font-size: .95rem; }
+.docbody code { background: var(--line); border-radius: 4px; padding: 0 4px; font-size: .85em; }
+.docbody pre { overflow-x: auto; font-size: .78rem; }
+.docbody blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--mut); }
+.docbody a { color: var(--btn); }
+.tbl { overflow-x: auto; margin: 6px 0; }
+.docbody table { border-collapse: collapse; font-size: .8rem; }
+.docbody th, .docbody td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
 .nbopen { font-weight: 600; color: var(--btn); text-decoration: none; padding: 10px 12px; min-height: 24px; }
 [hidden] { display: none !important; }
 </style>
@@ -141,6 +159,7 @@ details.about[open] summary::before { content: "\25BE "; }
     <button type="button" class="ghost" data-tab="grid" onclick="setTab('grid')">Grid</button>
     <button type="button" class="ghost" data-tab="stocks" onclick="setTab('stocks')">Stocks</button>
     <button type="button" class="ghost" data-tab="marimo" onclick="setTab('marimo')">Marimo</button>
+    <button type="button" class="ghost" data-tab="docs" onclick="setTab('docs')">Docs</button>
   </div>
 </header>
 
@@ -149,6 +168,7 @@ details.about[open] summary::before { content: "\25BE "; }
 <section id="health"></section>
 <section id="scripts"></section>
 <section id="notebook" hidden></section>
+<section id="docs" hidden></section>
 
 <h2 id="historyhead">Recent runs</h2>
 <div class="card" id="history"><span class="mut">No runs yet</span></div>
@@ -521,7 +541,7 @@ async function refreshHealth() {
 // --- history and refresh loop --------------------------------------------------
 // Script tabs (plus Marimo, which has no scripts). Each script says which one it belongs on (SECTION in the script file).
 // Within a tab, scripts are shown in the order of this list, then the rest by name.
-const TABS = ["general", "pi", "grid", "stocks", "marimo"];
+const TABS = ["general", "pi", "grid", "stocks", "marimo", "docs"];
 const ORDER = ["test_connection", "git_pull_update", "pi_sync", "restart_pi", "db_report", "prime_hunter"];
 let tab = "general";
 let historyRows = [];
@@ -592,11 +612,148 @@ async function loadNotebooks() {
   renderNotebookList();
 }
 
+// Docs tab: README and docs/*.md, each a collapsed card; opening one loads it and shows
+// every "##" section as its own collapsible block. The markdown is rendered here with a
+// small renderer: text is HTML-escaped first, so a doc can never inject markup.
+const docCards = {};
+let docsLoaded = false;
+
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function docFromHref(u) {
+  const base = u.split("#")[0].split("/").pop().replace(/\.md$/, "");
+  return Object.prototype.hasOwnProperty.call(docCards, base) ? base : null;
+}
+function inline(s) {
+  const codes = [];
+  s = esc(s).replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  s = s.replace(/&lt;br\s*\/?&gt;/g, " ")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => {
+      if (/^https?:\/\//.test(u)) return '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>";
+      const d = docFromHref(u);
+      return d ? '<a href="#" data-doc="' + d + '">' + t + "</a>" : t;
+    });
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => "<code>" + codes[i] + "</code>");
+}
+function mdToHtml(text) {
+  const lines = text.replace(/\r/g, "").split("\n");
+  const out = [];
+  const isBlock = (l) => /^(```|#{1,6}\s|\s*([-*]|\d+\.)\s|\||>|---+\s*$)/.test(l);
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    let m;
+    if (/^```/.test(l)) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      out.push("<pre>" + esc(buf.join("\n")) + "</pre>");
+    } else if ((m = /^(#{1,6})\s+(.*)$/.exec(l))) {
+      if (m[1].length > 2) out.push("<h4>" + inline(m[2]) + "</h4>");   // h1 is the card title, h2 the sections
+      i++;
+    } else if (/^\|/.test(l) && i + 1 < lines.length && /^\|?[\s:|-]+\|?\s*$/.test(lines[i + 1])) {
+      const cells = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map(c => inline(c.trim()));
+      const head = cells(l);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && /^\|/.test(lines[i])) rows.push(cells(lines[i++]));
+      out.push('<div class="tbl"><table><tr>' + head.map(c => "<th>" + c + "</th>").join("") + "</tr>" +
+        rows.map(r => "<tr>" + r.map(c => "<td>" + c + "</td>").join("") + "</tr>").join("") + "</table></div>");
+    } else if ((m = /^(\s*)([-*]|\d+\.)\s+(.*)$/.exec(l))) {
+      const tag = /\d/.test(m[2]) ? "ol" : "ul";
+      const items = [];
+      while (i < lines.length) {
+        const mm = /^(\s*)([-*]|\d+\.)\s+(.*)$/.exec(lines[i]);
+        if (mm) items.push({ indent: Math.min(Math.floor(mm[1].length / 2), 3), text: mm[3] });
+        else if (/^\s+\S/.test(lines[i]) && items.length) items[items.length - 1].text += " " + lines[i].trim();
+        else break;
+        i++;
+      }
+      out.push("<" + tag + ">" + items.map(it =>
+        '<li style="margin-left:' + it.indent * 16 + 'px">' + inline(it.text) + "</li>").join("") + "</" + tag + ">");
+    } else if (/^>/.test(l)) {
+      const buf = [];
+      while (i < lines.length && /^>/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ""));
+      out.push("<blockquote>" + inline(buf.join(" ")) + "</blockquote>");
+    } else if (/^---+\s*$/.test(l)) {
+      out.push("<hr>");
+      i++;
+    } else if (!l.trim()) {
+      i++;
+    } else {
+      const buf = [];
+      while (i < lines.length && lines[i].trim() && !(buf.length && isBlock(lines[i]))) buf.push(lines[i++].trim());
+      out.push("<p>" + inline(buf.join(" ")) + "</p>");
+    }
+  }
+  return out.join("");
+}
+function splitSections(text) {
+  const secs = [{ title: null, lines: [] }];
+  let fence = false;
+  for (const l of text.replace(/\r/g, "").split("\n")) {
+    if (/^```/.test(l)) fence = !fence;
+    const m = !fence && /^## (.*)$/.exec(l);
+    if (m) secs.push({ title: m[1].trim(), lines: [] });
+    else secs[secs.length - 1].lines.push(l);
+  }
+  return secs;
+}
+function renderDocInto(body, text) {
+  body.replaceChildren();
+  for (const sec of splitSections(text)) {
+    const html = mdToHtml(sec.lines.join("\n"));
+    if (sec.title === null) {
+      if (html) { const intro = h("div", { class: "docbody" }); intro.innerHTML = html; body.append(intro); }
+      continue;
+    }
+    const box = h("div", { class: "secbody docbody" });
+    box.innerHTML = html;
+    body.append(h("details", { class: "sec" }, h("summary", {}, sec.title.replace(/`/g, "")), box));
+  }
+}
+async function openDoc(name, card, body) {
+  if (card.dataset.loaded) return;
+  body.textContent = "Loading...";
+  try {
+    const r = await call("/docs/" + encodeURIComponent(name));
+    renderDocInto(body, r.text);
+    card.dataset.loaded = "1";
+  } catch (e) { body.textContent = "Could not load this document."; }
+}
+async function loadDocs() {
+  if (docsLoaded) return;
+  let list;
+  try { list = await call("/docs"); } catch (e) { return; }
+  docsLoaded = true;
+  const box = document.getElementById("docs");
+  for (const d of list) {
+    const body = h("div", { class: "docwrap" });
+    const card = h("details", { class: "card doc" }, h("summary", {}, d.title), body);
+    card.addEventListener("toggle", () => { if (card.open) openDoc(d.name, card, body); });
+    docCards[d.name] = card;
+    box.append(card);
+  }
+  box.addEventListener("click", (ev) => {
+    const a = ev.target.closest && ev.target.closest("a[data-doc]");
+    if (!a) return;
+    ev.preventDefault();
+    const target = docCards[a.dataset.doc];
+    if (target) { target.open = true; target.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  });
+}
+
 function applyTab() {
   const isNb = tab === "marimo";
+  const isDocs = tab === "docs";
   document.getElementById("notebook").hidden = !isNb;
-  document.getElementById("historyhead").hidden = isNb;
-  document.getElementById("history").hidden = isNb;
+  document.getElementById("docs").hidden = !isDocs;
+  document.getElementById("historyhead").hidden = isNb || isDocs;
+  document.getElementById("history").hidden = isNb || isDocs;
   for (const [name, card] of Object.entries(cards)) card.el.hidden = !inTab(name, tab);
   document.getElementById("health").hidden = tab !== "pi";
   const dl = document.getElementById("dashlink");
@@ -612,6 +769,7 @@ function setTab(t) {
   try { localStorage.setItem("tab", t); } catch (e) {}
   applyTab();
   if (t === "marimo") loadNotebooks();
+  if (t === "docs") loadDocs();
 }
 try { const t = localStorage.getItem("tab"); if (TABS.includes(t)) tab = t; } catch (e) {}
 
@@ -677,6 +835,7 @@ async function loop() {
 }
 loop();
 loadNotebooks();
+if (tab === "docs") loadDocs();
 setInterval(() => { if (tab === "marimo") loadNotebooks(); }, 10000);
 refreshHealth();
 setInterval(refreshHealth, 30000);

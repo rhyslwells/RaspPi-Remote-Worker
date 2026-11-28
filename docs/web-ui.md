@@ -39,6 +39,7 @@ flowchart LR
 ## What exists now (built)
 
 - **The web app**, in `scripts/web/`: `engine.py` (finding, running, stopping, state), `app.py` (a small JSON API) and `static/index.html` (the page). Run it with `python scripts/web/app.py`, or locally with `python tools/dev.py control`.
+- **Docs tab:** the README and `docs/*.md` as collapsed cards you can read on the phone; each `##` section collapses on its own. Read only; `docs/notes.md` is never served (`scripts/web/docs.py`).
 - **Marimo tab:** the notebook server's status (running, starts at boot) and a card per `notebooks/<name>.py` (marimo, app mode) with an Open link and an inline view, from the notebook server on port 2718. See [notebooks.md](notebooks.md).
 - **State:** saved parameter values and the history of web runs are in `data/pi_control/state.db`; one log file per run is in `logs/`. A lock file in `data/pi_control/locks/` holds the PID of a running script.
 
