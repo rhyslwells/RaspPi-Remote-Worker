@@ -54,27 +54,27 @@ fi
 
 # Step 1: Update system
 echo ""
-echo -e "${BLUE}Step 1/6: Updating system packages...${NC}"
+echo -e "${BLUE}Step 1/4: Updating system packages...${NC}"
 sudo apt update
 sudo apt upgrade -y
 
 # Step 2: Install Python and dependencies
 echo ""
-echo -e "${BLUE}Step 2/6: Installing Python, git, and build tools...${NC}"
+echo -e "${BLUE}Step 2/4: Installing Python, git, and build tools...${NC}"
 sudo apt install -y python3 python3-pip python3-venv python3-dev git build-essential
 
 # Step 3: Create virtual environment
 echo ""
-echo -e "${BLUE}Step 3/6: Creating virtual environment...${NC}"
+echo -e "${BLUE}Step 3/4: Creating virtual environment...${NC}"
 python3 -m venv .venv
 source .venv/bin/activate
 
 # Step 4: Install UV and dependencies
 echo ""
-echo -e "${BLUE}Step 4/6: Installing UV and Python dependencies...${NC}"
+echo -e "${BLUE}Step 4/4: Installing UV and Python dependencies...${NC}"
 pip install --upgrade pip
 pip install uv
-uv sync
+uv sync --locked --extra grid --extra stocks
 
 echo ""
 echo -e "${GREEN}========================================${NC}"
@@ -83,11 +83,11 @@ echo -e "${GREEN}========================================${NC}"
 echo ""
 echo -e "${BLUE}Next steps:${NC}"
 echo ""
-echo "1. Run setup_systemd.sh to set up the systemd service:"
-echo "   bash setup_systemd.sh"
+echo "1. Install the web UI service, health timer and Tailscale:"
+echo "   bash scripts/web/deploy/install_web.sh"
 echo ""
 echo "2. Deploy credentials when ready:"
 echo "   From your main machine, run:"
-echo "   scp credentials.json pi@$(hostname -I | awk '{print $1}'):~/RaspPi-Remote-Worker/"
+echo "   scp credentials.json $(whoami)@$(hostname -I | awk '{print $1}'):~/Desktop/RaspPi-Remote-Worker/"
 echo ""
 echo ""

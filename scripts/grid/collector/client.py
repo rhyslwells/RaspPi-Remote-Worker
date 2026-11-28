@@ -10,11 +10,12 @@ from grid.collector import config
 logger = logging.getLogger(__name__)
 
 _RETRY_STATUS = {429, 500, 502, 503, 504}
+HEADERS = {"User-Agent": "raspi-grid-collector"}
 
 
 def get_text(url: str, timeout: int = 10) -> str:
     """One plain GET with no retry (used for the optional heartbeat ping)."""
-    resp = requests.get(url, timeout=timeout, headers={"User-Agent": "raspi-grid-collector"})
+    resp = requests.get(url, timeout=timeout, headers=HEADERS)
     resp.raise_for_status()
     return resp.text
 
@@ -31,7 +32,7 @@ def get_json(url: str, params: dict = None):
                 url,
                 params=params,
                 timeout=config.HTTP_TIMEOUT_S,
-                headers={"User-Agent": "raspi-grid-collector"},
+                headers=HEADERS,
             )
             if resp.status_code in _RETRY_STATUS:
                 raise requests.HTTPError(f"HTTP {resp.status_code}", response=resp)

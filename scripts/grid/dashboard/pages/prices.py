@@ -6,7 +6,6 @@ import dash
 import plotly.graph_objects as go
 from dash import Input, Output, dcc, html
 
-from grid.collector import config
 from grid.dashboard import colours, components, queries
 
 dash.register_page(__name__, path="/prices", name="Prices", order=2)

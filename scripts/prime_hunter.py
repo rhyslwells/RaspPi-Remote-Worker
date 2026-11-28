@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
 Prime Hunter Script
-Finds prime numbers starting from a range defined in the Config sheet and logs results.
+Finds prime numbers in a range and stores the new ones in data/prime_hunter.db.
 
-Parameters (from Google Sheet Config):
-- Parameter-1: Starting integer (inclusive)
-- Parameter-2: Ending integer (inclusive)
+Parameters (web UI form, see PARAMS):
+- start: Starting integer (inclusive)
+- end: Ending integer (inclusive)
 """
 
 import sys
@@ -14,7 +14,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from utils.control_panel import ControlPanel
 from utils.script_db import connect
 
 # Parameters shown as form fields in the web UI (see utils/params.py).
@@ -88,26 +87,13 @@ def main(params=None):
     Main entry point for Prime Hunter.
 
     Args:
-        params: dict with "start" and "end" (from the web UI / run_script.py). When None
-            the values are read from the Config sheet, as the Sheet runner expects.
+        params: dict with "start" and "end" (from the web UI / run_script.py).
 
     Returns:
         Tuple of (success: bool, message: str, details: str)
     """
     try:
-        if params is None:
-            # Initialize Control Panel to read parameters
-            panel = ControlPanel(spreadsheet_name="RaspPI-Remote-Worker")
-
-            # Read parameters from Config sheet
-            sheet_params = panel.get_script_parameters_list("prime_hunter.py")
-
-            # Both are required
-            if len(sheet_params) < 2:
-                return (False, "Missing parameters", f"Expected 2 parameters, got {len(sheet_params)}: {sheet_params}")
-
-            params = {"start": sheet_params[0], "end": sheet_params[1]}
-
+        params = params or {}
         if params.get("start") is None or params.get("end") is None:
             return (False, "Missing parameters", f"Expected start and end, got: {params}")
 

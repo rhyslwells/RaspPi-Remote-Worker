@@ -85,7 +85,7 @@ def issue(conn, entry: dict, bars: pd.DataFrame, i: int) -> int:
 
 def evaluate(conn, entry: dict, bars: pd.DataFrame) -> int:
     """Score every unscored daily forecast for this symbol whose target day has a bar (or has passed). Returns rows."""
-    by_date = dict(zip(bars["date"], bars["close"]))
+    by_date = dict(zip(bars["date"], bars["close"], strict=True))
     last_date = bars["date"].iloc[-1] if len(bars) else ""
     pending = conn.execute(
         "SELECT f.* FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id=f.id "

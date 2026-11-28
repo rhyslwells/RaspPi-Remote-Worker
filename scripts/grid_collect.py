@@ -48,8 +48,8 @@ def main(params=None):
             details = f"{row['rows_written']} rows in {row['duration_s']}s"
             if row["error"]:
                 details += f"; {row['error']}"
-    except Exception:
-        pass
+    except Exception as e:  # noqa: BLE001 - the summary line is a nicety
+        details = f"{details}\n(could not read the run summary: {type(e).__name__}: {e})".strip()
     if code == 0:
         return True, f"grid {job} ok", details
     return False, f"grid {job} failed", details

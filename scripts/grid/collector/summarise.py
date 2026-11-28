@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 
 from grid.collector import config, db
 
+from utils import collector_base as base
+
 logger = logging.getLogger(__name__)
 
 _TZ = ZoneInfo(config.TIMEZONE)
@@ -13,11 +15,10 @@ _WINDOW_SLOTS = 4  # cheapest 2 hours = 4 half-hour slots
 
 
 def uk_today() -> date:
-    return datetime.now(_TZ).date()
+    return base.today_in(_TZ)
 
 
-def _parse(ts: str) -> datetime:
-    return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+_parse = base.parse_utc
 
 
 def summarise_day(conn, day: date) -> int:

@@ -11,8 +11,7 @@ Running it as its own process lets the caller stop it and read its output as it 
 Exit codes: 0 = script succeeded, 1 = script failed, 2 = could not start the script
 (unknown name, bad parameters, bad import). Nothing is recorded for exit code 2.
 
-Scripts that predate parameters (main() takes no arguments) still work: they are called
-as main() and read their own parameters from the Google Sheet.
+Scripts that take no parameters (main() with no arguments) are called as main().
 """
 
 import argparse
@@ -29,7 +28,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from utils import script_db  # noqa: E402
-from utils.params import coerce_params  # noqa: E402
+from utils.params import NOT_TASK_SCRIPTS, coerce_params  # noqa: E402
 from utils.script_db import record_run, script_key  # noqa: E402
 
 TASK_DIR = SCRIPTS_DIR
@@ -37,10 +36,6 @@ TASK_DIR = SCRIPTS_DIR
 if os.environ.get("PI_CONTROL_DATA"):
     script_db.DATA_DIR = Path(os.environ["PI_CONTROL_DATA"])
 
-
-# Files in scripts/ that are not task scripts. Running "runner" would start the Sheet
-# polling loop; running "run_script" would recurse.
-NOT_TASK_SCRIPTS = {"runner", "run_script"}
 
 
 def load_script(name: str):
@@ -99,8 +94,7 @@ def main(argv=None) -> int:
         print(f"[run_script] cannot load {args.script}: {type(e).__name__}: {e}", flush=True)
         return 2
 
-    # test_connection.py predates main(); the Sheet runner has the same special case.
-    func = getattr(module, "main", None) or getattr(module, "test_sheet_connection", None)
+    func = getattr(module, "main", None)
     if not callable(func):
         print(f"[run_script] {key} has no main() function", flush=True)
         return 2

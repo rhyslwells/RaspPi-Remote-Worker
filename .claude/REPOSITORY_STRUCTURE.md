@@ -3,46 +3,53 @@
 ```
 RaspPi-Remote-Worker/
 ├── scripts/
-│   ├── runner.py              # Polling loop, dynamic script loader (service entry point)
-│   ├── test_connection.py     # Sheet connectivity check (special-cased in runner)
+│   ├── run_script.py          # Runs one task script as its own process (used by the web UI)
+│   ├── web/                   # Web UI: engine.py, app.py, health.py, static/index.html, deploy/ (service, timer, install_web.sh)
+│   ├── test_connection.py     # Sheet connectivity check
 │   ├── prime_hunter.py        # Example parameterised task
-│   ├── restart_pi.py          # Schedules a service restart or Pi reboot via sudo + systemd
-│   ├── db_report.py           # Reports contents of data/*.db (sheet task + CLI)
+│   ├── restart_pi.py          # Schedules a web-service restart or Pi reboot via sudo + systemd
+│   ├── db_report.py           # Reports contents of data/*.db (task + CLI)
 │   ├── git_pull_update.py     # Pi self-update (pull, uv sync, restart-needed report); no ControlPanel
-│   ├── pulse_monitor.py       # Pi health samples (SQLite + "System Health" tab); repeats via a transient systemd timer
-│   ├── grid/                  # GB grid collector + Dash dashboard (own timers, not sheet-driven); see docs/grid.md
+│   ├── pi_sync.py             # Installs packages and grid/stocks timers (Pi tab)
+│   ├── pulse_monitor.py       # Pi health sampler, run by pulse-sample.timer (not a page task)
+│   ├── grid_collect.py, stocks_collect.py, stocks_forecast.py   # Run collector jobs from the page
+│   ├── grid/                  # GB grid collector + Dash dashboard (own timers); see docs/grid.md
 │   │   ├── collect.py, seed_demo.py
-│   │   ├── collector/         # fetch (elexon, agile, gsp), store (data/grid.db), summarise, prune, CLI
+│   │   ├── collector/         # fetch (elexon, agile, gsp), gsp_units.py (data), store (data/grid.db), summarise, prune, CLI
 │   │   ├── dashboard/         # Dash app, queries.py, pages/
 │   │   └── deploy/            # systemd timers and install_grid.sh
-│   ├── stocks/                # Stock bar collector (own timers, not sheet-driven); see docs/stocks.md
-│   │   ├── collect.py
+│   ├── stocks/                # Stock bar collector, forecaster and dashboard (own timers); see docs/stocks.md
+│   │   ├── collect.py, forecast.py, seed_demo.py
 │   │   ├── collector/         # config (watchlist), store (data/stocks.db), Yahoo fetch, CLI
-│   │   ├── dashboard/         # Dash app, queries.py, pages/ (decide, models, prices, status)
-│   │   ├── seed_demo.py
-│   │   └── deploy/            # systemd timers and install_stocks.sh
+│   │   ├── forecaster/        # baseline models and the scoring engine
+│   │   ├── dashboard/         # Dash app, queries.py, pages/
+│   │   └── deploy/            # systemd timers, dashboard unit, install scripts
 │   ├── other-ideas.py         # Notes for future scripts (not runnable)
 │   └── utils/
-│       ├── control_panel.py   # ControlPanel + ScriptStatus (all Sheets I/O)
-│       ├── script_db.py       # Per-script SQLite DBs (stdlib); runner records each run here
-│       └── list_sheets.py     # Diagnostic: list sheets the credentials can see
+│       ├── control_panel.py   # ControlPanel + ScriptStatus (Sheet login, Log and System Health writes)
+│       ├── script_db.py       # Per-script SQLite DBs (stdlib); run_script.py records each run here
+│       ├── params.py          # PARAMS validation, NOT_TASK_SCRIPTS
+│       ├── collector_base.py  # Code shared by the grid and stocks collectors
+│       └── health_metrics.py  # Pi health readings (sampler and page)
+├── tools/dev.py               # Run the web UI or a dashboard locally with hot reload
+├── tests/                     # Offline pytest suite (uv run pytest)
 ├── docs/
 │   ├── setup.md               # Setup, service, helper script, troubleshooting
-│   ├── scripts.md             # Runner, sheet layout, ControlPanel API, writing scripts
+│   ├── scripts.md             # How scripts run, writing scripts, Sheet mirror, included scripts
+│   ├── web-ui.md, grid.md, stocks.md
 │   ├── script_ideas.md        # Script backlog (ideas)
-│   ├── improvements.md        # Review findings (proposed)
+│   ├── improvements.md        # Open improvements (proposed)
 │   ├── knowledge/             # Symbolic_Regression, SD_CARD_FORMAT
 │   └── notes.md               # gitignored scratch (private; do not read or copy)
 ├── setup_initial.sh           # Pi first-time setup
-├── setup_systemd.sh           # Pi service install
 ├── raspi-helper.sh            # SSH helper functions (source it)
 ├── pyproject.toml, uv.lock    # Dependencies (uv) and the project version; lock must match the version
 ├── CHANGELOG.md               # One entry per version
 ├── README.md
 ├── credentials.json           # SECRET, gitignored
-├── .raspi-config              # Pi IP for the helper script; currently tracked in git (private-ish, do not edit unasked)
-├── logs/                      # Runtime logs (gitignored *.log)
-├── data/                      # Per-script SQLite DBs, created at runtime (gitignored)
+├── .raspi-config              # Pi IP for the helper script (gitignored, private)
+├── logs/                      # Runtime logs (gitignored)
+├── data/                      # SQLite DBs, created at runtime (gitignored)
 └── .claude/                   # This directory
 ```
 
@@ -51,17 +58,20 @@ RaspPi-Remote-Worker/
 | Adding | Location |
 |--------|----------|
 | A task the Pi should run | `scripts/<name>.py` following [SCRIPT_CONTRACT.md](SCRIPT_CONTRACT.md) |
-| Shared Sheets or helper code | `scripts/utils/` |
+| Shared helper code | `scripts/utils/` |
+| Code the grid and stocks collectors both need | `scripts/utils/collector_base.py` |
 | Documentation for a script | a short paragraph in `docs/scripts.md` |
 | Setup or ops reference | `docs/setup.md` |
 | General learning notes | `docs/knowledge/` |
 | A half-formed script idea | `docs/script_ideas.md` |
-| A proposed change to the runner or sheet | `docs/improvements.md` |
-| Pi-side automation | root-level `*.sh`, matching existing setup scripts |
+| A proposed change to the web UI or scripts | `docs/improvements.md` |
+| A local launcher for an app | `tools/dev.py` |
+| A test for pure logic | `tests/` (offline only) |
+| Pi-side automation | `*.sh` next to the thing it installs (`scripts/<product>/deploy/`) or root-level for first-time setup |
 
 ## Surface area policy
 
-- Keep the runner and `ControlPanel` small; new behavior belongs in scripts first.
-- Do not create new top-level directories, packages (`src/`), test frameworks or CI config unless requested. `pyproject.toml` mentions a `src/remote_worker` package that does not exist; leave it unless asked.
+- Keep the web engine and `ControlPanel` small; new behavior belongs in scripts first.
+- Do not create new top-level directories or CI config unless requested (`tools/` and `tests/` exist).
 - Do not create supplementary examples or scaffolding unrequested.
-- Scripts use relative `from utils.control_panel import ...` after a `sys.path.insert` of their own directory. Keep that pattern.
+- Scripts put `scripts/` on `sys.path` with `sys.path.insert(0, str(Path(__file__).parent))` and import `from utils...`. Keep that pattern.

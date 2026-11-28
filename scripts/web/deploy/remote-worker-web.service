@@ -1,4 +1,4 @@
-# Remote Worker web UI (Pi Control). DRAFT: not installed anywhere yet.
+# Remote Worker web UI (Pi Control). Live on the Pi.
 # Placeholders __USER__ and __REPO__ are filled in by the install steps in docs/setup.md.
 # Deliberately NOT sandboxed like the grid units: the scripts it starts need
 # passwordless sudo (restart_pi, pulse_monitor) and credentials.json in the repo root.

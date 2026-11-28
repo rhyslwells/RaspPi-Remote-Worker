@@ -173,7 +173,8 @@ def _trade_plan(fc, stake, info, horizon):
     verb = "buy" if idea["sign"] == 1 else "sell short"
     close = "sell" if idea["sign"] == 1 else "buy back"
     conf = components.pct(idea["p_win"], 0)
-    sentence = (f"If you {verb} {info['ticker']} at {idea['entry']:,.2f} {cur} (the {"close on " + when_in if daily else f"{t_in:%H:%M} price"}), the model "
+    entry_when = "close on " + when_in if daily else f"{t_in:%H:%M} price"
+    sentence = (f"If you {verb} {info['ticker']} at {idea['entry']:,.2f} {cur} (the {entry_when}), the model "
                 f"gives a {conf} chance you can {close} it for a gain by {when_out}, "
                 f"after holding for {queries.horizon_label(horizon)}.")
     rows = idea["cases"]
@@ -264,7 +265,7 @@ def body(sym, model, horizon, stake, trend_days, _marker):
         return html.Div([
             components.model_note(None, True, horizon) if auto and horizon else
             components.empty("No forecasts in the database yet; they start with the forecaster. "
-                             "Run python debug_stocks.py --demo to see the forecast panels filled."),
+                             "Run python tools/dev.py stocks --demo to see the forecast panels filled."),
             html.H5(f"{queries.symbol_info(sym)['ticker']}: recent prices"),
             dash.dcc.Graph(figure=_chart(sym, None), config={"displayModeBar": False}),
             *_trend_section(sym, trend_days),

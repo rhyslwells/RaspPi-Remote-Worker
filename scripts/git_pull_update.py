@@ -2,10 +2,10 @@
 """
 Git Pull Update Script
 Pulls the latest code into this repository, runs `uv sync` when dependencies
-changed, and reports whether the runner service needs a restart.
+changed, and reports whether the web UI service needs a restart.
 
-It never restarts the service itself: restarting would kill the runner before
-it could record SUCCESS, leaving the Config row stuck on RUNNING.
+It never restarts the service itself: restarting would kill the web UI before
+it could record the result of this run.
 
 No parameters.
 """
@@ -23,7 +23,7 @@ SECTION = "pi"  # tab on the web page: general, pi, grid or stocks
 DESCRIPTION = (
     "Pulls the latest code from git into the Pi's copy of this repository and runs "
     "uv sync if the dependencies changed. The result says which version you moved from "
-    "and to, and whether the runner needs a restart. It never restarts anything itself, "
+    "and to, and whether the web UI needs a restart. It never restarts anything itself, "
     "so its own result is always recorded. Use it after pushing a new version. It has "
     "no parameters."
 )
@@ -34,7 +34,6 @@ DEPENDENCY_FILES = ("pyproject.toml", "uv.lock")
 # uv sync removes packages that are not selected, so a plain sync would strip the
 # grid dashboard and stocks collector packages. Keep these in step with pyproject.toml.
 SYNC_EXTRAS = ("grid", "stocks")
-RESTART_PREFIXES = ("scripts/runner.py", "scripts/utils/")
 # The web UI (remote-worker-web.service) loads scripts/web/ once at start. It also
 # imports scripts/utils/ and pulse_monitor.py, so those restart it too.
 WEB_RESTART_PREFIXES = ("scripts/web/", "scripts/utils/", "scripts/pulse_monitor.py")
@@ -130,12 +129,8 @@ def main():
             if any(f.startswith(prefix) for f in changed):
                 notes.append(f"Timer units changed: run pi_sync with action {action}")
 
-        runner_restart = any(f.startswith(RESTART_PREFIXES) for f in changed)
-        web_restart = any(f.startswith(WEB_RESTART_PREFIXES) for f in changed)
-        restart_needed = runner_restart or web_restart
-        if runner_restart:
-            notes.append("RESTART NEEDED: runner or ControlPanel changed (restart_pi: service)")
-        if web_restart:
+        restart_needed = any(f.startswith(WEB_RESTART_PREFIXES) for f in changed)
+        if restart_needed:
             notes.append("RESTART NEEDED: web UI code changed (restart_pi: web)")
 
         if new_version == old_version:

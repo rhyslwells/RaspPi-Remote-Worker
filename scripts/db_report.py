@@ -3,9 +3,9 @@
 DB Report Script
 Reads the per-script SQLite databases in data/ and reports what is in them.
 
-Parameters (from Google Sheet Config):
-- Parameter-1: Script name (e.g. "prime_hunter"). Blank = list all databases.
-- Parameter-2: Number of recent runs to show (default 20, max 200)
+Parameters (web UI form, see PARAMS):
+- script: Script name (e.g. "prime_hunter"). Blank = list all databases.
+- limit: Number of recent runs to show (default 20, max 200)
 
 Also works from the command line (run from the repo root):
     python scripts/db_report.py                       # list databases
@@ -19,7 +19,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from utils.control_panel import ControlPanel
 from utils.script_db import connect, db_path, get_runs, list_databases
 
 DEFAULT_LIMIT = 20
@@ -119,40 +118,19 @@ def report(script: str = "", limit: int = DEFAULT_LIMIT) -> tuple:
 
 def main(params=None):
     """
-    Main entry point when run by the runner or the web UI.
+    Main entry point when run by the web UI.
 
     Args:
-        params: dict with "script" and "limit" (from the web UI / run_script.py). When
-            None the values are read from the Config sheet.
+        params: dict with "script" and "limit" (from the web UI / run_script.py).
 
     Returns:
         Tuple of (success: bool, message: str, details: str)
     """
     try:
-        if params is not None:
-            script = params.get("script") or ""
-            limit = params.get("limit") or DEFAULT_LIMIT
-            return report(script, limit)
-
-        panel = ControlPanel(spreadsheet_name="RaspPI-Remote-Worker")
-        params = panel.get_script_parameters("db_report.py")
-
-        script = params.get("Parameter-1", "")
-        raw_limit = params.get("Parameter-2", "")
-        try:
-            limit = int(raw_limit) if raw_limit else DEFAULT_LIMIT
-        except ValueError:
-            return (False, "Invalid row limit", f"Parameter-2 must be an integer, got: {raw_limit!r}")
-
-        success, message, details = report(script, limit)
-        if not script:
-            # Show what arrived, so a value in the wrong column is easy to spot
-            received = params if params else "none (no Parameter-N cell has a value)"
-            details += (
-                f"\n\nParameter-1 was blank, so this is the list of all databases. "
-                f"Parameters received: {received}"
-            )
-        return (success, message, details)
+        params = params or {}
+        script = params.get("script") or ""
+        limit = params.get("limit") or DEFAULT_LIMIT
+        return report(script, limit)
     except Exception as e:
         return (False, "Error running db_report", f"{type(e).__name__}: {e}")
 

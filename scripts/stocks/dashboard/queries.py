@@ -18,8 +18,9 @@ import numpy as np
 import pandas as pd
 
 from stocks.collector import config, db
+from utils import collector_base as base
 
-FMT = "%Y-%m-%dT%H:%M:%SZ"
+FMT = base.UTC_FMT
 TRADED = ("scored", "no_trade")  # eval statuses that count as a scored forecast
 
 
@@ -40,8 +41,7 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def parse_ts(ts: str) -> datetime:
-    return datetime.strptime(ts, FMT).replace(tzinfo=timezone.utc)
+parse_ts = base.parse_utc
 
 
 def minutes_since(ts):
@@ -447,7 +447,7 @@ def scenarios(fc: dict, stake: float = None) -> list:
     What a stake (default: the configured one) would do at the forecast's low (q10),
     middle (median) and high (q90) outcomes, long and short, after the assumed trading cost.
     """
-    stake = config.STAKE_GBP if not stake else stake
+    stake = stake or config.STAKE_GBP
     cost = stake * config.COST_BPS / 10_000
     out = []
     for label, price in (("Low (q10)", fc["q10"]), ("Middle (median)", fc["pred_close"]), ("High (q90)", fc["q90"])):
@@ -469,7 +469,7 @@ def trade_idea(fc: dict, stake: float = None):
     """
     if fc["direction"] not in ("long", "short"):
         return None
-    stake = config.STAKE_GBP if not stake else stake
+    stake = stake or config.STAKE_GBP
     cost = stake * config.COST_BPS / 10_000
     sign = 1 if fc["direction"] == "long" else -1
     p_up = fc["p_up"]

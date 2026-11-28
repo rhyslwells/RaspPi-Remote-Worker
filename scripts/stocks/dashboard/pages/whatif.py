@@ -58,7 +58,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
 def body(sym, model, horizon, stake, frame, _marker):
     if not horizon:
         return components.empty("No forecasts in the database yet, so there is nothing to replay. "
-                                "Run python debug_stocks.py --demo to see this page filled.")
+                                "Run python tools/dev.py stocks --demo to see this page filled.")
     model, auto = queries.resolve_model(model, horizon)
     if not model:
         return components.empty("No model chosen.") if not auto else html.Div(components.model_note(None, True, horizon))

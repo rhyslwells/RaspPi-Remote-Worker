@@ -12,9 +12,10 @@ from zoneinfo import ZoneInfo
 
 from grid.collector import config, db
 from grid.dashboard import colours
+from utils import collector_base as base
 
 TZ = ZoneInfo(config.TIMEZONE)
-FMT = "%Y-%m-%dT%H:%M:%SZ"
+FMT = base.UTC_FMT
 
 
 @contextmanager
@@ -32,17 +33,14 @@ def database_available() -> bool:
 
 def to_local(ts_utc: str) -> datetime:
     """UTC ISO string to a naive UK-local datetime (what the charts plot)."""
-    return (
-        datetime.strptime(ts_utc, FMT).replace(tzinfo=timezone.utc).astimezone(TZ).replace(tzinfo=None)
-    )
+    return base.to_local(ts_utc, TZ)
 
 
 def uk_today() -> date:
-    return datetime.now(TZ).date()
+    return base.today_in(TZ)
 
 
-def _utc_now_str() -> str:
-    return datetime.now(timezone.utc).strftime(FMT)
+_utc_now_str = base.utc_now
 
 
 # --- freshness ---------------------------------------------------------------

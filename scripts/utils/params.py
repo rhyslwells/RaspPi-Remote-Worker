@@ -23,6 +23,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 TYPES = ("str", "int", "float", "bool", "date", "choice")
 
+# Files in scripts/ that are not task scripts, for the web UI's script list and for
+# run_script.py. run_script would recurse; pulse_monitor runs from pulse-sample.timer.
+NOT_TASK_SCRIPTS = frozenset({"run_script", "pulse_monitor"})
+
 _TRUE = {"true", "1", "yes", "y", "on"}
 _FALSE = {"false", "0", "no", "n", "off", ""}
 

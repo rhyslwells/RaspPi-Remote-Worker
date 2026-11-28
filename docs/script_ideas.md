@@ -1,13 +1,13 @@
 # Script ideas
 
-Backlog of scripts to try on the Pi. Status of everything here: **idea, not implemented** unless marked otherwise. Implemented today: `test_connection.py`, `prime_hunter.py`, `git_pull_update.py`.
+Backlog of scripts to try on the Pi. Status of everything here: **idea, not implemented** unless marked otherwise. Implemented today: `test_connection.py`, `prime_hunter.py`, `git_pull_update.py`, `restart_pi.py`, `db_report.py`, `pi_sync.py` and the grid and stocks collectors.
 
 ## How ideas are tiered
 
-The runner executes scripts in-process, one at a time, with no timeout and no scheduler (see `docs/improvements.md`). So ideas split by what they need:
+The web UI runs each script as its own process with a timeout (30 minutes by default), started by a person. There is no scheduler for task scripts (recurring jobs use systemd timers, like the grid and stocks collectors). So ideas split by what they need:
 
-- **Tier A - works today.** Finishes in seconds to a few minutes, triggered by `START`, parameters from the sheet, result as `(success, message, details)`.
-- **Tier B - needs runner work first.** Long-running (hours), periodic, or needs a subprocess with a timeout.
+- **Tier A - works today.** Finishes in seconds to a few minutes, started from the web page, parameters from a `PARAMS` form, result as `(success, message, details)`.
+- **Tier B - needs more than a button.** Long-running (hours, beyond the timeout), periodic (needs a systemd timer), or needs a notification when it fails.
 
 Constraints for all: ARM CPU, limited RAM, no GPU. Prefer the standard library; any new dependency must be added to `pyproject.toml` and installed with `uv sync` on the Pi.
 
@@ -32,7 +32,7 @@ Constraints for all: ARM CPU, limited RAM, no GPU. Prefer the standard library; 
 
 Check API terms and rate limits before relying on any external source.
 
-## Tier B: long-running or scheduled (needs runner changes)
+## Tier B: long-running or scheduled
 
 | Idea | Why the Pi suits it | Needs |
 |------|--------------------|-------|
@@ -47,13 +47,13 @@ Check API terms and rate limits before relying on any external source.
 
 ## Cross-cutting needs these ideas expose
 
-1. A **Schedule** column and runner support (most Tier B items).
-2. **Subprocess execution with a timeout** (anything over a minute).
+1. A way to **schedule** a task script (most Tier B items): today that means writing a systemd timer.
+2. A longer **timeout** or a detached run (anything over 30 minutes).
 3. **Result files**: write bulky output to `data/` and put the path in the Log. Sheet cells cap at 50,000 characters.
 4. **Failure notification** so unattended jobs do not fail silently.
 
 ## Suggested order
 
-1. Fix `docs/improvements.md` items 1-4, then add the Schedule column. `pulse_monitor.py` (done) repeats through its own systemd timer today; a Schedule column would replace that special case.
+1. Decide how task scripts get scheduled (see `docs/improvements.md`).
 2. `carbon_intensity.py` or `weather_fetch.py` on a schedule - first real unattended data job.
 

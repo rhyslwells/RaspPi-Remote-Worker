@@ -19,9 +19,9 @@ Verify against the acceptance criteria. There are no committed tests, so verific
    - Importing a script must not execute work or touch the network at import time
 3. **Live sheet** - only if the user asked
    - Run from the repo root so `credentials.json` resolves
-   - `python scripts/test_connection.py`, or set the row to `START` and watch `Config` and `Log`
-   - Confirm transitions IDLE/START -> RUNNING -> SUCCESS or FAILED and the Log row content
-4. **Pi** - only if the user asked: pull, `uv sync`, restart service, check `logs/service.log`
+   - `python scripts/test_connection.py`, or run the script from the web page with Sheet writes on and watch the `Log` tab
+   - Confirm the Log row content (status SUCCESS or FAILED, message, details)
+4. **Pi** - only if the user asked: pull, `uv sync --locked --extra grid --extra stocks`, restart `remote-worker-web.service`, check `logs/web-service.log`
 
 ## Contract checks
 

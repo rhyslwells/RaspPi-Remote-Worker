@@ -3,8 +3,8 @@
 Pi health for the web UI: the current reading, the samples pulse_monitor has stored,
 and whether background sampling is running.
 
-Read only. The readings come from pulse_monitor.py (so there is one place that knows
-how to read the Pi), and the history from the `health` table of data/pulse_monitor.db.
+Read only. The readings come from utils/health_metrics.py (so there is one place that
+knows how to read the Pi), and the history from the `health` table of data/pulse_monitor.db.
 Nothing here uses the Google Sheet. Off the Pi most readings are None.
 """
 
@@ -12,9 +12,9 @@ import sqlite3
 import subprocess
 import sys
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
-from utils import script_db
+from utils import health_metrics, script_db
 
 BACKGROUND_TIMER = "pulse-sample"  # permanent timer, installed by install_web.sh
 RANGES_HOURS = (1, 6, 24, 168)  # 1h, 6h, 24h, 7d
@@ -22,17 +22,11 @@ MAX_POINTS = 240                # thin out long ranges so the page stays light
 COLUMNS = ["taken_at", "cpu_temp_c", "load_1m", "mem_used_pct", "disk_used_pct", "uptime_h"]
 
 
-def _monitor():
-    # Imported on first use: it pulls in the Sheet client (not used here, only imported).
-    import pulse_monitor
-
-    return pulse_monitor
-
-
 def current() -> Dict[str, Any]:
-    pm = _monitor()
-    metrics = pm.collect_metrics()
-    warnings = pm.find_warnings(metrics, pm.DEFAULT_MAX_TEMP_C, pm.DEFAULT_MIN_FREE_DISK_PCT)
+    metrics = health_metrics.collect_metrics()
+    warnings = health_metrics.find_warnings(
+        metrics, health_metrics.DEFAULT_MAX_TEMP_C, health_metrics.DEFAULT_MIN_FREE_DISK_PCT
+    )
     return {**metrics, "warnings": warnings}
 
 
@@ -40,11 +34,10 @@ def schedule() -> str:
     """'active' or 'inactive' for the pulse-sample timer, 'unknown' off the Pi."""
     if not sys.platform.startswith("linux"):
         return "unknown"
-    pm = _monitor()
     try:
         result = subprocess.run(
-            [pm.SYSTEMCTL, "is-active", f"{BACKGROUND_TIMER}.timer"],
-            capture_output=True, text=True, timeout=5,
+            [health_metrics.SYSTEMCTL, "is-active", f"{BACKGROUND_TIMER}.timer"],
+            capture_output=True, text=True, timeout=5, check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return "unknown"

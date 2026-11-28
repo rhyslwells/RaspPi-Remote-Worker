@@ -8,7 +8,7 @@ data/stocks_demo.db, which is gitignored, and never to data/stocks.db unless you
 --db explicitly. Run from the repo root:
 
     python scripts/stocks/seed_demo.py [--days 15] [--db data/stocks_demo.db]
-    python debug_stocks.py --demo
+    python tools/dev.py stocks --demo
 """
 
 import argparse
@@ -21,9 +21,10 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from utils import collector_base as base  # noqa: E402
 from stocks.collector import config, db  # noqa: E402
 
-FMT = "%Y-%m-%dT%H:%M:%SZ"
+FMT = base.UTC_FMT
 STEP = timedelta(minutes=5)
 HORIZON = 12
 DAILY_HORIZONS = [1, 2, 5, 10, 21]  # trading days; must not include 12 (see schema v3)

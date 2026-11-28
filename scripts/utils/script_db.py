@@ -4,7 +4,7 @@ Per-script SQLite databases (standard library only).
 
 Each script gets its own file: <repo>/data/<script_name>.db
 
-Every database has a standard ``runs`` table that the runner fills in after each
+Every database has a standard ``runs`` table that run_script.py fills in after each
 execution (parameters, result, message, details, duration). Scripts can also open
 their own database with ``connect()`` and create extra tables for their own data.
 

@@ -15,63 +15,28 @@ in collector_runs.
 import argparse
 import logging
 import logging.handlers
-import os
 import sqlite3
-import sys
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
 from stocks.collector import config, db, fetch
 
+from utils import collector_base as base
+
 logger = logging.getLogger("stocks.collector")
 
 
-class Locked(Exception):
-    pass
+Locked = base.Locked
 
 
-class JobLock:
+def JobLock(job: str) -> base.JobLock:
     """One run per job at a time. A lock older than LOCK_STALE_S is taken over."""
-
-    def __init__(self, job: str):
-        self.path = config.LOCK_DIR / f"stocks_{job}.lock"
-
-    def __enter__(self):
-        config.LOCK_DIR.mkdir(parents=True, exist_ok=True)
-        for _ in range(2):
-            try:
-                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                os.write(fd, str(os.getpid()).encode())
-                os.close(fd)
-                return self
-            except FileExistsError:
-                age = time.time() - self.path.stat().st_mtime
-                if age < config.LOCK_STALE_S:
-                    raise Locked(f"{self.path.name} held (age {age:.0f}s)")
-                logger.warning("Removing stale lock %s (age %.0fs)", self.path.name, age)
-                self.path.unlink(missing_ok=True)
-        raise Locked(f"could not take {self.path.name}")
-
-    def __exit__(self, *exc):
-        self.path.unlink(missing_ok=True)
+    return base.JobLock(config.LOCK_DIR, f"stocks_{job}", config.LOCK_STALE_S, logger)
 
 
 def _setup_logging() -> None:
-    root = logging.getLogger()
-    if getattr(root, "_stocks_configured", False):
-        return
-    root._stocks_configured = True
-    config.LOG_DIR.mkdir(parents=True, exist_ok=True)
-    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
-    file_handler = logging.handlers.RotatingFileHandler(
-        config.LOG_DIR / "stocks_collector.log", maxBytes=1_000_000, backupCount=3
-    )
-    stream = logging.StreamHandler()
-    root.setLevel(logging.INFO)
-    for h in (file_handler, stream):
-        h.setFormatter(fmt)
-        root.addHandler(h)
+    base.setup_logging(config.LOG_DIR, "stocks_collector.log", "_stocks_configured")
 
 
 def select(names: list[str] | None) -> list[dict]:

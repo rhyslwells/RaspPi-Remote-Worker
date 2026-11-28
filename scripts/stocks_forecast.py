@@ -74,8 +74,8 @@ def main(params=None):
             conn.close()
             if row and row["error"]:
                 details = row["error"]
-        except Exception:
-            pass
+        except Exception as e:  # noqa: BLE001 - keep the original failure details
+            details = f"{details}\n(could not read the run summary: {type(e).__name__}: {e})".strip()
         return False, f"stocks forecast {job} failed", details
     return True, f"stocks forecast {job} ok", details
 

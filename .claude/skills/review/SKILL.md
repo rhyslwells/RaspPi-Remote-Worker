@@ -12,12 +12,12 @@ Check the current diff (`git diff`, `git status`) against project standards.
 **Safety and secrets (highest priority)**
 - [ ] No `credentials.json`, key material, Pi IP or `.raspi-config` content in the diff, docs or log messages
 - [ ] Nothing untracked and sensitive about to be staged
-- [ ] No command injection: sheet values (script name, parameters) are untrusted input. Script names must not be used to build paths or shell commands without validation; no `shell=True` with sheet data
+- [ ] No command injection: web request values (script name, parameters) are untrusted input. Script names must not be used to build paths or shell commands without validation; no `shell=True` with sheet data
 - [ ] No destructive operations added to `*.sh` without a prompt
 
 **Contract**
 - [ ] Task scripts return `(bool, str, str)` on every path
-- [ ] Status enum, sheet columns, runner loop and systemd unit unchanged, or the change was approved and its knock-on effects listed
+- [ ] Status enum, Log columns, web engine run model and systemd units unchanged, or the change was approved and its knock-on effects listed
 
 **Fit**
 - [ ] Follows existing patterns (`sys.path.insert`, `ControlPanel` for all Sheets I/O, logging style)

@@ -74,7 +74,7 @@ def from_link(search):
 def body(model, horizon, stake, min_conf, _marker):
     if not horizon:
         return components.empty("No forecasts in the database yet, so there are no suggestions. "
-                                "Run python debug_stocks.py --demo to see this page filled.")
+                                "Run python tools/dev.py stocks --demo to see this page filled.")
     model, auto = queries.resolve_model(model, horizon)
     if not model:
         return html.Div(components.model_note(None, True, horizon)) if auto else components.empty("No model chosen.")

@@ -37,7 +37,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from utils import script_db  # noqa: E402
-from utils.params import coerce_params  # noqa: E402
+from utils.params import NOT_TASK_SCRIPTS, coerce_params  # noqa: E402
 
 log = logging.getLogger("pi_control")
 
@@ -51,10 +51,6 @@ LOG_DIR = Path(os.environ.get("PI_CONTROL_LOGS") or REPO_ROOT / "logs")
 STATE_DIR = DATA_DIR / "pi_control"
 LOCK_DIR = STATE_DIR / "locks"
 
-# Files in the scripts folder that are not task scripts.
-# pulse_monitor runs from pulse-sample.timer (see scripts/web/deploy/), not from the page;
-# health.py still imports it.
-EXCLUDED = {"runner", "run_script", "pulse_monitor"}
 KEEP_RUNS = 20            # logs and history kept per script
 DEFAULT_TIMEOUT_S = 1800  # a script can override with TIMEOUT_S
 STOP_GRACE_S = 5          # SIGTERM first, SIGKILL after this (Linux)
@@ -63,7 +59,6 @@ STOP_GRACE_S = 5          # SIGTERM first, SIGKILL after this (Linux)
 DASHBOARD_ENV = {"grid": "GRID_DASHBOARD_URL", "stocks": "STOCKS_DASHBOARD_URL"}
 
 SECTIONS = ("general", "pi", "grid", "stocks")  # tabs on the page; a script picks one with SECTION
-ENTRY_POINTS = ("main", "test_sheet_connection")  # the second is test_connection's
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS saved_params (
@@ -150,15 +145,14 @@ def discover() -> Dict[str, dict]:
     """
     Task scripts in TASK_DIR, read with ast so nothing is imported or executed.
 
-    A script is listed if it defines main() (or the legacy test_sheet_connection())
-    and is not on the exclusion list. PARAMS, CONFIRM, TIMEOUT_S, DESCRIPTION and SECTION (general, pi, grid or
+    A script is listed if it defines main() and is not in NOT_TASK_SCRIPTS. PARAMS, CONFIRM, TIMEOUT_S, DESCRIPTION and SECTION (general, pi, grid or
     stocks; the tab the script appears on, default general) and DASHBOARD (a path such as "/status" on that
     tab's dashboard) must be literals.
     """
     found: Dict[str, dict] = {}
     for path in sorted(TASK_DIR.glob("*.py")):
         name = path.stem
-        if name in EXCLUDED or name.startswith("_"):
+        if name in NOT_TASK_SCRIPTS or name.startswith("_"):
             continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -173,7 +167,7 @@ def discover() -> Dict[str, dict]:
         section = "general"
         dashboard = None
         for node in tree.body:
-            if isinstance(node, ast.FunctionDef) and node.name in ENTRY_POINTS:
+            if isinstance(node, ast.FunctionDef) and node.name == "main":
                 has_entry = True
             elif (
                 isinstance(node, ast.Assign)

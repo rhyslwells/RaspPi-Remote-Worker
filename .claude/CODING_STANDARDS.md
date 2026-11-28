@@ -6,7 +6,7 @@
 - Type hints and docstrings with Args / Returns, as in `control_panel.py`
 - Meaningful names; comments only for non-obvious WHY
 - Functions focused and single-purpose
-- Prefer the standard library. Existing stack is gspread + oauth2client; do not introduce new Sheets clients alongside them
+- Prefer the standard library. Existing stack is gspread + oauth2client (only the Sheet mirror uses it); do not introduce new Sheets clients alongside them
 - Script return values follow [SCRIPT_CONTRACT.md](SCRIPT_CONTRACT.md)
 
 ## Logging and output
@@ -18,7 +18,7 @@
 
 ## Errors
 
-- Validate at the boundaries: sheet parameters (always strings, may be missing or blank) and anything from the network
+- Validate at the boundaries: web form parameters (declared in `PARAMS`, still guard against missing keys) and anything from the network
 - Do not add defensive checks for internal states that cannot occur
 - Expected failures return `(False, message, details)`; do not let them raise
 

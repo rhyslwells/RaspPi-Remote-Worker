@@ -20,7 +20,7 @@ import dash_bootstrap_components as dbc  # noqa: E402
 from dash import Dash, Input, Output, State, dcc, html, no_update, page_container, page_registry  # noqa: E402
 from dash.exceptions import PreventUpdate  # noqa: E402
 
-from grid.collector import config, db  # noqa: E402
+from grid.collector import db  # noqa: E402
 from grid.dashboard import colours, queries  # noqa: E402
 
 HERE = Path(__file__).resolve().parent

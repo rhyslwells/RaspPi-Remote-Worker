@@ -14,8 +14,7 @@ import json
 import sys
 import urllib.parse
 import urllib.request
-from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from pathlib import Path
 
 ELEXON = "https://data.elexon.co.uk/bmrs/api/v1"

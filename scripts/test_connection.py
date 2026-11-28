@@ -1,88 +1,52 @@
 #!/usr/bin/env python3
 """
 Test Connection Script
-Tests the connection to the Google Sheet using the Control Panel class
-and logs a test entry to the Log sheet.
+Checks that this machine can sign in to the Google Sheet through the Control Panel
+class and open its Log tab. Changes nothing.
 """
 
 import sys
-import os
 from pathlib import Path
 
 # Add parent directory to path to import utils
 sys.path.insert(0, str(Path(__file__).parent))
 
-from utils.control_panel import ControlPanel, ScriptStatus
+from utils.control_panel import ControlPanel
 
 SECTION = "general"  # tab on the web page: general, pi, grid or stocks
 DESCRIPTION = (
     "Checks that this machine can reach and sign in to the Google Sheet, and that the "
-    "Config and Log tabs open. Use it to confirm the credentials and network are "
-    "working. It changes nothing. It has no parameters."
+    "Log tab opens. Use it to confirm the credentials and network are working. It "
+    "changes nothing. It has no parameters."
 )
 
 
-def test_sheet_connection():
+def main():
     """
-    Test connection to Google Sheet using Control Panel and log a test entry.
-    
+    Test the connection to the Google Sheet using the Control Panel.
+
     Returns:
         tuple: (success: bool, message: str, details: str)
     """
-    
     try:
-        print("📝 Testing Google Sheets connection...")
-        
-        # Initialize the Control Panel
-        # Update "RaspPI-Remote-Worker" to your actual spreadsheet name
-        panel = ControlPanel(
+        print("Testing Google Sheets connection...")
+        ControlPanel(
             spreadsheet_name="RaspPI-Remote-Worker",
-            credentials_path="credentials.json"
+            credentials_path="credentials.json",
         )
-        
-        print("✅ Connected to Google Sheets successfully!")
-        
-        # Return tuple expected by runner
+        print("Connected to Google Sheets successfully!")
         return (
             True,
             "Connection test successful",
-            "Successfully authenticated with Google Sheets API and accessed Config & Log sheets"
+            "Successfully authenticated with Google Sheets API and opened the Log sheet",
         )
-        
     except FileNotFoundError as e:
-        error_msg = str(e)
-        print(f"\n❌ File not found: {error_msg}")
-        return (
-            False,
-            "File not found",
-            error_msg
-        )
-    
-    except Exception as e:
-        error_msg = f"{type(e).__name__}: {str(e)}"
-        print(f"\n❌ Connection error: {error_msg}")
-        return (
-            False,
-            "Connection failed",
-            error_msg
-        )
+        return (False, "File not found", str(e))
+    except Exception as e:  # noqa: BLE001 - report any failure to the caller
+        return (False, "Connection failed", f"{type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":
-    print("=" * 60)
-    print("🧪 Remote Worker - Connection Test")
-    print("=" * 60)
-    print()
-    
-    success, message, details = test_sheet_connection()
-    
-    print()
-    print("=" * 60)
-    if success:
-        print(f"✅ {message}")
-        print(f"   {details}")
-    else:
-        print(f"❌ {message}")
-        print(f"   {details}")
-    print("=" * 60)
-    exit(0 if success else 1)
+    ok, message, details = main()
+    print(f"{'OK' if ok else 'FAILED'}: {message}\n{details}")
+    sys.exit(0 if ok else 1)

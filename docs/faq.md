@@ -6,27 +6,27 @@ Short answers to questions that keep coming up. Add new ones at the bottom of th
 
 ### Does the Pi update automatically when I change the repo?
 
-No. The Pi has its own clone. A change reaches it only after you push to GitHub and then pull on the Pi. Nothing automates this; `git_pull_update.py` does the pull when you set it to `START`.
+No. The Pi has its own clone. A change reaches it only after you push to GitHub and then pull on the Pi. Nothing automates this; `git_pull_update` (Pi tab of the web page) does the pull.
 
-Three ways to update, after pushing: set `git_pull_update.py` to `START` in the sheet, run `update_raspi_repo` from the helper script on your PC, or run the commands on the Pi. See [setup.md](setup.md#6-updating).
+Three ways to update, after pushing: run `git_pull_update` from the web page, run `update_raspi_repo` from the helper script on your PC, or run the commands on the Pi. See [setup.md](setup.md#6-updating).
 
-### Does `git_pull_update.py` restart the service?
+### Does `git_pull_update` restart the service?
 
-No, on purpose: restarting from inside the runner would kill it before it could record the result and leave the row on `RUNNING`. It tells you "restart needed" when `runner.py` or `utils/` changed. Restart from the sheet with `restart_pi.py` (it schedules the restart, so the result is recorded first), or with `restart_raspi_service` or `sudo systemctl restart remote-worker.service`. A script-only change needs no restart.
+No, on purpose: restarting from inside the web UI would kill it before it could record the result. It tells you "restart needed" when `scripts/web/`, `scripts/utils/` or `pulse_monitor.py` changed. Restart with `restart_pi` (mode `web`; it schedules the restart, so the result is recorded first), or with `restart_raspi_service` or `sudo systemctl restart remote-worker-web.service`. A script-only change needs no restart.
 
-### Why did `git_pull_update.py` fail with "No such file or directory: 'git'"?
+### Why did `git_pull_update` fail with "No such file or directory: 'git'"?
 
-The systemd unit sets `PATH` to the venv's `bin` only, so the runner cannot see `/usr/bin/git`. The script now searches `/usr/local/bin`, `/usr/bin` and `/bin` as a fallback. Any new script that shells out to a system tool has the same limit: use the full path or the same fallback. To fix it for every script, add `/usr/bin:/bin` to the `PATH` in `setup_systemd.sh` and reinstall the unit (a systemd change; ask first).
+The systemd unit's `PATH` can be short, so a script cannot see system tools by name. `git_pull_update` searches `/usr/local/bin`, `/usr/bin` and `/bin` as a fallback. Any new script that shells out to a system tool has the same limit: use the full path or the same fallback.
 
 ### What version is the Pi on?
 
-The update message shows it (`Updated v0.2.0 -> v0.3.0 ...` or `Already up to date (v0.3.0)`), and `update_raspi_repo` prints it. On the Pi: `grep -m1 '^version' pyproject.toml`. History is in [CHANGELOG.md](../CHANGELOG.md); how to bump is in [scripts.md](scripts.md#versioning). Note this is the version of the code on disk; the running service only picks up `runner.py` and `utils/` changes after a restart.
+The update message shows it (`Updated v0.2.0 -> v0.3.0 ...` or `Already up to date (v0.3.0)`), and `update_raspi_repo` prints it. On the Pi: `grep -m1 '^version' pyproject.toml`. History is in [CHANGELOG.md](../CHANGELOG.md); how to bump is in [scripts.md](scripts.md#versioning). Note this is the version of the code on disk; the running web service only picks up `scripts/web/` and `utils/` changes after a restart.
 
 ### Why did the update say "uv sync failed (run `uv lock` and push?)"?
 
 The version was edited in `pyproject.toml` by hand and `uv.lock` was not regenerated (`uv version --bump ... --no-sync` avoids this). The pull succeeded and the Pi's checkout is untouched. On your PC run `uv lock`, commit `uv.lock`, push, and run the update again.
 
-### Why else might `git_pull_update.py` fail?
+### Why else might `git_pull_update` fail?
 
 `git pull failed` with "local changes would be overwritten" means someone edited files on the Pi; with "Not possible to fast-forward" the Pi has commits GitHub does not. The script changes nothing in either case. Fix on the Pi by hand (`git status`).
 
@@ -34,58 +34,58 @@ The version was edited in `pyproject.toml` by hand and `uv.lock` was not regener
 
 | What changed | Needed |
 |--------------|--------|
-| A task script in `scripts/` | Nothing. It is re-read from disk on every run |
-| `runner.py` or anything in `scripts/utils/` | Restart the service (loaded once at startup) |
-| `pyproject.toml` dependencies | `uv sync`, then restart |
-| `setup_systemd.sh` | Re-run it, then `sudo systemctl daemon-reload` and restart |
+| A task script in `scripts/` | Nothing. It is read from disk on every run |
+| `scripts/web/`, `scripts/utils/` or `pulse_monitor.py` | Restart `remote-worker-web.service` (loaded once at startup) |
+| `pyproject.toml` dependencies | `uv sync --locked --extra grid --extra stocks`, then restart (`pi_sync` action `dependencies`) |
+| Timer or service units in `scripts/grid/deploy/` or `scripts/stocks/deploy/` | Run `pi_sync` with the matching `install_*` action |
 
 ### Which files never sync through git?
 
-`credentials.json`, `.env`, `logs/`, `data/` (the per-script databases) and `docs/notes.md` are gitignored. Copy `credentials.json` with `scp` ([setup.md](setup.md#4-deploy-credentials)). `.raspi-config` (your Pi's IP for the helper script) is currently tracked in git, so it does sync.
+`credentials.json`, `.env`, `logs/`, `data/` (the per-script databases), `.raspi-config` (your Pi's IP for the helper script) and `docs/notes.md` are gitignored. Copy `credentials.json` with `scp` ([setup.md](setup.md#4-deploy-credentials)).
 
 ### Does a push to `main` deploy?
 
 No, it only makes the change available. The Pi still has to pull.
 
-## Using the sheet
+## Using the web page
 
 ### How do I run a script?
 
-Set its `Status` cell in the `Config` tab to `START`. The runner checks every 10 seconds. See [scripts.md](scripts.md#status-lifecycle).
+Open the page (see [web-ui.md](web-ui.md)), pick the tab, fill in the form and tap Run.
 
-### Why is a row stuck on `RUNNING`?
+### Why is a run shown as failed after the Pi restarted?
 
-The Pi restarted (or the runner was stopped) mid-script and nothing resets the row. Set it back to `IDLE` by hand. Automatic recovery is proposed in [improvements.md](improvements.md).
+The script was ended by the restart. On startup the web UI settles any run left "running" by the previous process and shows it as failed (or picks it up again if the script is still alive).
 
-### Why did a run fail with "cannot unpack non-iterable NoneType object"?
+### Why did a run fail with "Script returned invalid format"?
 
-The script's `main()` returned `None`. It must return `(success, message, details)` ([scripts.md](scripts.md#writing-a-script)).
+The script's `main()` returned something other than `(success, message, details)`, for example `None`. See [scripts.md](scripts.md#writing-a-script).
 
 ### Can I run a script on a schedule?
 
-Not generally: every run needs a `START`. A `Schedule` column is the top proposal in [improvements.md](improvements.md). The exception is `pulse_monitor.py`, which sets up its own systemd timer when `Parameter-1` is a number of minutes ([scripts.md](scripts.md#included-scripts)); it stops with `0` and does not survive a Pi reboot.
-
-### `pulse_monitor.py` keeps adding rows after I set `Parameter-1` to 0
-
-Setting `Parameter-1` to `0` does nothing until you set the row to `START` (the script only reads its parameters when it runs), so set `0`, then `START`. A blank cell takes one extra sample and leaves the schedule running. Read the result's details: it shows what `Parameter-1` was read as and what systemd still has loaded. To check or stop it by hand on the Pi: `systemctl list-timers pulse-monitor.timer`, then `sudo systemctl stop pulse-monitor.timer`.
+Not from the web page: every run is started by a person. The grid and stocks collectors have their own systemd timers ([grid.md](grid.md), [stocks.md](stocks.md)), and `pulse-sample.timer` takes a Pi health sample every 5 minutes.
 
 ### Can two scripts run at once?
 
-No. The runner executes them one at a time, in its own process, with no timeout. A long script delays everything else.
+Yes, different scripts can run at the same time, each as its own process. The same script cannot be started twice. Each run has a timeout (30 minutes by default).
+
+### Is the Google Sheet still used?
+
+Only as a copy: every finished run is appended to the `Log` tab, best effort. The Sheet no longer starts anything. See [scripts.md](scripts.md#the-google-sheet-mirror).
 
 ## Stored data
 
 ### Where are results and inputs stored?
 
-In one SQLite file per script, `data/<script>.db` on the Pi, created on the first run after the service has been restarted onto the new runner. The `runs` table has one row per execution (parameters, success, message, details, duration); scripts can add their own tables. See [scripts.md](scripts.md#included-scripts).
+In one SQLite file per script, `data/<script>.db` on the Pi, created on the first run of that script. The `runs` table has one row per execution (parameters, success, message, details, duration); scripts can add their own tables. See [scripts.md](scripts.md#included-scripts).
 
 ### How do I see what is in the databases?
 
-Set `db_report.py` to `START`: `Parameter-1` blank lists every database, a script name shows its latest runs, `Parameter-2` is how many (default 20). Or run `python scripts/db_report.py [script] [--limit N]` on the Pi.
+Run `db_report` from the General tab: leave `script` blank to list every database, or give a script name to see its latest runs (`limit` is how many, default 20). Or run `python scripts/db_report.py [script] [--limit N]` on the Pi.
 
-### Why does `db_report.py` say "No databases yet" or not show its own run?
+### Why does `db_report` say "No databases yet" or not show its own run?
 
-No database exists until a script has finished under a runner that has the recording code, so restart the service after updating (the runner is loaded once). A run is recorded after it finishes, so `db_report.py` never shows itself until its next run.
+No database exists until a script has finished. A run is recorded after it finishes, so `db_report` never shows itself until its next run.
 
 ### Are the databases backed up?
 
@@ -95,4 +95,4 @@ No. `data/` is gitignored and not copied anywhere. Copy the `.db` files off the 
 
 ### Where do new ideas and review findings go?
 
-Script ideas in [script_ideas.md](script_ideas.md); proposed changes to the runner or sheet in [improvements.md](improvements.md). Implemented items are removed from those pages and documented in [scripts.md](scripts.md).
+Script ideas in [script_ideas.md](script_ideas.md); proposed changes to the web UI in [improvements.md](improvements.md). Implemented items are removed from those pages and documented in [scripts.md](scripts.md).

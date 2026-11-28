@@ -15,7 +15,7 @@ Bring documentation in line with what was actually implemented. Only update what
 | Change | Update |
 |--------|--------|
 | New or changed task script | paragraph under "Included scripts" in `docs/scripts.md`; README layout and `.claude/REPOSITORY_STRUCTURE.md` file lists |
-| Script contract, status values, sheet columns, runner behaviour | `docs/scripts.md` and the README status table; `.claude/SCRIPT_CONTRACT.md` rules if they change |
+| Script contract, `ScriptStatus` values, Sheet mirror, how scripts run | `docs/scripts.md` and the README; `.claude/SCRIPT_CONTRACT.md` rules if they change |
 | `setup_*.sh`, systemd, `raspi-helper.sh` | `docs/setup.md`; `.claude/DEPLOYMENT.md` only if a rule changes |
 | Implemented item from the backlog or review | remove it from `docs/script_ideas.md` / `docs/improvements.md` and document it in `docs/scripts.md` |
 | New dependency | `.claude/CODING_STANDARDS.md`, `.claude/CLAUDE.md` environment section |

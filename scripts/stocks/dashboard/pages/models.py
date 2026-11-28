@@ -21,7 +21,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
     )
 
 
-def _table(rows, first_col, first_key, flag=True):
+def _table(rows, first_col, first_key):
     head = html.Thead(html.Tr([html.Th(h) for h in (
         first_col, "Scored", "Hit rate (95% range)", "Net P&L / trade", "Total net P&L",
         "Always-long / window", "No-trade", "Band cover", "Judge?")]))

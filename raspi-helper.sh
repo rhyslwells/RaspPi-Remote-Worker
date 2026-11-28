@@ -7,8 +7,6 @@
 #
 # This script provides convenient functions for managing your Raspberry Pi
 # from WSL Bash or any Linux terminal
-#
-# For Windows PowerShell equivalent, see raspi-helper.ps1
 
 # Colors for output
 GREEN='\033[0;32m'
@@ -99,7 +97,7 @@ get_raspi_service_status() {
     fi
     
     echo -e "${GREEN}Checking service status on Pi...${NC}"
-    ssh $PI_USER@"$PI_IP" "sudo systemctl status remote-worker.service"
+    ssh $PI_USER@"$PI_IP" "sudo systemctl status remote-worker-web.service"
 }
 
 start_raspi_service() {
@@ -110,7 +108,7 @@ start_raspi_service() {
     fi
     
     echo -e "${GREEN}Starting Remote Worker service on Pi...${NC}"
-    ssh $PI_USER@"$PI_IP" "sudo systemctl start remote-worker.service && sleep 2 && sudo systemctl status remote-worker.service"
+    ssh $PI_USER@"$PI_IP" "sudo systemctl start remote-worker-web.service && sleep 2 && sudo systemctl status remote-worker-web.service"
 }
 
 stop_raspi_service() {
@@ -121,7 +119,7 @@ stop_raspi_service() {
     fi
     
     echo -e "${GREEN}Stopping Remote Worker service on Pi...${NC}"
-    ssh $PI_USER@"$PI_IP" "sudo systemctl stop remote-worker.service && sleep 2 && sudo systemctl status remote-worker.service"
+    ssh $PI_USER@"$PI_IP" "sudo systemctl stop remote-worker-web.service && sleep 2 && sudo systemctl status remote-worker-web.service"
 }
 
 restart_raspi_service() {
@@ -132,7 +130,7 @@ restart_raspi_service() {
     fi
     
     echo -e "${GREEN}Restarting Remote Worker service on Pi...${NC}"
-    ssh $PI_USER@"$PI_IP" "sudo systemctl restart remote-worker.service && sleep 2 && sudo systemctl status remote-worker.service"
+    ssh $PI_USER@"$PI_IP" "sudo systemctl restart remote-worker-web.service && sleep 2 && sudo systemctl status remote-worker-web.service"
 }
 
 watch_raspi_logs() {
@@ -143,7 +141,7 @@ watch_raspi_logs() {
     fi
     
     echo -e "${GREEN}Connecting to live logs (Ctrl+C to exit)...${NC}"
-    ssh $PI_USER@"$PI_IP" "sudo journalctl -u remote-worker.service -f"
+    ssh $PI_USER@"$PI_IP" "sudo journalctl -u remote-worker-web.service -f"
 }
 
 # ============================================================================
@@ -158,7 +156,7 @@ update_raspi_repo() {
     fi
     
     echo -e "${GREEN}Updating repository on Pi...${NC}"
-    ssh $PI_USER@"$PI_IP" "cd ~/Desktop/RaspPi-Remote-Worker && git pull origin main && source .venv/bin/activate && uv sync && sudo systemctl restart remote-worker.service"
+    ssh $PI_USER@"$PI_IP" "cd ~/Desktop/RaspPi-Remote-Worker && git pull origin main && source .venv/bin/activate && uv sync --locked --extra grid --extra stocks && sudo systemctl restart remote-worker-web.service"
     
     if [ $? -eq 0 ]; then
         local version
@@ -224,7 +222,7 @@ test_raspi_connection() {
     # Service
     echo ""
     echo -e "${CYAN}5. Checking service status...${NC}"
-    if ssh $PI_USER@"$PI_IP" "sudo systemctl is-active remote-worker.service" &> /dev/null; then
+    if ssh $PI_USER@"$PI_IP" "sudo systemctl is-active remote-worker-web.service" &> /dev/null; then
         echo -e "   ${GREEN}✓ Service is running${NC}"
     else
         echo -e "   ${YELLOW}✗ Service is not running${NC}"
@@ -262,7 +260,7 @@ echo "=== IPv4 ADDRESS ==="
 hostname -I
 echo ""
 echo "=== SERVICE STATUS ==="
-sudo systemctl status remote-worker.service --no-pager | head -10
+sudo systemctl status remote-worker-web.service --no-pager | head -10
 EOF
 }
 

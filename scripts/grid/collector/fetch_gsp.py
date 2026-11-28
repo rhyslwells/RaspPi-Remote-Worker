@@ -22,11 +22,12 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from grid.collector import client, config, db
+from utils import collector_base as base
 
 logger = logging.getLogger(__name__)
 
 TZ = ZoneInfo(config.TIMEZONE)
-FMT = "%Y-%m-%dT%H:%M:%SZ"
+FMT = base.UTC_FMT
 SUPPLIER = "Supplier (net demand)"
 
 _FUEL_CATEGORY = {

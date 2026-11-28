@@ -3,7 +3,7 @@
 Stocks dashboard (Dash). Read-only: it only ever opens stocks.db with mode=ro.
 
 Local test:
-    python debug_stocks.py          (from the repo root; hot reload, demo data if no real data)
+    python tools/dev.py stocks     (from the repo root; hot reload, demo data if no real data)
 
 On the Pi it is meant to be served by gunicorn (``stocks.dashboard.app:server``),
 never by the development server below. The service itself is not set up yet.

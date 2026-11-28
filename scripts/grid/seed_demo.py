@@ -21,11 +21,12 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from utils import collector_base as base  # noqa: E402
 from grid.collector import config, db, summarise  # noqa: E402
 
 TZ = ZoneInfo(config.TIMEZONE)
 STEP = timedelta(minutes=30)
-FMT = "%Y-%m-%dT%H:%M:%SZ"
+FMT = base.UTC_FMT
 
 
 def iso(dt: datetime) -> str:
