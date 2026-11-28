@@ -82,6 +82,11 @@ body { background: #f6f7f9; }
   .navbar-brand { margin-right: 0.5rem; }
   .tile-label, .tile-sub { white-space: normal; }
   .tile-value { white-space: normal; word-break: break-word; }
+  /* smaller summary boxes */
+  .card-body { padding: 0.5rem 0.65rem; }
+  .tile-label { font-size: 0.66rem; }
+  .tile-value { font-size: 1.05rem; }
+  .tile-sub { font-size: 0.7rem; }
   h4, .alert-heading { font-size: 1.15rem; }
   .table { font-size: 0.85rem; }
   .js-plotly-plot, .dash-graph { max-width: 100%; }

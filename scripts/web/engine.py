@@ -37,7 +37,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from utils import script_db  # noqa: E402
-from utils.params import NOT_TASK_SCRIPTS, coerce_params  # noqa: E402
+from utils.params import NOT_TASK_SCRIPTS, coerce_params, field_options  # noqa: E402
 
 log = logging.getLogger("pi_control")
 
@@ -346,6 +346,8 @@ def list_scripts() -> dict:
             params = []
             for spec in info["params"]:
                 p = dict(spec)
+                if p.get("type") == "choice":
+                    p["options"] = field_options(spec)
                 p["value"] = values.get(spec["name"], spec.get("default"))
                 params.append(p)
 

@@ -15,10 +15,13 @@ with ``coerce_params`` before calling ``main(params)``. Values may arrive as str
 
 Supported types: str, int, float, bool, date (YYYY-MM-DD), choice (needs "options").
 Optional keys per field: label, default, required (default False), min, max (int and
-float), options (choice), help (one sentence shown under the field).
+float), options (choice), options_from (choice; a name from OPTION_SOURCES, filled in
+when the form is built and when the value is checked), help (one sentence shown under
+the field).
 """
 
 from datetime import date
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 TYPES = ("str", "int", "float", "bool", "date", "choice")
@@ -26,6 +29,28 @@ TYPES = ("str", "int", "float", "bool", "date", "choice")
 # Files in scripts/ that are not task scripts, for the web UI's script list and for
 # run_script.py. run_script would recurse; pulse_monitor runs from pulse-sample.timer.
 NOT_TASK_SCRIPTS = frozenset({"run_script", "pulse_monitor"})
+
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+
+
+def _database_names() -> List[str]:
+    """Names of the per-script databases in data/ (file stems), sorted."""
+    if not DATA_DIR.is_dir():
+        return []
+    return sorted(p.stem for p in DATA_DIR.glob("*.db"))
+
+
+# Lists a choice field can ask for with "options_from", for options that change at runtime.
+OPTION_SOURCES = {"databases": _database_names}
+
+
+def field_options(spec: Dict[str, Any]) -> List[str]:
+    """The options of a choice field: its literal list, or the named live source."""
+    source = OPTION_SOURCES.get(spec.get("options_from", ""))
+    if source is not None:
+        return source()
+    return [str(o) for o in spec.get("options", [])]
+
 
 _TRUE = {"true", "1", "yes", "y", "on"}
 _FALSE = {"false", "0", "no", "n", "off", ""}
@@ -73,7 +98,7 @@ def _coerce_value(spec: Dict[str, Any], raw: Any) -> Any:
 
     # choice
     text = str(raw).strip()
-    options = [str(o) for o in spec.get("options", [])]
+    options = field_options(spec)
     if text not in options:
         raise ValueError(f"must be one of: {', '.join(options)}")
     return text

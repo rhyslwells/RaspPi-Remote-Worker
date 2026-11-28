@@ -15,9 +15,9 @@ from utils.control_panel import ControlPanel
 
 SECTION = "general"  # tab on the web page: general, pi, grid or stocks
 DESCRIPTION = (
-    "Checks that this machine can reach and sign in to the Google Sheet, and that the "
-    "Log tab opens. Use it to confirm the credentials and network are working. It "
-    "changes nothing. It has no parameters."
+    "Checks the optional Google Sheet mirror: that this machine can sign in and open "
+    "the Log tab. Runs work without it; the Sheet only receives a copy of each result. "
+    "It changes nothing. It has no parameters."
 )
 
 

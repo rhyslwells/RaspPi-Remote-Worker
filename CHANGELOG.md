@@ -2,6 +2,17 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.15.0 - 2026-11-28
+
+Web UI tidy-up from `debug/ui/notes.md`. Restart the web service after pulling.
+
+- **DB Report's script name is a dropdown** of the databases in `data/` (blank lists all). `choice` parameters accept `options_from: "databases"` as a live list (`utils/params.py`); the form and the validation both read it. Optional choice fields get a "(none / all)" entry.
+- Script descriptions are collapsed under "About" on each card. Order: Test Connection, Git Pull, Pi Sync, Restart Pi.
+- Test Connection's text now calls the Sheet an optional mirror.
+- Recent runs: tapping a row shows that run's output under it.
+- Stocks dashboard: dark mode is the default, the phone summary boxes are smaller, and the Model and Hold-for boxes say "No forecasts yet" instead of looking blank.
+- Checked: `uv run pytest` (15 passed), the new option list and validation, the empty-forecast dropdowns. Not checked on a phone or the Pi.
+
 ## 0.14.0 - 2026-11-28
 
 Clean-up from the 2026-11-28 repo review (`debug/repo-review/findings-2026-11-28.md`). No new features; restart `remote-worker-web.service` after pulling (`restart_pi`, mode `web`) and run `uv sync --locked --extra grid --extra stocks`.

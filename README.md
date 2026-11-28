@@ -1,6 +1,6 @@
 # RaspPi Remote Worker
 
-Version 0.14.0 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
+Version 0.15.0 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
 
 A Raspberry Pi task runner with a web page for your phone. A systemd service on the Pi serves the page over Tailscale; each task script in `scripts/` appears on it as a card with a form for its parameters, a Run and Stop button, live output and its run history. Finished runs are also copied to a Google Sheet `Log` tab. (The older Sheet-polling runner has been retired.)
 

@@ -19,13 +19,17 @@ OVERLAP_NOTE = (
 )
 
 
-def _select(component_id: str, label: str, options, value, className="", persistence=True) -> html.Div:
+def _select(component_id: str, label: str, options, value, className="", persistence=True,
+            placeholder=None) -> html.Div:
+    # Nothing to choose from: show a greyed-out box saying so, and ignore any stale remembered pick.
+    empty = not options
     return html.Div(
         [
             html.Label(label, className="small text-muted me-2 mb-0"),
             dcc.Dropdown(
                 id=component_id, options=options, value=value, clearable=False, searchable=True,
-                persistence=persistence, persistence_type="local", className="control-box",
+                persistence=False if empty else persistence, persistence_type="local",
+                className="control-box", disabled=empty, placeholder=placeholder or "Select...",
             ),
         ],
         className=f"ctl d-flex align-items-center {className}".strip(),
@@ -94,6 +98,13 @@ def model_select(component_id: str = "model", auto: bool = False):
     """
     names = queries.models()
     options = [{"label": m, "value": m} for m in names]
+    if not names:
+        # No forecasts yet. The "Winner" value stays so the page logic is unchanged, but the box
+        # says what is going on instead of looking broken.
+        if auto:
+            return _select(component_id, "Model", [{"label": "No forecasts yet", "value": queries.AUTO_MODEL}],
+                           queries.AUTO_MODEL, "mb-2 me-4", persistence=False)
+        return _select(component_id, "Model", [], None, "mb-2 me-4", placeholder="No forecasts yet")
     if auto:
         # A new persistence key, so a model picked back when this was a plain list does not stick.
         return _select(component_id, "Model",
@@ -135,7 +146,7 @@ def model_note(model, is_auto: bool, horizon: str):
 def horizon_select(component_id: str = "horizon"):
     hs = queries.horizons()
     options = [{"label": queries.horizon_label(h), "value": h} for h in hs]
-    return _select(component_id, "Hold for", options, default_horizon(), "mb-2")
+    return _select(component_id, "Hold for", options, default_horizon(), "mb-2", placeholder="No forecasts yet")
 
 
 def tile(label: str, value: str, sub: str = "", colour: str = "") -> dbc.Col:

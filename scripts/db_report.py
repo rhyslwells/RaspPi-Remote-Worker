@@ -34,8 +34,8 @@ DESCRIPTION = (
 )
 # Parameters shown as form fields in the web UI (see utils/params.py).
 PARAMS = [
-    {"name": "script", "label": "Script name (blank = list all)", "type": "str",
-     "help": "For example prime_hunter or pulse_monitor. Blank lists every database."},
+    {"name": "script", "label": "Script", "type": "choice", "options_from": "databases",
+     "help": "Pick a database to see its recent runs. Blank lists every database."},
     # Literals, not the constants above: the web UI reads PARAMS without running the file.
     {"name": "limit", "label": "Recent runs to show", "type": "int",
      "default": 20, "min": 1, "max": 200,

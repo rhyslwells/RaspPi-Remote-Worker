@@ -55,7 +55,7 @@ def _navbar():
                             [
                                 html.Span(id="freshness-wide", className="me-3 small d-none d-md-inline"),
                                 dbc.Switch(
-                                    id="dark-mode", label="Dark mode", value=False, persistence=True,
+                                    id="dark-mode", label="Dark mode", value=True, persistence=True,
                                     persistence_type="local", className="mb-0",
                                 ),
                             ],

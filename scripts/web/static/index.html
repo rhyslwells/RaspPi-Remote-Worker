@@ -92,6 +92,11 @@ pre {
 .error { background: var(--bad); color: #fff; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; font-size: .9rem; }
 .error ul { margin: 6px 0 0; padding-left: 18px; }
 .help { font-size: .78rem; color: var(--mut); margin-top: 4px; }
+details.about { margin-top: 4px; }
+details.about summary { cursor: pointer; font-size: .84rem; color: var(--btn); min-height: 28px; list-style: none; }
+details.about summary::-webkit-details-marker { display: none; }
+details.about summary::before { content: "\25B8 "; }
+details.about[open] summary::before { content: "\25BE "; }
 .desc p { margin: 0 0 6px; }
 .desc p:last-child { margin-bottom: 0; }
 
@@ -229,7 +234,9 @@ function buildField(spec) {
     return { wrap: h("div", { class: "field check" }, h("div", {}, label, help), h("span", { class: "switch" }, state, input)), input, spec };
   }
   if (spec.type === "choice") {
-    input = h("select", { id }, (spec.options || []).map(o => h("option", { value: o }, o)));
+    const opts = (spec.options || []).map(o => h("option", { value: o }, o));
+    if (!spec.required) opts.unshift(h("option", { value: "" }, "(none / all)"));
+    input = h("select", { id }, opts);
     input.value = val == null ? "" : String(val);
   } else if (spec.type === "int" || spec.type === "float") {
     input = h("input", {
@@ -298,7 +305,8 @@ function buildCard(info) {
   card.viewLink = h("a", { class: "viewlink", target: "_blank", rel: "noopener", hidden: true }, "View result ↗");
   card.el = h("div", { class: "card" },
     h("div", { class: "row" }, h("span", { class: "name" }, info.label), card.badge),
-    info.description ? h("div", { class: "desc" }, info.description.split(/\n\s*\n/).map(p => h("p", {}, p))) : null,
+    info.description ? h("details", { class: "about" }, h("summary", {}, "About"),
+      h("div", { class: "desc" }, info.description.split(/\n\s*\n/).map(p => h("p", {}, p)))) : null,
     params,
     h("div", { class: "row actions" }, card.runBtn, card.stopBtn, card.outBtn, card.viewLink),
     card.meta,
@@ -509,9 +517,10 @@ async function refreshHealth() {
 // Four tabs. Each script says which one it belongs on (SECTION in the script file).
 // Within a tab, scripts are shown in the order of this list, then the rest by name.
 const TABS = ["general", "pi", "grid", "stocks"];
-const ORDER = ["test_connection", "git_pull_update", "restart_pi", "db_report", "prime_hunter"];
+const ORDER = ["test_connection", "git_pull_update", "pi_sync", "restart_pi", "db_report", "prime_hunter"];
 let tab = "general";
 let historyRows = [];
+const openRuns = new Map();   // run id -> output text, for rows opened in Recent runs
 function orderOf(name) { const i = ORDER.indexOf(name); return i < 0 ? ORDER.length : i; }
 function inTab(name, t) { return !!cards[name] && cards[name].info.section === t; }
 
@@ -540,15 +549,23 @@ function renderHistory(rows) {
   box.replaceChildren(...rows.map(r => {
     const badge = h("span", { class: "badge" });
     setBadge(badge, r.status);
-    return h("div", { class: "hist", onclick: () => {
-        const card = cards[r.script];
-        if (!card) return;
-        openLog(card, r.id);
-        card.el.scrollIntoView({ behavior: "smooth", block: "start" });
-      } },
-      h("span", {}, (cards[r.script] ? cards[r.script].info.label : r.script)),
+    const isOpen = openRuns.has(r.id);
+    const row = h("div", { class: "hist", onclick: () => toggleRun(r.id) },
+      h("span", {}, (isOpen ? "▾ " : "▸ ") + (cards[r.script] ? cards[r.script].info.label : r.script)),
       h("span", {}, badge, " ", h("span", { class: "mut" }, ago(r.started_at, serverNow))));
+    return isOpen ? h("div", {}, row, h("pre", {}, openRuns.get(r.id))) : row;
   }));
+}
+
+async function toggleRun(id) {
+  if (openRuns.has(id)) { openRuns.delete(id); renderHistory(historyRows); return; }
+  openRuns.set(id, "loading...");
+  renderHistory(historyRows);
+  try {
+    const r = await call("/log/" + id);
+    openRuns.set(id, (r.truncated ? "... (earlier output not shown)\n" : "") + (r.text || "(no output)"));
+  } catch (e) { openRuns.set(id, "Could not load the output."); }
+  renderHistory(historyRows);
 }
 
 async function refresh() {
