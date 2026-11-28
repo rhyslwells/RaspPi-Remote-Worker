@@ -2,6 +2,10 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.12.1 - 2026-11-28
+
+- Fix: `pi_sync` install actions failed on the Pi with "dirname: command not found" because the web service's PATH is the venv only; the install scripts now run with a normal system PATH.
+
 ## 0.12.0 - 2026-11-28
 
 - Web control panel links to the dashboards. The Grid and Stocks tabs get an "Open dashboard" button, and a script that sets `DASHBOARD = "/status"` (a path on its tab's dashboard) shows a "View result" link on its card (`grid_collect` and `stocks_collect` link to `/status`). Links are built in the browser from the address you opened the panel at, so they work from the phone over Tailscale with no setup: same host, grid on port 8050, stocks on port 8052. `GRID_DASHBOARD_URL` / `STOCKS_DASHBOARD_URL` in the web service's environment override the address. Links go from the panel to the dashboards only. The grid dashboard has no Pi service yet, so its link does nothing until one exists.

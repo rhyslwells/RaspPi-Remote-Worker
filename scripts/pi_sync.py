@@ -5,6 +5,7 @@ Installs dependencies and the grid and stocks timers on the Pi from the web UI, 
 nothing needs SSH after the first setup.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -41,6 +42,7 @@ INSTALLERS = {
 }
 SYSTEMCTL = "/usr/bin/systemctl"
 BASH = "/usr/bin/bash"
+SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 
 def _tail(text: str, limit: int = 3000) -> str:
@@ -75,9 +77,13 @@ def install(action: str):
         return (False, f"{script} not found", "Pull the latest code first (git_pull_update)")
     # The installer asks "Proceed? (y/n)", so answer it; it checks the venv, the
     # timezone and that the timer expressions parse before touching /etc.
+    # The web service runs with PATH set to the venv only, so give the script a normal
+    # system PATH (dirname, id, sudo, systemctl, tailscale, curl) plus the venv.
+    env = dict(os.environ)
+    env["PATH"] = SYSTEM_PATH + os.pathsep + env.get("PATH", "")
     result = subprocess.run(
         [BASH, str(path)], cwd=REPO_ROOT, input="y\n", capture_output=True, text=True,
-        timeout=300,
+        timeout=300, env=env,
     )
     out = _tail(result.stdout + "\n" + result.stderr)
     what = "service" if "dashboard" in name else "timers"
