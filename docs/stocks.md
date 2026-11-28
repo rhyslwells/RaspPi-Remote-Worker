@@ -28,7 +28,7 @@ flowchart LR
 |------|-------|
 | Collector (daily and 5-minute bars, 21 tickers) | built, committed; **not installed on the Pi**, so no real history is accumulating yet |
 | Schema v3 (`symbols`, `bars_5m`, `bars_1d`, `collector_runs`, `forecasts` with `bar_size`, `forecast_evals`) | built |
-| Dashboard (Suggestions, Decide, Models, What if, Status) | built, run locally only, **on synthetic demo data**; not served on the Pi; not yet reviewed in a browser |
+| Dashboard (Suggestions, Decide, What if, Models, Status) | built, run locally only, **on synthetic demo data**; not served on the Pi; not yet reviewed in a browser |
 | Forecaster, evaluator, training scripts | **not built**. Nothing writes forecasts or scores yet, so on real data the dashboard shows only the price and trend sections on Decide and the Status page |
 | Nightly timers for the daily-only pipeline, dashboard service | not set up (the installed timer set is still the original twice-nightly fetch) |
 
@@ -64,9 +64,9 @@ A sample of the multi-day view needs data the forecaster does not produce yet, s
 
 Each page has one job, with nothing repeated between them:
 
-- **Suggestions**: upcoming trade ideas across every stock. Pick a model, hold length, stake and minimum confidence; it lists each stock's latest not-yet-scored forecast as a trade (buy or sell short, entry, sell-by date, chance of gain, expected profit, worst to best case, and whether the model's overall track record backs it), best expected profit first, with the no-trade stocks listed underneath.
-- **Decide**: the forward look at one stock. Pick a stock, model and horizon. Shows the latest forecast with a verdict, a trade idea (buy or short now, close by the target time, the model's chance of a gain, and profit on your stake, default £100, in an optimistic, expected and pessimistic case; or "no trade"), the recent price with the forecast drawn on it, a "bigger picture" section (daily closes over 30 days to 1 year with a 5-day average and fitted trend: descriptive context from the daily bars, not a forecast) and the latest individual calls. The model defaults to the best-ranked one.
-- **Models**: which model is best. A "best so far" call-out (highest net P&L per trade among models with at least 100 scored trades), a bar chart against always-long, the leaderboard per horizon with hit rate and band coverage, and the chosen model broken down by stock.
+- **Suggestions**: upcoming trade ideas across every stock. Pick a model (default "Winner (auto)", see below), hold length, stake and minimum confidence; it lists each stock's latest not-yet-scored forecast as a trade (buy or sell short, entry, sell-by date, chance of gain, expected profit, worst to best case, and whether the model's overall track record backs it), best expected profit first, with the no-trade stocks listed underneath.
+- **Decide**: the forward look at one stock. Pick a stock, model and horizon. Shows the latest forecast with a verdict, a trade idea (buy or short now, close by the target time, the model's chance of a gain, and profit on your stake, default £100, in an optimistic, expected and pessimistic case; or "no trade"), the recent price with the forecast drawn on it, a "bigger picture" section (daily closes over 30 days to 1 year with a 5-day average and fitted trend: descriptive context from the daily bars, not a forecast) and the latest individual calls. The model defaults to "Winner (auto)".
+- **Models**: which model is best. A "Winner" call-out (see below), a bar chart against always-long, the leaderboard per horizon with hit rate and band coverage, and the chosen model broken down by stock.
 - **What if**: the backward look. Pick a stock (or all), model, horizon, stake per trade and time frame (a day to all history) and see the net result, return on the money staked, wins, best and worst trade, worst dip and a cumulative P&L curve against always-long and naive. It replays scored forecasts.
 - **Status**: bars per stock, model versions and collector runs.
 
@@ -83,10 +83,14 @@ bash scripts/stocks/deploy/install_stocks.sh
 
 Logs: `journalctl -u 'stocks-collector@*'` and `logs/stocks_collector.log`.
 
+### The winning model
+
+Suggestions, Decide and What if use "Winner (auto)" by default: the model that currently ranks first for the chosen hold length. It is the highest net P&L per trade over the last 60 days (`CHAMPION_WINDOW_DAYS` in `stocks/collector/config.py`), all stocks pooled, among real (non-naive) models with at least 100 scored trades in that window (`MIN_SAMPLE`), a positive average after costs, and ahead of both always-long and naive. If no model qualifies the pages say so and suggest nothing, rather than fall back to an unproven model. If the lead over the runner-up is under 20% (`CHAMPION_MARGIN`) the line under the controls says it is narrow. Picking a model by hand overrides the winner. It is worked out from the scored forecasts each time a page loads (`queries.champion`), nothing is stored, so it re-ranks itself as new forecasts are scored but keeps no history of who held the title. Storing it (a `champion` table written by the evaluator) would add that history and stop the winner flipping between loads; it is a schema change, so not done yet. What "winner" should ultimately mean (window length, minimum trades, how much it must lead by) is a judgement to revisit once real forecasts exist.
+
 ### Dashboard on the Pi
 
 After the timers, `pi_sync` with action `install_stocks_dashboard` (or `bash scripts/stocks/deploy/install_stocks_dashboard.sh` over SSH) installs `stocks-dashboard.service` (gunicorn, one worker, `127.0.0.1:8052`, read-only on `stocks.db`) and publishes it to your tailnet only with `tailscale serve --https=8052`, so the phone opens `https://<pi-name>.<tailnet>.ts.net:8052`. It needs Tailscale already set up (`install_web.sh`) and the `grid` extra for Dash (`pi_sync` dependencies). The control panel's Stocks tab "Open dashboard" button points at this address. `--uninstall` removes it. Log: `logs/stocks-dashboard.log`. Never use `tailscale funnel` for it: it shows trade ideas.
 
 ### Deep links and phones
 
-Pages accept query strings: `/?symbol=AAPL&horizon=1d:5&model=naive` (Decide; `symbol` takes `AAPL` or `SHEL.L`) and `/suggestions?horizon=1d:5&model=naive`. Unknown values are ignored and your last choices stay. On a phone-width screen (about 390 px) controls stack full width with 16 px inputs, and Suggestions shows one card per idea instead of a table; each card links to Decide for that stock.
+Pages accept query strings: `/decide?symbol=AAPL&horizon=1d:5&model=naive` (Decide; `symbol` takes `AAPL` or `SHEL.L`) and `/?horizon=1d:5&model=naive` (Suggestions, the home page). Unknown values are ignored and your last choices stay. Pages are ordered Suggestions, Decide, What if, Models, Status. On a phone-width screen (about 390 px) the navbar collapses to a menu button, the selectors sit behind a one-line button that shows the current choices, Decide shows the trade idea first, and Suggestions and the Decide history show one card per row instead of a table; each Suggestions card links to Decide for that stock.

@@ -11,7 +11,7 @@ from dash.exceptions import PreventUpdate
 from stocks.collector import config
 from stocks.dashboard import components, queries
 
-dash.register_page(__name__, path="/", name="Decide", order=0)
+dash.register_page(__name__, path="/decide", name="Decide", order=1)
 
 TRENDS = [("30 days", 30), ("90 days", 90), ("6 months", 180), ("1 year", 365)]
 
@@ -20,31 +20,42 @@ def _when(dt, daily):
     return f"{dt:%a %d %b}" if daily else f"{dt:%a %H:%M}"
 
 
-def layout():
+def layout(**_query):  # Dash passes the URL query string as keyword arguments; from_link reads it
     return html.Div(
         [
-            html.Div(
-                [
-                    components.ticker_select(), components.model_select(), components.horizon_select(),
-                    html.Div(
-                        [html.Label("Stake (£)", className="small text-muted me-2 mb-0"),
-                         dbc.Input(id="dc-stake", type="number", min=1, step=1, value=100, debounce=True,
-                                   persistence=True, persistence_type="local", style={"width": "7rem"})],
-                        className="ctl d-flex align-items-center mb-2 ms-4",
-                    ),
-                    html.Div(
-                        [html.Label("Trend window", className="small text-muted me-2 mb-0"),
-                         dcc.Dropdown(id="dc-trend", options=[{"label": l, "value": d} for l, d in TRENDS],
-                                      value=90, clearable=False, persistence=True, persistence_type="local",
-                                      className="control-box")],
-                        className="ctl d-flex align-items-center mb-2 ms-4",
-                    ),
-                ],
-                className="d-flex flex-wrap align-items-center",
-            ),
+            components.controls_panel("dc", [
+                components.ticker_select(), components.model_select(auto=True), components.horizon_select(),
+                html.Div(
+                    [html.Label("Stake (£)", className="small text-muted me-2 mb-0"),
+                     dbc.Input(id="dc-stake", type="number", min=1, step=1, value=100, debounce=True,
+                               persistence=True, persistence_type="local", style={"width": "7rem"})],
+                    className="ctl d-flex align-items-center mb-2 ms-md-4",
+                ),
+                html.Div(
+                    [html.Label("Trend window", className="small text-muted me-2 mb-0"),
+                     dcc.Dropdown(id="dc-trend", options=[{"label": l, "value": d} for l, d in TRENDS],
+                                  value=90, clearable=False, persistence=True, persistence_type="local",
+                                  className="control-box")],
+                    className="ctl d-flex align-items-center mb-2 ms-md-4",
+                ),
+            ]),
             html.Div(id="dc-body"),
         ]
     )
+
+
+components.register_panel_toggle("dc")
+
+
+@dash.callback(Output("dc-toggle", "children"), Input("sym", "value"), Input("model", "value"),
+               Input("horizon", "value"), Input("dc-stake", "value"))
+def panel_summary(sym, model, horizon, stake):
+    """The phone button names the current choices, so the page reads without opening it."""
+    if not sym:
+        return "Choose a stock"
+    parts = [queries.symbol_info(sym)["ticker"], components.model_label(model), queries.horizon_label(horizon) if horizon else None,
+             f"£{stake:g}" if stake else None]
+    return " · ".join(str(p) for p in parts if p) + "  ▾"
 
 
 def _chart(sym: str, fc):
@@ -193,7 +204,7 @@ def _history_table(rows):
         return components.empty("No forecasts yet.")
     head = html.Thead(html.Tr([html.Th(h) for h in
                                ("Issued (UTC)", "Call", "Predicted", "Band", "Actual", "Result", "Net P&L")]))
-    body = []
+    body, cards = [], []
     for r in rows:
         if r["status"] is None:
             actual, result, pnl = "pending", html.Span("pending", className="text-muted"), ""
@@ -206,10 +217,23 @@ def _history_table(rows):
                                      className="text-success" if r["direction_hit"] else "text-danger"))
             pnl = components.money(r["pnl_gbp"]) if r["pnl_gbp"] is not None else ""
         band = f"{r['q10']:,.2f} to {r['q90']:,.2f}" if r["q10"] is not None else ""
+        cards.append(dbc.Card(dbc.CardBody([
+            html.Div([html.Span(r["issued_at"].replace("T", " ")[:16] + " UTC", className="small text-muted"),
+                      html.Span(result)], className="fc-head"),
+            html.Div([html.Strong(r["direction"].capitalize()),
+                      html.Span(f" predicted {r['pred_close']:,.2f}"
+                                + ("" if actual == "pending" else f", actual {actual}"))]),
+            html.Div(f"band {band}", className="small text-muted") if band else None,
+            html.Div(pnl, className="fw-bold " + ("text-success" if r.get("pnl_gbp") and r["pnl_gbp"] > 0
+                                                  else "text-danger")) if pnl else None,
+        ], className="py-2"), className="mb-2 fc-card"))
         body.append(html.Tr([html.Td(r["issued_at"].replace("T", " ")[:16]), html.Td(r["direction"]),
                              html.Td(f"{r['pred_close']:,.2f}"), html.Td(band), html.Td(actual),
                              html.Td(result), html.Td(pnl)]))
-    return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True)
+    return html.Div([
+        html.Div(cards, className="d-md-none"),
+        html.Div(dbc.Table([head, html.Tbody(body)], size="sm", responsive=True), className="d-none d-md-block"),
+    ])
 
 
 @dash.callback(
@@ -218,7 +242,7 @@ def _history_table(rows):
     Input("url", "search"), prevent_initial_call=False,
 )
 def from_link(search):
-    """Deep link, e.g. /?symbol=AAPL&horizon=1d:5&model=naive. Missing or unknown parts keep your choices."""
+    """Deep link, e.g. /decide?symbol=AAPL&horizon=1d:5&model=naive. Missing or unknown parts keep your choices."""
     link = components.parse_link(search)
     if not link:
         raise PreventUpdate
@@ -234,9 +258,11 @@ def from_link(search):
 )
 def body(sym, model, horizon, stake, trend_days, _marker):
     stake = float(stake) if stake and stake > 0 else float(config.STAKE_GBP)
+    model, auto = queries.resolve_model(model, horizon)
     if sym and not (model and horizon):
-        # Bars exist but no forecasts yet: still show the price chart.
+        # Bars exist but no forecasts (or no winning model) yet: still show the price chart.
         return html.Div([
+            components.model_note(None, True, horizon) if auto and horizon else
             components.empty("No forecasts in the database yet; they start with the forecaster. "
                              "Run python debug_stocks.py --demo to see the forecast panels filled."),
             html.H5(f"{queries.symbol_info(sym)['ticker']}: recent prices"),
@@ -269,20 +295,22 @@ def body(sym, model, horizon, stake, trend_days, _marker):
             components.tile("Issued (UTC)", fc["issued_at"].replace("T", " ")[:16], f"v: {fc['model_version'] or 'n/a'}"),
         ]
 
+    daily = queries.is_daily(horizon)
+    chart = [
+        html.H5(f"{info['ticker']}: recent prices and the forecast", className="mt-4"),
+        components.info(
+            "The line is the last three sessions of 5-minute closes. The dotted line runs from the "
+            "price when the forecast was issued to the model's median at the target time; the bar is "
+            "the model's 10th to 90th percentile range. A wide band means the model is unsure."
+        ),
+        dash.dcc.Graph(figure=_chart(sym, fc), config={"displayModeBar": False}),
+    ]
     return html.Div(
         [
+            components.model_note(model, auto, horizon),
             verdict_card,
-            dbc.Row(tiles) if tiles else None,
-            *(_trend_section(sym, trend_days, fc) if queries.is_daily(horizon) else [
-                html.H5(f"{info['ticker']}: recent prices and the forecast"),
-                components.info(
-                    "The line is the last three sessions of 5-minute closes. The dotted line runs from the "
-                    "price when the forecast was issued to the model's median at the target time; the bar is "
-                    "the model's 10th to 90th percentile range. A wide band means the model is unsure."
-                ),
-                dash.dcc.Graph(figure=_chart(sym, fc), config={"displayModeBar": False}),
-            ]),
-            html.H5(f"Trade idea for £{stake:g}", className="mt-3") if fc else None,
+            # The answer first: what to do, when, how likely and for how much.
+            html.H5(f"Trade idea for £{stake:g}") if fc else None,
             components.info(
                 f"A buy (or short sale) at the price when the forecast was issued, closed at the target time. "
                 f"Profits are net of an assumed {config.COST_BPS:g} bps trading cost. The chance of a gain is the "
@@ -290,7 +318,10 @@ def body(sym, model, horizon, stake, trend_days, _marker):
                 "The cases come from the model's median and its 10th to 90th percentile band.",
                 "About this idea") if fc else None,
             _trade_plan(fc, stake, info, horizon) if fc else None,
-            *([] if queries.is_daily(horizon) else _trend_section(sym, trend_days)),
+            # Then the evidence: the forecast numbers, the chart and the longer trend.
+            html.H5("Forecast details", className="mt-4") if tiles else None,
+            dbc.Row(tiles) if tiles else None,
+            *(_trend_section(sym, trend_days, fc) if daily else chart + _trend_section(sym, trend_days)),
             html.H5("Recent forecasts", className="mt-3"),
             _history_table(queries.recent_forecasts(sym, model, horizon, 20)),
         ]

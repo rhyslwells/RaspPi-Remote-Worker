@@ -230,12 +230,15 @@ def _scored(symbol, model: str, horizon: str) -> pd.DataFrame:
     return pd.DataFrame([dict(r) for r in rows], columns=cols)
 
 
-def track_record(symbol, model: str, horizon: str) -> dict:
+def track_record(symbol, model: str, horizon: str, days=None) -> dict:
     """
     How the model's forecasts scored. Returns counts, hit rate with a Wilson interval,
     net P&L per trade and in total, and the same windows for always-long and naive.
+    ``days`` limits it to forecasts whose target time is in the last that many days.
     """
     df = _scored(symbol, model, horizon)
+    if days:
+        df = df[df["target_ts"] >= (_utc_now() - timedelta(days=days)).strftime(FMT)]
     n_all = len(df)
     trades = df[df["status"] == "scored"]
     n = len(trades)
@@ -325,25 +328,56 @@ def stake_simulation(symbol, model: str, horizon: str, stake: float, days) -> di
     return out
 
 
-def leaderboard(horizon: str) -> list:
-    """One row per model for a horizon, all tickers pooled."""
+def leaderboard(horizon: str, days=None) -> list:
+    """One row per model for a horizon, all tickers pooled (optionally only the last ``days`` days)."""
     out = []
     for m in models():
-        rec = track_record(None, m, horizon)
+        rec = track_record(None, m, horizon, days)
         if rec["n_scored"]:
             out.append({"model": m, **rec})
     return sorted(out, key=lambda r: (r["mean_pnl"] is None, -(r["mean_pnl"] or 0)))
 
 
+AUTO_MODEL = "__winner__"  # the model dropdown's "Winner (auto)" value
+
+
+def champion(horizon: str):
+    """
+    The winning model for a hold length: the highest net P&L per trade over the last
+    CHAMPION_WINDOW_DAYS days, all stocks pooled. To qualify a model must be a real (non-naive)
+    one with at least MIN_SAMPLE scored trades in the window, a positive average after costs, and
+    be ahead of always-long and of naive. None when nobody qualifies, in which case the pages
+    suggest nothing rather than fall back to an unproven model. ``narrow`` is set when the lead
+    over the runner-up is under CHAMPION_MARGIN, a hint that the title could change at the next look.
+    """
+    days = config.CHAMPION_WINDOW_DAYS
+    ok = [r for r in leaderboard(horizon, days)
+          if r["model"] != "naive" and r["n_trades"] >= config.MIN_SAMPLE
+          and r["mean_pnl"] is not None and r["mean_pnl"] > 0
+          and (r["mean_long"] is None or r["mean_pnl"] > r["mean_long"])
+          and (r["mean_naive"] is None or r["mean_pnl"] > r["mean_naive"])]
+    if not ok:
+        return None
+    top, runner = ok[0], (ok[1] if len(ok) > 1 else None)
+    return {"model": top["model"], "row": top, "days": days,
+            "runner_up": runner["model"] if runner else None,
+            "narrow": bool(runner is not None and top["mean_pnl"] < runner["mean_pnl"] * (1 + config.CHAMPION_MARGIN))}
+
+
 def best_model(horizon: str):
+    """Name of the winning model for the horizon, or None (see champion)."""
+    c = champion(horizon)
+    return c["model"] if c else None
+
+
+def resolve_model(value, horizon):
     """
-    The model to default to: highest net P&L per trade among real (non-naive) models with
-    at least MIN_SAMPLE scored trades. None when no model qualifies yet.
+    Turn the dropdown value into (model name or None, is_auto). "Winner (auto)" becomes the current
+    winner for the hold length, None if there is none yet; a named model is used as chosen.
     """
-    for row in leaderboard(horizon):
-        if row["model"] != "naive" and row["n_trades"] >= config.MIN_SAMPLE and row["mean_pnl"] is not None:
-            return row["model"]
-    return None
+    if value == AUTO_MODEL:
+        return (best_model(horizon) if horizon else None), True
+    return value, False
 
 
 def per_symbol_table(model: str, horizon: str) -> list:

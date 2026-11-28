@@ -8,10 +8,10 @@ from dash import Input, Output, dcc, html
 from stocks.collector import config
 from stocks.dashboard import components, queries
 
-dash.register_page(__name__, path="/models", name="Models", order=2)
+dash.register_page(__name__, path="/models", name="Models", order=3)
 
 
-def layout():
+def layout(**_query):  # Dash passes the URL query string as keyword arguments; from_link reads it
     return html.Div(
         [
             html.Div([components.horizon_select("m-horizon"), components.model_select("m-model")],
@@ -49,19 +49,25 @@ def body(horizon, model, _marker):
     if not board:
         return components.empty("Forecasts exist but none are scored yet.")
     per = queries.per_symbol_table(model, horizon) if model else []
-    best = queries.best_model(horizon)
-    if best:
-        row = next(r for r in board if r["model"] == best)
+    champ = queries.champion(horizon)
+    best = champ["model"] if champ else None
+    if champ:
+        row = champ["row"]
         callout = dbc.Alert(
-            [html.H5(f"Best so far: {best}", className="alert-heading mb-1"),
-             html.Div(f"{components.money(row['mean_pnl'], 3)} net per trade over {row['n_trades']} trades "
-                      f"(hit rate {components.pct(row['hit_rate'], 0)}), against {components.money(row['mean_long'], 3)} "
-                      "for always-long. Highest of the models with enough forecasts to judge; still a candidate "
-                      "to re-test on new forecasts, not a result.")], color="success")
+            [html.H5(f"Winner for {queries.horizon_label(horizon)}: {best}", className="alert-heading mb-1"),
+             html.Div(f"Over the last {champ['days']} days: {components.money(row['mean_pnl'], 3)} net per trade over "
+                      f"{row['n_trades']} trades (hit rate {components.pct(row['hit_rate'], 0)}), against "
+                      f"{components.money(row['mean_long'], 3)} for always-long. This is the model Suggestions, Decide "
+                      "and What if use when their Model box says Winner (auto). It is re-worked from the latest "
+                      "scored forecasts every time, so it can change."
+                      + (f" The lead over {champ['runner_up']} is narrow." if champ["narrow"] else ""))],
+            color="success")
     else:
         callout = dbc.Alert(
-            f"No model has {config.MIN_SAMPLE} scored trades yet, so none can be called best. "
-            "The table is ordered by net P&L per trade but every row is still noise.", color="warning")
+            f"No winner yet for {queries.horizon_label(horizon)}. To win, a model needs at least {config.MIN_SAMPLE} "
+            f"scored trades in the last {config.CHAMPION_WINDOW_DAYS} days, a positive average after costs, and to beat "
+            "both always-long and naive. Until one does, Suggestions shows nothing. The table below covers all stored "
+            "history and is still mostly noise.", color="warning")
     names = [r["model"] for r in board]
     vals = [r["mean_pnl"] or 0 for r in board]
     fig = go.Figure(go.Bar(
@@ -80,7 +86,7 @@ def body(horizon, model, _marker):
         html.H5(f"Leaderboard, {queries.horizon_label(horizon)}, all stocks"),
         dcc.Graph(figure=fig, config={"displayModeBar": False}),
         components.info(
-            "Every model on the same forecast windows, best net P&L per trade first. Rows with fewer than "
+            "Every model on the same forecast windows, best net P&L per trade first, over all stored history (the winner above is chosen from the recent window only). Rows with fewer than "
             f"{config.MIN_SAMPLE} scored forecasts are greyed and marked too few: a top rank there is usually luck. "
             "Trying many models and stocks guarantees some look good by chance, so treat the best row as a "
             "candidate to re-test on new forecasts, not a result. " + components.OVERLAP_NOTE, "How to read this"),

@@ -8,35 +8,45 @@ from dash.exceptions import PreventUpdate
 from stocks.collector import config
 from stocks.dashboard import components, queries
 
-dash.register_page(__name__, path="/suggestions", name="Suggestions", order=1)
+dash.register_page(__name__, path="/", name="Suggestions", order=0)
 
 CONFIDENCE = [("Any confidence", 0), ("55% or more", 0.55), ("60% or more", 0.6), ("70% or more", 0.7)]
 
 
 def _control(label, child):
     return html.Div([html.Label(label, className="small text-muted me-2 mb-0"), child],
-                    className="ctl d-flex align-items-center mb-2 me-4")
+                    className="ctl d-flex align-items-center mb-2 me-md-4")
 
 
-def layout():
+def layout(**_query):  # Dash passes the URL query string as keyword arguments; from_link reads it
     return html.Div(
         [
-            html.Div(
-                [
-                    components.model_select("s-model"),
-                    components.horizon_select("s-horizon"),
-                    _control("Stake per trade (£)", dbc.Input(id="s-stake", type="number", min=1, step=1, value=100,
-                                                              debounce=True, persistence=True,
-                                                              persistence_type="local", style={"width": "7rem"})),
-                    _control("Show", dcc.Dropdown(id="s-conf", options=[{"label": l, "value": v} for l, v in CONFIDENCE],
-                                                  value=0, clearable=False, persistence=True,
-                                                  persistence_type="local", className="control-box")),
-                ],
-                className="d-flex flex-wrap align-items-center",
-            ),
+            components.controls_panel("s", [
+                components.model_select("s-model", auto=True),
+                components.horizon_select("s-horizon"),
+                _control("Stake per trade (£)", dbc.Input(id="s-stake", type="number", min=1, step=1, value=100,
+                                                          debounce=True, persistence=True,
+                                                          persistence_type="local", style={"width": "7rem"})),
+                _control("Show", dcc.Dropdown(id="s-conf", options=[{"label": l, "value": v} for l, v in CONFIDENCE],
+                                              value=0, clearable=False, persistence=True,
+                                              persistence_type="local", className="control-box")),
+            ]),
             html.Div(id="s-body"),
         ]
     )
+
+
+components.register_panel_toggle("s")
+
+
+@dash.callback(Output("s-toggle", "children"), Input("s-model", "value"), Input("s-horizon", "value"),
+               Input("s-stake", "value"), Input("s-conf", "value"))
+def panel_summary(model, horizon, stake, min_conf):
+    """The phone button names the current choices, so the page reads without opening it."""
+    conf = next((l for l, v in CONFIDENCE if v == (min_conf or 0)), None)
+    parts = [components.model_label(model), queries.horizon_label(horizon) if horizon else None, f"£{stake:g}" if stake else None,
+             conf if min_conf else None]
+    return " · ".join(str(p) for p in parts if p) + "  ▾"
 
 
 def _when(local, daily):
@@ -48,7 +58,7 @@ def _when(local, daily):
     Input("url", "search"), prevent_initial_call=False,
 )
 def from_link(search):
-    """Deep link, e.g. /suggestions?horizon=1d:5&model=naive. Unknown values keep your choices."""
+    """Deep link, e.g. /?horizon=1d:5&model=naive. Unknown values keep your choices."""
     link = components.parse_link(search)
     if not link:
         raise PreventUpdate
@@ -62,15 +72,19 @@ def from_link(search):
     Input("s-conf", "value"), Input("latest", "data"),
 )
 def body(model, horizon, stake, min_conf, _marker):
-    if not (model and horizon):
+    if not horizon:
         return components.empty("No forecasts in the database yet, so there are no suggestions. "
                                 "Run python debug_stocks.py --demo to see this page filled.")
+    model, auto = queries.resolve_model(model, horizon)
+    if not model:
+        return html.Div(components.model_note(None, True, horizon)) if auto else components.empty("No model chosen.")
     stake = float(stake) if stake and stake > 0 else 100.0
     daily = queries.is_daily(horizon)
     result = queries.suggestions(model, horizon, stake)
     rec = queries.track_record(None, model, horizon)
     trades = [t for t in result["trades"] if (t["idea"]["p_win"] or 0) >= (min_conf or 0)]
 
+    note = components.model_note(model, auto, horizon)
     banner = dbc.Alert(
         [html.Strong(f"{model}, hold for {queries.horizon_label(horizon)}: "),
          f"{rec['n_trades']} scored trades so far across all stocks, hit rate {components.pct(rec['hit_rate'], 0)}, "
@@ -82,7 +96,7 @@ def body(model, horizon, stake, min_conf, _marker):
         className="py-2 mt-2",
     )
     if not result["trades"] and not result["no_trade"]:
-        return html.Div([banner, components.empty(
+        return html.Div([note, banner, components.empty(
             "No upcoming forecasts for this model and hold length: every forecast has already reached its "
             "target time or been scored. New ones appear when the forecaster next runs.")])
 
@@ -97,19 +111,21 @@ def body(model, horizon, stake, min_conf, _marker):
         move = (fc["pred_close"] / fc["last_close"] - 1) * 100
         v = queries.verdict(fc, rec)
         cards.append(dbc.Card(dbc.CardBody([
-            html.Div([html.Strong(sym["ticker"]), html.Span(f" {sym['exchange']}", className="text-muted small ms-1"),
-                      dbc.Badge(idea["action"], color="success" if idea["sign"] == 1 else "danger", className="ms-2"),
-                      html.Span(components.money(exp), className="float-end fw-bold "
-                                + ("text-success" if (exp or 0) > 0 else "text-danger"))]),
+            html.Div([html.Span([html.Strong(sym["ticker"]),
+                                 html.Span(f" {sym['exchange']}", className="text-muted small ms-1"),
+                                 dbc.Badge(idea["action"], color="success" if idea["sign"] == 1 else "danger",
+                                           className="ms-2")]),
+                      html.Span(components.money(exp), className="fc-big "
+                                + ("text-success" if (exp or 0) > 0 else "text-danger"))], className="fc-head"),
             html.Div(f"{idea['action'].capitalize()} at {idea['entry']:,.2f} {sym['currency']}, "
                      f"sell by {_when(queries.to_local(fc['target_ts'], sym['tz']), daily)}"),
             html.Div(f"{components.pct(idea['p_win'], 0)} chance of gain, expected move {move:+.2f}%"
                      + (f", {components.money(cases[2]['pnl'])} to {components.money(cases[0]['pnl'])}"
                         if len(cases) == 3 else ""), className="small text-muted"),
             html.Div([dbc.Badge(v["label"].split(": ")[-1] if ": " in v["label"] else v["label"], color=v["colour"]),
-                      dcc.Link("Open in Decide", href=f"/?symbol={sym['yahoo']}&model={model}&horizon={horizon}",
-                               className="float-end small")], className="mt-1"),
-        ]), className="mb-2"))
+                      dcc.Link("Details ›", href=f"/decide?symbol={sym['yahoo']}&horizon={horizon}" + ("" if auto else f"&model={model}"),
+                               className="small")], className="fc-foot"),
+        ]), className="mb-2 fc-card"))
         body_rows.append(html.Tr([
             html.Td(str(i)),
             html.Td([html.Strong(sym["ticker"]), html.Span(f" {sym['exchange']}", className="text-muted small")]),
@@ -130,6 +146,7 @@ def body(model, horizon, stake, min_conf, _marker):
     ]) if body_rows else components.empty("No suggestions meet that confidence level."))
     skipped = len(result["trades"]) - len(trades)
     return html.Div([
+        note,
         banner,
         html.H5(f"Upcoming trade ideas ({len(trades)})", className="mt-3"),
         components.info(

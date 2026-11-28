@@ -42,6 +42,8 @@ STAKE_GBP = 10.0
 COST_BPS = 10.0                 # assumed spread and fees per trade, basis points of the stake
 DIRECTION_THRESHOLD_BPS = 15.0  # a forecast move smaller than this is "no_trade"
 MIN_SAMPLE = 100                # fewer scored forecasts than this is "too few to judge"
+CHAMPION_WINDOW_DAYS = 60       # the winning model is ranked on forecasts whose target fell in this window
+CHAMPION_MARGIN = 0.2           # a lead over the runner-up smaller than this share is flagged "narrow"
 
 BAR_INTERVAL = "5m"
 FETCH_LOOKBACK_DAYS = 5   # 5m bars re-fetched each run, so a missed run self-heals

@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import dash_bootstrap_components as dbc  # noqa: E402
-from dash import Dash, Input, Output, State, dcc, html, no_update, page_container, page_registry  # noqa: E402
+from dash import Dash, Input, Output, State, ctx, dcc, html, no_update, page_container, page_registry  # noqa: E402
 from dash.exceptions import PreventUpdate  # noqa: E402
 
 from stocks.collector import db  # noqa: E402
@@ -41,25 +41,33 @@ def _navbar():
         dbc.NavLink(p["name"], href=p["path"], active="exact")
         for p in sorted(page_registry.values(), key=lambda p: p["order"])
     ]
+    # Phone: brand, freshness badge and a menu button on one line; links and dark mode drop down.
     return dbc.Navbar(
         dbc.Container(
             [
-                dbc.NavbarBrand("Stocks", href="/"),
-                dbc.Nav(links, navbar=True, className="me-auto flex-wrap"),
-                html.Div(
+                dbc.NavbarBrand("Stocks", href="/", className="me-auto"),
+                html.Span(id="freshness", className="me-2 small d-md-none"),
+                dbc.NavbarToggler(id="nav-toggler", n_clicks=0),
+                dbc.Collapse(
                     [
-                        html.Span(id="freshness", className="me-3 small"),
-                        dbc.Switch(
-                            id="dark-mode", label="Dark mode", value=False, persistence=True,
-                            persistence_type="local", className="mb-0",
+                        dbc.Nav(links, navbar=True, className="me-auto"),
+                        html.Div(
+                            [
+                                html.Span(id="freshness-wide", className="me-3 small d-none d-md-inline"),
+                                dbc.Switch(
+                                    id="dark-mode", label="Dark mode", value=False, persistence=True,
+                                    persistence_type="local", className="mb-0",
+                                ),
+                            ],
+                            className="d-flex align-items-center gap-2 py-2 py-md-0",
                         ),
                     ],
-                    className="d-flex align-items-center flex-wrap gap-2",
+                    id="nav-collapse", is_open=False, navbar=True,
                 ),
             ],
-            fluid=True, className="flex-wrap",
+            fluid=True,
         ),
-        color=None, className="border-bottom mb-3 bg-body-tertiary",
+        expand="md", color=None, className="border-bottom mb-3 bg-body-tertiary",
     )
 
 
@@ -114,18 +122,29 @@ def poll_marker(_n, current):
     return no_update if marker == current else marker
 
 
-@app.callback(Output("freshness", "children"), Input("tick", "n_intervals"), Input("latest", "data"))
+@app.callback(Output("nav-collapse", "is_open"), Input("nav-toggler", "n_clicks"), Input("url", "pathname"),
+              State("nav-collapse", "is_open"), prevent_initial_call=True)
+def toggle_menu(_n, _path, is_open):
+    """The phone menu button toggles it; choosing a page closes it."""
+    return (not is_open) if ctx.triggered_id == "nav-toggler" else False
+
+
+@app.callback(Output("freshness", "children"), Output("freshness-wide", "children"),
+              Input("tick", "n_intervals"), Input("latest", "data"))
 def freshness_badge(_n, _marker):
+    """Same badge in two places: beside the brand on a phone, in the menu row on a wide screen."""
     if not queries.database_available():
-        return ""
+        return "", ""
     age = queries.minutes_since(queries.freshness()["bar"])
     if age is None:
-        return dbc.Badge("no bars", color="secondary")
-    if age < 24 * 60:
-        return dbc.Badge(f"last bar {age / 60:.0f} h ago" if age >= 90 else f"last bar {age:.0f} min ago",
-                         color="success")
-    # Weekends and holidays are normal, so only call it stale after a long gap.
-    return dbc.Badge(f"last bar {age / 1440:.0f} d ago", color="warning" if age < 4 * 1440 else "danger")
+        badge = dbc.Badge("no bars", color="secondary")
+    elif age < 24 * 60:
+        badge = dbc.Badge(f"last bar {age / 60:.0f} h ago" if age >= 90 else f"last bar {age:.0f} min ago",
+                          color="success")
+    else:
+        # Weekends and holidays are normal, so only call it stale after a long gap.
+        badge = dbc.Badge(f"last bar {age / 1440:.0f} d ago", color="warning" if age < 4 * 1440 else "danger")
+    return badge, badge
 
 
 if __name__ == "__main__":

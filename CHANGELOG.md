@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.12.2 - 2026-11-28
+
+- Stocks dashboard phone redesign, checked in a headless-Chrome screenshot on demo data. The page order is now **Suggestions** (the home page, `/`), **Decide** (`/decide`, the detail view), What if, Models, Status. Old bookmarks to Decide at `/` now land on Suggestions; deep links become `/decide?symbol=AAPL&horizon=1d:5&model=naive` and `/?horizon=1d:5&model=naive` (Suggestions).
+- The navbar collapses into a menu button on phones (brand, freshness badge and menu on one line; choosing a page closes it).
+- Selectors sit behind a one-line button that names the current choices ("AAPL · model · 2 days · £100") on phones and are always shown on wider screens.
+- **Winning model.** Suggestions, Decide and What if now default to "Winner (auto)": the model that currently ranks first for the chosen hold length, shown in a line under the controls ("X is the winner for 2 days: ..."). Winner = highest net P&L per trade over the last 60 days (`CHAMPION_WINDOW_DAYS`), all stocks pooled, among non-naive models with at least 100 scored trades in that window, a positive average after costs, and ahead of always-long and naive. If nobody qualifies the pages say "No winning model yet" and suggest nothing (they no longer fall back to an unproven model). A lead over the runner-up under 20% (`CHAMPION_MARGIN`) is flagged as narrow. You can still pick any model by hand; the Models page shows the winner and the all-history leaderboard. It is worked out from the scored forecasts each time the page loads, so there is no schema change and no stored "winner" row (and so no record of when it changed, and no stickiness beyond the 60-day window and the narrow-lead flag).
+- Fix: deep links crashed the page ("Cannot read properties of undefined"), because Dash passes the URL query string to each page's `layout()` and none accepted it. They do now.
+- Decide leads with the answer: verdict, then the trade idea (buy or sell, when, chance, profit), then the forecast numbers, chart and longer trend, then the recent forecasts as cards on phones (table on wider screens). Suggestions cards show the expected profit large with a "Details" link to Decide.
+
 ## 0.12.1 - 2026-11-28
 
 - Fix: `pi_sync` install actions failed on the Pi with "dirname: command not found" because the web service's PATH is the venv only; the install scripts now run with a normal system PATH.

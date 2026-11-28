@@ -9,7 +9,7 @@ from dash import Input, Output, dcc, html
 from stocks.collector import config
 from stocks.dashboard import components, queries
 
-dash.register_page(__name__, path="/what-if", name="What if", order=3)
+dash.register_page(__name__, path="/what-if", name="What if", order=2)
 
 ALL = "ALL"
 FRAMES = [("Last day", 1), ("Last 3 days", 3), ("Last week", 7), ("Last 2 weeks", 14),
@@ -21,7 +21,7 @@ def _control(label, child):
                     className="ctl d-flex align-items-center mb-2 me-4")
 
 
-def layout():
+def layout(**_query):  # Dash passes the URL query string as keyword arguments; from_link reads it
     syms = queries.symbols()
     stock_opts = [{"label": "All stocks", "value": ALL}] + [
         {"label": f"{s['ticker']} ({s['exchange']})", "value": s["yahoo"],
@@ -33,7 +33,7 @@ def layout():
                     _control("Stock", dcc.Dropdown(id="w-sym", options=stock_opts, value=ALL, clearable=False,
                                                    persistence=True, persistence_type="local",
                                                    className="control-box")),
-                    components.model_select("w-model"),
+                    components.model_select("w-model", auto=True),
                     components.horizon_select("w-horizon"),
                     _control("Stake per trade (£)", dbc.Input(id="w-stake", type="number", min=1, step=1,
                                                               value=100, debounce=True, persistence=True,
@@ -56,9 +56,12 @@ def layout():
     Input("w-stake", "value"), Input("w-frame", "value"), Input("latest", "data"),
 )
 def body(sym, model, horizon, stake, frame, _marker):
-    if not (model and horizon):
+    if not horizon:
         return components.empty("No forecasts in the database yet, so there is nothing to replay. "
                                 "Run python debug_stocks.py --demo to see this page filled.")
+    model, auto = queries.resolve_model(model, horizon)
+    if not model:
+        return components.empty("No model chosen.") if not auto else html.Div(components.model_note(None, True, horizon))
     if not stake or stake <= 0:
         return components.empty("Enter a stake above zero.")
     sim = queries.stake_simulation(None if sym == ALL else sym, model, horizon, float(stake), frame or None)
@@ -97,6 +100,7 @@ def body(sym, model, horizon, stake, frame, _marker):
     first, last = sim["first"].replace("T", " ")[:16], sim["last"].replace("T", " ")[:16]
     return html.Div(
         [
+            components.model_note(model, auto, horizon),
             html.H5(f"If you had staked £{stake:,.0f} on every {model} call for {where}, {label}", className="mt-2"),
             components.too_few(sim["n_scored"]),
             dbc.Row(tiles),

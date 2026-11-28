@@ -1,8 +1,9 @@
 """Small shared UI pieces: stat tiles, selectors, empty-state message, chart defaults."""
 
+import dash
 import dash_bootstrap_components as dbc
 import plotly.graph_objects as go
-from dash import dcc, html
+from dash import Input, Output, State, dcc, html
 
 from stocks.collector import config
 from stocks.dashboard import queries
@@ -18,17 +19,41 @@ OVERLAP_NOTE = (
 )
 
 
-def _select(component_id: str, label: str, options, value, className="") -> html.Div:
+def _select(component_id: str, label: str, options, value, className="", persistence=True) -> html.Div:
     return html.Div(
         [
             html.Label(label, className="small text-muted me-2 mb-0"),
             dcc.Dropdown(
                 id=component_id, options=options, value=value, clearable=False, searchable=True,
-                persistence=True, persistence_type="local", className="control-box",
+                persistence=persistence, persistence_type="local", className="control-box",
             ),
         ],
         className=f"ctl d-flex align-items-center {className}".strip(),
     )
+
+
+def controls_panel(prefix: str, children, summary: str = "Change choices") -> html.Div:
+    """
+    The selectors of a page. On a phone they sit behind a one-line button that shows the current
+    choices (set the button's text with a callback on ``{prefix}-toggle``), so the answer is on
+    the first screen; from the md breakpoint up they are always shown (see style.css).
+    """
+    return html.Div(
+        [
+            dbc.Button(summary, id=f"{prefix}-toggle", n_clicks=0, color="light",
+                       className="w-100 text-start border mb-2 d-md-none ctl-toggle"),
+            dbc.Collapse(html.Div(children, className="d-flex flex-wrap align-items-center"),
+                         id=f"{prefix}-collapse", is_open=False, className="ctl-panel"),
+        ]
+    )
+
+
+def register_panel_toggle(prefix: str) -> None:
+    """Open or close the panel made by controls_panel(prefix, ...)."""
+    @dash.callback(Output(f"{prefix}-collapse", "is_open"), Input(f"{prefix}-toggle", "n_clicks"),
+                   State(f"{prefix}-collapse", "is_open"), prevent_initial_call=True)
+    def _toggle(_n, is_open):
+        return not is_open
 
 
 def parse_link(search) -> dict:
@@ -61,13 +86,50 @@ def default_horizon():
     return "1d:2" if "1d:2" in hs else (hs[0] if hs else None)
 
 
-def model_select(component_id: str = "model"):
+def model_select(component_id: str = "model", auto: bool = False):
+    """
+    The model dropdown. With ``auto`` the first (and default) choice is "Winner (auto)": the page uses
+    whichever model currently ranks first for the hold length (see queries.champion); naming a model
+    overrides that. Without it (the Models page) the default is the winner, else the first real model.
+    """
     names = queries.models()
     options = [{"label": m, "value": m} for m in names]
+    if auto:
+        # A new persistence key, so a model picked back when this was a plain list does not stick.
+        return _select(component_id, "Model",
+                       [{"label": "Winner (auto)", "value": queries.AUTO_MODEL}] + options,
+                       queries.AUTO_MODEL, "mb-2 me-4", persistence="winner-v1")
     h = default_horizon()
     default = (queries.best_model(h) if h else None) or next(
         (m for m in names if m != "naive"), names[0] if names else None)
     return _select(component_id, "Model", options, default, "mb-2 me-4")
+
+
+def model_label(value) -> str:
+    """Short text for a model dropdown value (the phone summary button)."""
+    return "Winner" if value == queries.AUTO_MODEL else str(value)
+
+
+def model_note(model, is_auto: bool, horizon: str):
+    """One line saying which model the page is using and, for the winner, why."""
+    c = queries.champion(horizon) if is_auto and horizon else None
+    if not is_auto:
+        return html.Div([html.Strong(model), " (chosen by you). ", dcc.Link("Compare models", href="/models"), "."],
+                        className="small text-muted mb-2")
+    if not c:
+        return dbc.Alert(
+            [html.Strong("No winning model yet. "),
+             f"A model has to score at least {config.MIN_SAMPLE} trades over the last {config.CHAMPION_WINDOW_DAYS} days, "
+             "average a profit after costs and beat both always-long and naive before it is used here. "
+             "Until then nothing is suggested; pick a model yourself to see its forecasts anyway. ",
+             dcc.Link("Models", href="/models"), "."], color="warning", className="py-2")
+    r = c["row"]
+    bits = [html.Strong(c["model"]), f" is the winner for {queries.horizon_label(horizon)}: "
+            f"{money(r['mean_pnl'], 3)} net per trade over {r['n_trades']} trades in the last {c['days']} days. "]
+    if c["narrow"]:
+        bits.append(f"Narrow lead over {c['runner_up']}, so this could change at the next look. ")
+    bits.append(dcc.Link("Compare models", href="/models"))
+    return html.Div(bits, className="small text-muted mb-2")
 
 
 def horizon_select(component_id: str = "horizon"):
