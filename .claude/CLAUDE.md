@@ -48,7 +48,7 @@ sequenceDiagram
 - `scripts/utils/control_panel.py` - `ControlPanel` class: Sheet login, `ScriptStatus` (SUCCESS / FAILED), Log and System Health writes. Only the mirror uses it
 - `scripts/*.py` - task scripts. Contract: `main(params=None)` returns `(success: bool, message: str, details: str)`; parameters are declared in a literal `PARAMS` list. `NOT_TASK_SCRIPTS` (`utils/params.py`) lists the files in `scripts/` that are not tasks
 - `scripts/grid/`, `scripts/stocks/` - data collectors on systemd timers with Dash dashboards. They share `scripts/utils/collector_base.py` (timestamps, SQLite connect/upsert, `JobLock`, logging)
-- `notebooks/` + `scripts/web/notebooks.py` - read-only marimo apps, one tab each in the web UI; served by their own `notebooks.service` on localhost:2718 (published with `tailscale serve --https=2718`). Notebooks only read `data/`. See `docs/notebooks.md`
+- `scripts/marimo/` + `scripts/web/notebooks.py` - read-only marimo apps, cards on the web UI's Marimo tab; served by their own `notebooks.service` on localhost:2718 (published with `tailscale serve --https=2718`). Notebooks only read `data/`. See `docs/notebooks.md`
 - `scripts/pulse_monitor.py` + `pulse-sample.timer` - Pi health samples every 5 minutes into `data/pulse_monitor.db`; readings are in `scripts/utils/health_metrics.py`
 - Sheet: spreadsheet `RaspPI-Remote-Worker`, worksheets `Log` (Timestamp, Script Name, Status, Message, Details) and `System Health`
 - `tools/dev.py` runs the web UI or a dashboard locally; `tests/` is an offline pytest suite (`uv run pytest`)

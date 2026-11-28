@@ -8,7 +8,9 @@ A Docs tab in the control panel. Restart `remote-worker-web.service` after pulli
 
 - **Docs tab** (after Marimo): the README and every `docs/*.md` as a collapsed card, in reading order. Opening one loads it and shows each `##` section as its own collapsible block, so long pages are usable on a phone. Links between docs open the target card. Tables scroll sideways, code blocks scroll.
 - **`scripts/web/docs.py`** and `GET /api/docs`, `GET /api/docs/{name}`: read only, offers only `README.md` and top-level `docs/*.md` by a fixed name pattern (no paths), and never `docs/notes.md`. The markdown is rendered in the page by a small built-in renderer (no new dependency) that HTML-escapes everything first and only turns `http(s)` links into links.
-- `tests/test_docs.py` adds 3 tests.
+- **Marimo cards** now show a description read from the notebook (its docstring, or the first markdown cell, without running it; the `# Title` there becomes the card title, so Pulse reads "Pi health"). The "Show here" inline view is removed: Open takes you to the notebook full screen, which works better on a phone.
+- **Notebooks now live in `scripts/marimo/`** (was `notebooks/`, which was only in 0.16.0): drop a `.py` there and it gets a card. `scripts/marimo/pulse.py` moved with it; the server, installer and docs follow the new path. Nothing on the Pi has to change except pulling.
+- `tests/test_docs.py` adds 3 tests and `tests/test_notebooks.py` 2 more.
 - Checked: `uv run pytest tests`, ruff, the page script parses, every doc renders through the page's renderer with no stray tags, and a script tag or `javascript:` link in a doc is neutralised. Not checked in a browser or on a phone.
 
 ## 0.16.0 - 2026-11-28

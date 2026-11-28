@@ -37,7 +37,7 @@ The version was edited in `pyproject.toml` by hand and `uv.lock` was not regener
 | A task script in `scripts/` | Nothing. It is read from disk on every run |
 | `scripts/web/`, `scripts/utils/` or `pulse_monitor.py` | Restart `remote-worker-web.service` (loaded once at startup) |
 | `pyproject.toml` dependencies | `uv sync --locked --extra grid --extra stocks --extra notebooks`, then restart (`pi_sync` action `dependencies`) |
-| A new or changed file in `notebooks/` | Nothing (read on each visit). `scripts/utils/` changes a notebook imports: restart `notebooks.service` |
+| A new or changed file in `scripts/marimo/` | Nothing (read on each visit). `scripts/utils/` changes a notebook imports: restart `notebooks.service` |
 | `scripts/web/deploy/notebooks.service` | `pi_sync` action `install_notebooks` (or `bash scripts/web/deploy/install_notebooks.sh`) |
 | Timer or service units in `scripts/grid/deploy/` or `scripts/stocks/deploy/` | Run `pi_sync` with the matching `install_*` action |
 

@@ -12,8 +12,8 @@ def _():
     import marimo as mo
     import plotly.graph_objects as go
 
-    # The notebooks live in the repo root; the shared code lives in scripts/.
-    sys.path.insert(0, str(mo.notebook_dir().parent / "scripts"))
+    # The notebooks live in scripts/marimo/; the shared code (utils/) is one level up, in scripts/.
+    sys.path.insert(0, str(mo.notebook_dir().parent))
     from utils import collector_base, script_db
 
     return collector_base, datetime, go, mo, script_db, timedelta

@@ -58,7 +58,7 @@ scripts/
   grid_collect.py, stocks_collect.py, stocks_forecast.py   run collector jobs from the page
   grid/, stocks/           the two data subsystems (collector, dashboard, deploy units)
   other-ideas.py           notes for future scripts (not runnable)
-notebooks/               marimo notebooks, one tab each in the control panel (read-only apps)
+  marimo/                  marimo notebooks, cards on the control panel Marimo tab (read-only apps)
 tools/dev.py             run the web UI, a dashboard or the notebooks locally with hot reload
 tests/                   offline pytest suite (uv run pytest)
 docs/                    setup, reference, ideas, improvements

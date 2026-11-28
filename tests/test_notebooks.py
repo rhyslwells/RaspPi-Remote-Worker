@@ -53,3 +53,29 @@ def test_pi_sync_offers_install_notebooks():
     assert "install_notebooks" in pi_sync.INSTALLERS
     assert "install_notebooks" in pi_sync.PARAMS[0]["options"]
     assert (pi_sync.REPO_ROOT / pi_sync.INSTALLERS["install_notebooks"][1]).is_file()
+
+
+def test_title_and_description_come_from_the_first_markdown_cell(tmp_path):
+    (tmp_path / "a.py").write_text(
+        'import marimo as mo\n\n\ndef _():\n    mo.md("""\n    # Pi health\n\n'
+        '    Samples from `pulse.db`, **read only**.\n    """)\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "b.py").write_text('"""Docstring wins.\n\nSecond line."""\nx = 1\n', encoding="utf-8")
+    (tmp_path / "c.py").write_text("this is not python(\n", encoding="utf-8")
+    by_name = {n["name"]: n for n in notebooks.list_notebooks(tmp_path)}
+    assert by_name["a"]["title"] == "Pi health"
+    assert by_name["a"]["description"] == "Samples from pulse.db, read only."
+    assert by_name["b"]["description"].startswith("Docstring wins.")
+    assert by_name["c"] == {"name": "c", "title": "C", "description": ""}
+
+
+def test_example_notebook_has_a_description():
+    pulse = {n["name"]: n for n in notebooks.list_notebooks()}["pulse"]
+    assert pulse["title"] == "Pi health"
+    assert "pulse-sample.timer" in pulse["description"]
+
+
+def test_description_keeps_underscores_in_names():
+    pulse = {n["name"]: n for n in notebooks.list_notebooks()}["pulse"]
+    assert "pulse_monitor.db" in pulse["description"]

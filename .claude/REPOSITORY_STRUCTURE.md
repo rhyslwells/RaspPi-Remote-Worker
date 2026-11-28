@@ -13,6 +13,7 @@ RaspPi-Remote-Worker/
 │   ├── pi_sync.py             # Installs packages and grid/stocks timers (Pi tab)
 │   ├── pulse_monitor.py       # Pi health sampler, run by pulse-sample.timer (not a page task)
 │   ├── grid_collect.py, stocks_collect.py, stocks_forecast.py   # Run collector jobs from the page
+│   ├── marimo/                # Marimo notebooks (one .py each), cards on the web UI's Marimo tab; see docs/notebooks.md
 │   ├── grid/                  # GB grid collector + Dash dashboard (own timers); see docs/grid.md
 │   │   ├── collect.py, seed_demo.py
 │   │   ├── collector/         # fetch (elexon, agile, gsp), gsp_units.py (data), store (data/grid.db), summarise, prune, CLI
@@ -31,7 +32,6 @@ RaspPi-Remote-Worker/
 │       ├── params.py          # PARAMS validation, NOT_TASK_SCRIPTS
 │       ├── collector_base.py  # Code shared by the grid and stocks collectors
 │       └── health_metrics.py  # Pi health readings (sampler and page)
-├── notebooks/                 # Marimo notebooks, one tab each in the web UI (read-only apps); see docs/notebooks.md
 ├── tools/dev.py               # Run the web UI, a dashboard or the notebooks locally with hot reload
 ├── tests/                     # Offline pytest suite (uv run pytest)
 ├── docs/

@@ -34,7 +34,7 @@ if [ "$1" = "--uninstall" ]; then
     sudo systemctl disable --now notebooks.service 2>/dev/null || true
     sudo rm -f "$UNIT"
     sudo systemctl daemon-reload
-    echo -e "${GREEN}Removed. The notebooks/ folder and data/ are left in place.${NC}"
+    echo -e "${GREEN}Removed. The scripts/marimo/ folder and data/ are left in place.${NC}"
     exit 0
 fi
 
@@ -63,7 +63,7 @@ sudo systemctl enable --now notebooks.service
 sudo systemctl restart notebooks.service
 
 sleep 4
-FIRST="$(ls "$REPO/notebooks" | grep -m1 '\.py$' | sed 's/\.py$//')"
+FIRST="$(ls "$REPO/scripts/marimo" | grep -m1 '\.py$' | sed 's/\.py$//')"
 if ! curl -fsS -o /dev/null "http://127.0.0.1:$PORT/nb/$FIRST/"; then
     echo -e "${YELLOW}The notebook server did not answer on 127.0.0.1:$PORT. See: tail -n 40 $REPO/logs/notebooks.log${NC}"
     exit 1

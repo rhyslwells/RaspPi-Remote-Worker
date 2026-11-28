@@ -123,8 +123,6 @@ details.about[open] summary::before { content: "\25BE "; }
 .viewlink { font-size: .9rem; color: var(--btn); text-decoration: none; align-self: center; margin-left: auto; }
 .tabs { margin-top: 10px; display: flex; overflow-x: auto; }
 .tabs button { flex: 1; min-height: 44px; font-size: .95rem; white-space: nowrap; }
-.nbframe { display: block; width: 100%; height: calc(100vh - 260px); min-height: 420px; margin-top: 10px;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 details.doc > summary, details.sec > summary { cursor: pointer; font-weight: 600; min-height: 28px; display: flex; align-items: center; }
 details.doc > summary { font-size: 1rem; }
 details.sec { border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; }
@@ -550,12 +548,11 @@ function orderOf(name) { const i = ORDER.indexOf(name); return i < 0 ? ORDER.len
 function inTab(name, t) { return !!cards[name] && cards[name].info.section === t; }
 
 // Marimo tab: whether the notebook server is up, then one card per notebook
-// (notebooks/<name>.py). Each card has a link that opens the notebook full screen and a
-// button that shows it right here in an iframe. The server (notebooks.service) runs on this
+// (scripts/marimo/<name>.py) with its description (read from the notebook) and a link that opens
+// the notebook full screen in its own browser tab. The server (notebooks.service) runs on this
 // same host on its own port, published like the dashboards.
 let notebookInfo = { port: 2718, mount: "/nb", notebooks: [], service: null };
 let nbListKey = null;
-const nbOpen = new Set();   // notebooks shown inline; kept when the list is redrawn
 const nbUi = { badge: h("span", { class: "badge mut" }, "checking"), meta: h("div", { class: "meta" }), list: h("div") };
 document.getElementById("notebook").append(
   h("div", { class: "card" }, h("div", { class: "row" }, h("span", { class: "name" }, "Notebook server"), nbUi.badge), nbUi.meta),
@@ -579,20 +576,10 @@ function renderNotebookStatus() {
 }
 
 function notebookCard(n) {
-  const url = notebookUrl(n.name);
-  const box = h("div");
-  const btn = h("button", { type: "button", class: "ghost" }, "Show here");
-  const setOpen = (open) => {
-    if (open) { nbOpen.add(n.name); box.replaceChildren(h("iframe", { class: "nbframe", src: url, title: n.title })); }
-    else { nbOpen.delete(n.name); box.replaceChildren(); }
-    btn.textContent = open ? "Hide" : "Show here";
-  };
-  btn.addEventListener("click", () => setOpen(!nbOpen.has(n.name)));
-  setOpen(nbOpen.has(n.name));
   return h("div", { class: "card" },
     h("div", { class: "row" }, h("span", { class: "name" }, n.title),
-      h("a", { class: "nbopen", href: url, target: "_blank", rel: "noopener" }, "Open ↗"), btn),
-    box);
+      h("a", { class: "nbopen", href: notebookUrl(n.name), target: "_blank", rel: "noopener" }, "Open \u2197")),
+    n.description ? h("div", { class: "desc" }, n.description) : null);
 }
 
 function renderNotebookList() {
@@ -601,7 +588,7 @@ function renderNotebookList() {
   nbListKey = key;
   nbUi.list.replaceChildren(...(notebookInfo.notebooks.length
     ? notebookInfo.notebooks.map(notebookCard)
-    : [h("div", { class: "card mut" }, "No notebooks yet. Add a .py file to notebooks/.")]));
+    : [h("div", { class: "card mut" }, "No notebooks yet. Add a .py file to scripts/marimo/.")]));
 }
 
 async function loadNotebooks() {
