@@ -22,6 +22,21 @@ flowchart LR
 - **Honest scoring:** a model is trained only on days before a cutoff. Forecasts it issues for days after the cutoff are the holdout test, scored as simulated trades net of cost against always-long and naive. The dashboard only calls a model best, or a trade backed, once it has at least 100 scored trades.
 - **Nothing here is financial advice.** It is an experiment to see whether any model beats the naive baseline after costs.
 
+## Decisions so far
+
+What was agreed while building this, so it does not have to be re-derived. Each has its detail further down.
+
+1. **Hold for days, on daily bars.** Forecast 1, 2, 5, 10 and 21 trading days ahead. No intraday trading, no live data.
+2. **Real data starts small.** AAPL, MSFT and SHEL.L only, until the pipeline has earned more. Add a ticker by backfilling it first.
+3. **History once, then only the gap.** `collect.py backfill` loads a ticker's history one time; after that `fetch` asks only for bars back to the newest one stored, so a missed night or week fills itself.
+4. **Nothing is scheduled yet.** The Pi may be off overnight, so fetching and forecasting are manual runs from the control panel's Stocks tab (`stocks_collect`, then `stocks_forecast`). A nightly timer is a later, ask-first change.
+5. **Start with baselines, not trained models.** `naive` (the bar to beat), `drift_60` and `momentum_20`: no new dependency, nothing fitted. AutoGluon comes later, after the Pi memory and time check, as more models writing to the same tables.
+6. **Judged out of sample, after costs.** Each forecast uses only data up to its issue day and is scored as a simulated trade (stake and cost from `config.py`) against always-long and naive. Consecutive daily forecasts overlap, so counts overstate independent samples.
+7. **One winner, re-ranked, and honest about none.** Suggestions, Decide and What if default to the winning model for the chosen hold length (see The winning model). If no model qualifies they suggest nothing.
+8. **The dashboard is phone-first and answer-first.** Page order: Suggestions, Decide, What if, Models, Status. Decide leads with the trade idea; the selectors sit behind a one-line button on a phone.
+9. **No schema change without asking.** The winner is computed on each page load rather than stored; storing it (with history) is parked in `debug/stocks/4-stocks-future-ideas.md`.
+10. **Experiment, not advice.** The aim is to find out whether any model beats naive and always-long after costs. The best-looking result is a candidate to re-test on fresh forecasts. Treat every number as noise until there are enough independent samples.
+
 ## Status (2026-11-27)
 
 | Part | State |
@@ -29,7 +44,8 @@ flowchart LR
 | Collector (daily and 5-minute bars, 21 tickers) | built, committed; **not installed on the Pi**, so no real history is accumulating yet |
 | Schema v3 (`symbols`, `bars_5m`, `bars_1d`, `collector_runs`, `forecasts` with `bar_size`, `forecast_evals`) | built |
 | Dashboard (Suggestions, Decide, What if, Models, Status) | built, run locally only, **on synthetic demo data**; not served on the Pi; not yet reviewed in a browser |
-| Forecaster, evaluator, training scripts | **not built**. Nothing writes forecasts or scores yet, so on real data the dashboard shows only the price and trend sections on Decide and the Status page |
+| Forecaster and evaluator (`forecast.py`, baseline models) | **built, run locally** on AAPL, MSFT and SHEL.L real daily bars (0.13.0). No timer yet; not on the Pi |
+| Trained models (AutoGluon), training scripts | **not built**; the Pi memory and time check comes first |
 | Nightly timers for the daily-only pipeline, dashboard service | not set up (the installed timer set is still the original twice-nightly fetch) |
 
 Planning notes, specs and the next steps are in `debug/stocks/` (local, gitignored): start at `debug/stocks/progress.md`.
@@ -44,13 +60,16 @@ Edit `WATCHLIST` in `scripts/stocks/collector/config.py` as `(ticker, exchange)`
 python scripts/stocks/collect.py fetch                    # whole watchlist
 python scripts/stocks/collect.py fetch --symbol AAPL SAP  # pick tickers
 python scripts/stocks/collect.py fetch --dump SHEL        # print parsed bars, write nothing
+python scripts/stocks/collect.py backfill --symbol AAPL MSFT SHEL.L --days 1500   # one-off: years of daily bars
+python scripts/stocks/forecast.py backtest --symbol AAPL MSFT SHEL.L --holdout-days 120 --rebuild
+python scripts/stocks/forecast.py run --symbol AAPL MSFT SHEL.L   # newest close only, then score what matured
 python scripts/stocks/collect.py backup                   # copy stocks.db to data/backups/
 python scripts/stocks/collect.py prune                    # trim run history
 ```
 
 ## Data
 
-`stocks.db` (WAL, schema v3): `bars_5m` (UTC bar start), `bars_1d` (exchange-local trading day), `symbols` (ticker, exchange, currency; feeds the dashboard ticker picker), `collector_runs`, and the two tables the forecaster and evaluator will fill: `forecasts` (append-only; one row per stock, model, issue time and horizon, with `bar_size` `5m` or `1d`, median, q10, q90, chance of a rise and a long, short or no-trade call) and `forecast_evals` (one scored simulated trade per forecast once its target has passed). Yahoo only keeps about 60 days of 5m history, so the history builds up over time; each run re-fetches the last 5 days. Daily bars are what the multi-day models need, and the install-day order matters: every night the timers are not running is a day of history lost.
+`stocks.db` (WAL, schema v3): `bars_5m` (UTC bar start), `bars_1d` (exchange-local trading day), `symbols` (ticker, exchange, currency; feeds the dashboard ticker picker), `collector_runs`, and the two tables the forecaster and evaluator will fill: `forecasts` (append-only; one row per stock, model, issue time and horizon, with `bar_size` `5m` or `1d`, median, q10, q90, chance of a rise and a long, short or no-trade call) and `forecast_evals` (one scored simulated trade per forecast once its target has passed). History is loaded once per ticker with `collect.py backfill`; after that each `fetch` only asks for daily bars back to that ticker's newest stored bar (at least 10 days, at most 1500), so missed nights fill themselves in. Yahoo only keeps about 60 days of 5m history, so the history builds up over time; each run re-fetches the last 5 days. Daily bars are what the multi-day models need, and the install-day order matters: every night the timers are not running is a day of history lost.
 
 Timers: `stocks-fetch` Mon-Fri 17:15 and 22:15 UK, `stocks-backup` Sundays 04:00 (newest 4 kept), `stocks-prune` Sundays 04:30.
 
@@ -82,6 +101,14 @@ bash scripts/stocks/deploy/install_stocks.sh
 ```
 
 Logs: `journalctl -u 'stocks-collector@*'` and `logs/stocks_collector.log`.
+
+### Running it by hand
+
+Nothing is scheduled while the Pi may be off overnight. From the control panel's Stocks tab: `stocks_collect` with **fetch** and the tickers you want brings them up to date (it only asks for what is missing), then `stocks_forecast` with **run** issues new forecasts and scores what has matured; **backtest** replays recent history; `stocks_collect` **backfill** loads a new ticker's history once. The same commands work over SSH or locally (see Commands). A nightly timer for `forecast.py run` can be added later; it is a systemd unit and install-script change.
+
+### Forecaster and baseline models
+
+`forecast.py` (code in `scripts/stocks/forecaster/`) reads `bars_1d` and writes `forecasts` and `forecast_evals`; it does not fetch. Models are in `forecaster/models.py`: `naive` (never trades), `drift_60` and `momentum_20`. They are not fitted or tuned, they exist to be beaten or to show what a trivial rule does after costs, and they will probably not beat always-long on a rising stock. A backtest issues a forecast on each of the last N trading days from only the closes up to that day, then scores it once its target day has a bar: net of `COST_BPS`, at `STAKE_GBP`, against always-long. Forecasts issued on consecutive days overlap, so the number of scored forecasts overstates the independent samples (the dashboard says so). Holiday targets in a nightly run use plain weekday arithmetic, so a target on an exchange holiday is scored `skipped_no_bar`. AutoGluon models will plug into the same tables later.
 
 ### The winning model
 

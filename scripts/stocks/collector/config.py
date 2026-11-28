@@ -41,13 +41,15 @@ SESSIONS = {
 STAKE_GBP = 10.0
 COST_BPS = 10.0                 # assumed spread and fees per trade, basis points of the stake
 DIRECTION_THRESHOLD_BPS = 15.0  # a forecast move smaller than this is "no_trade"
+DAILY_HORIZONS = (1, 2, 5, 10, 21)  # trading days ahead that the forecaster issues
 MIN_SAMPLE = 100                # fewer scored forecasts than this is "too few to judge"
 CHAMPION_WINDOW_DAYS = 60       # the winning model is ranked on forecasts whose target fell in this window
 CHAMPION_MARGIN = 0.2           # a lead over the runner-up smaller than this share is flagged "narrow"
 
 BAR_INTERVAL = "5m"
 FETCH_LOOKBACK_DAYS = 5   # 5m bars re-fetched each run, so a missed run self-heals
-DAILY_LOOKBACK_DAYS = 10  # daily bars re-fetched each run
+DAILY_LOOKBACK_DAYS = 10  # daily bars re-fetched each run (longer if a ticker's newest bar is older)
+DAILY_BACKFILL_MAX_DAYS = 1500  # ceiling for that gap-fill and the default of `backfill`
 BATCH_SIZE = 25           # tickers per yf.download call
 BATCH_PAUSE_S = 2.0       # pause between batches (Yahoo's unofficial limits)
 

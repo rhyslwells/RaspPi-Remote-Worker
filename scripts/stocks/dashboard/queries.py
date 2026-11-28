@@ -115,7 +115,10 @@ def data_marker() -> str:
 
 def freshness() -> dict:
     with _conn() as c:
-        last_bar = c.execute("SELECT max(ts) FROM bars_5m").fetchone()[0]
+        last_5m = c.execute("SELECT max(ts) FROM bars_5m").fetchone()[0]
+        # Daily bars carry a local date, not a time; take 21:00 UTC (after every watchlist close) on that day.
+        last_day = c.execute("SELECT max(date) FROM bars_1d").fetchone()[0]
+        last_bar = max(filter(None, [last_5m, last_day and f"{last_day}T21:00:00Z"]), default=None)
         last_fc = c.execute("SELECT max(issued_at) FROM forecasts").fetchone()[0]
         jobs = {
             r["job"]: r["finished_at"]

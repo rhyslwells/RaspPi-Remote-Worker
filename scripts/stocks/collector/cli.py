@@ -87,13 +87,28 @@ def select(names: list[str] | None) -> list[dict]:
     return chosen
 
 
+def daily_lookback(conn, symbols: list[str]) -> int:
+    """
+    Days of daily bars to ask Yahoo for: the usual short window, or longer when a ticker's newest
+    stored bar is older than that (a stopped timer, a Pi that was off), so the gap fills itself.
+    Tickers with no daily bars yet are ignored here: load their history once with ``backfill``.
+    """
+    marks = ",".join("?" * len(symbols))
+    rows = conn.execute(f"SELECT max(date) FROM bars_1d WHERE symbol IN ({marks}) GROUP BY symbol", symbols).fetchall()
+    newest = [datetime.fromisoformat(r[0]).date() for r in rows if r[0]]
+    if not newest:
+        return config.DAILY_LOOKBACK_DAYS
+    gap = (datetime.now(timezone.utc).date() - min(newest)).days + 3  # a little overlap is harmless
+    return min(max(config.DAILY_LOOKBACK_DAYS, gap), config.DAILY_BACKFILL_MAX_DAYS)
+
+
 def _run_fetch(conn, args) -> int:
     entries = select(args.symbol)
     symbols = [e["yahoo"] for e in entries]
     tz_by_symbol = {e["yahoo"]: e["tz"] for e in entries}
 
     bars_5m = fetch.get_bars(symbols, config.BAR_INTERVAL, config.FETCH_LOOKBACK_DAYS)
-    bars_1d = fetch.get_bars(symbols, "1d", config.DAILY_LOOKBACK_DAYS)
+    bars_1d = fetch.get_bars(symbols, "1d", daily_lookback(conn, symbols))
 
     got_5m, got_1d = set(bars_5m["symbol"]), set(bars_1d["symbol"])
     for sym in symbols:
@@ -113,6 +128,22 @@ def _run_fetch(conn, args) -> int:
     logger.info("fetch: %d/%d tickers with 5m bars, %d/%d with daily bars",
                 len(got_5m), len(symbols), len(got_1d), len(symbols))
     return written
+
+
+def _run_backfill(conn, args) -> int:
+    """Daily bars only, going back --days calendar days, for the named tickers (one-off history load)."""
+    entries = select(args.symbol)
+    symbols = [e["yahoo"] for e in entries]
+    bars = fetch.get_bars(symbols, "1d", args.days)
+    if bars.empty:
+        raise RuntimeError("no ticker returned any data")
+    for sym in symbols:
+        if sym not in set(bars["symbol"]):
+            logger.warning("%s: no daily bars returned, skipped", sym)
+    with conn:
+        db.upsert(conn, "symbols", [{k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")}
+                                    for e in entries])
+        return db.upsert(conn, "bars_1d", fetch.rows_1d(bars, {e["yahoo"]: e["tz"] for e in entries}))
 
 
 def _dump(args) -> int:
@@ -157,7 +188,7 @@ def _run_backup(conn, args) -> int:
     return 1
 
 
-JOBS = {"fetch": _run_fetch, "prune": _run_prune, "backup": _run_backup}
+JOBS = {"fetch": _run_fetch, "backfill": _run_backfill, "prune": _run_prune, "backup": _run_backup}
 
 
 def main(argv=None) -> int:
@@ -166,6 +197,9 @@ def main(argv=None) -> int:
     p_fetch = sub.add_parser("fetch", help="download 5m and daily bars")
     p_fetch.add_argument("--symbol", nargs="+", help="only these tickers (ticker or Yahoo symbol)")
     p_fetch.add_argument("--dump", metavar="SYMBOL", help="print parsed bars for one ticker, write nothing")
+    p_back = sub.add_parser("backfill", help="one-off: load years of daily bars for chosen tickers")
+    p_back.add_argument("--symbol", nargs="+", required=True, help="tickers or Yahoo symbols")
+    p_back.add_argument("--days", type=int, default=1500, help="how far back to load; Yahoo returns about this many trading days (default 1500)")
     sub.add_parser("backup", help="copy stocks.db to data/backups/")
     sub.add_parser("prune", help="trim collector_runs history")
     args = parser.parse_args(argv)
