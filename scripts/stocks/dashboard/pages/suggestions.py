@@ -72,7 +72,7 @@ def from_link(search):
 def body(horizon, stake, min_conf, _marker):
     if not horizon:
         return components.empty("No forecasts in the database yet, so there are no suggestions. "
-                                "Run python tools/dev.py stocks --demo to see this page filled.")
+                                "Run stocks_forecast (run or backtest) to create forecasts.")
     model, auto = queries.resolve_model(queries.AUTO_MODEL, horizon)  # suggestions only ever use the winner
     if not model:
         return html.Div(components.model_note(None, True, horizon))

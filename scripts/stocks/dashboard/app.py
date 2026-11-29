@@ -3,7 +3,7 @@
 Stocks dashboard (Dash). Read-only: it only ever opens stocks.db with mode=ro.
 
 Local test:
-    python tools/dev.py stocks     (from the repo root; hot reload, demo data if no real data)
+    python tools/dev.py stocks     (from the repo root; hot reload)
 
 On the Pi it is meant to be served by gunicorn (``stocks.dashboard.app:server``),
 never by the development server below. The service itself is not set up yet.
@@ -71,17 +71,10 @@ def _navbar():
     )
 
 
-def _demo_banner():
-    if "demo" in Path(db.DB_PATH).name:
-        return dbc.Alert("DEMO DATA: synthetic prices and forecasts, for testing the page only.",
-                         color="info", className="py-1 text-center")
-    return None
-
-
 def serve_layout():
     if not queries.database_available():
         body = dbc.Alert(
-            f"No database found at {db.DB_PATH}. Run the collector or seed_demo.py.", color="warning"
+            f"No database found at {db.DB_PATH}. Run the collector (python scripts/stocks/collect.py backfill).", color="warning"
         )
     else:
         body = page_container
@@ -92,7 +85,7 @@ def serve_layout():
             dcc.Store(id="theme-applied"),
             dcc.Interval(id="tick", interval=60_000),
             _navbar(),
-            dbc.Container([_demo_banner(), body], fluid=True),
+            dbc.Container(body, fluid=True),
             dbc.Container(html.Div(components.DISCLAIMER, className="footer"), fluid=True),
         ]
     )

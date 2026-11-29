@@ -18,7 +18,6 @@ Both APIs are public and need no key. Generation is **metered generation only** 
 ```
 scripts/grid/
 ├── collect.py            # collector entry point
-├── seed_demo.py          # fills data/grid_demo.db with synthetic data (testing)
 ├── collector/            # db.py, fetch_elexon.py, fetch_agile.py, fetch_gsp.py, summarise.py, cli.py, config.py
 ├── dashboard/            # app.py, queries.py (all SQL), pages/, colours.py, assets/
 └── deploy/               # systemd units and install_grid.sh
@@ -46,17 +45,9 @@ Writes are idempotent (re-running a date replaces its rows). Each job runs in on
 
 `data/grid.db` is gitignored. `GRID_DB=<path>` points the collector and dashboard at a different file.
 
-## Testing without the Pi or the live data
+## Testing without the Pi
 
-The demo data is synthetic and is written to `data/grid_demo.db`, which is gitignored (everything under `data/` is). Nothing here touches the Pi, the sheet or `data/grid.db`.
-
-```
-uv sync --extra grid
-python scripts/grid/seed_demo.py                       # 14 days, all regions, plus tomorrow's Agile
-GRID_DB=data/grid_demo.db python scripts/grid/dashboard/app.py
-```
-
-PowerShell: `$env:GRID_DB="data/grid_demo.db"; python scripts/grid/dashboard/app.py`, then open http://127.0.0.1:8050. `python tools/dev.py grid` runs the dashboard with hot reload against `data/grid.db` (or `--demo` for the synthetic file). To fill `data/grid.db` with real data, run `python scripts/grid/collect.py backfill --from D --to D` (reads the public APIs, writes `data/grid.db`) and start the dashboard without `GRID_DB`.
+There is no demo data: use the real data. `python tools/dev.py grid` runs the dashboard with hot reload against `data/grid.db`, then open http://127.0.0.1:8050. `GRID_DB=<path>` points it at another file. To fill `data/grid.db` with real data, run `python scripts/grid/collect.py backfill --from D --to D` (reads the public APIs, writes `data/grid.db`) and start the dashboard without `GRID_DB`.
 
 ## Dashboard
 

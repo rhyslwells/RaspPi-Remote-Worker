@@ -5,8 +5,8 @@ Raspberry Pi Remote Worker web UI: a small page for running and watching the tas
     python scripts/web/app.py          # binds 127.0.0.1:8051 unless PI_CONTROL_HOST is set
 
 Reach it only over Tailscale (set PI_CONTROL_HOST to the Pi's Tailscale address) or on
-localhost. It must never be exposed to the internet. For local trying-out with demo
-scripts use tools/dev.py control. Design: docs/web-ui.md.
+localhost. It must never be exposed to the internet. For local trying-out use
+tools/dev.py control. Design: docs/web-ui.md.
 """
 
 import os

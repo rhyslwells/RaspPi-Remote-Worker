@@ -15,12 +15,12 @@ RaspPi-Remote-Worker/
 │   ├── grid_collect.py, stocks_collect.py, stocks_forecast.py   # Run collector jobs from the page
 │   ├── marimo/                # Marimo notebooks (one .py each), cards on the web UI's Marimo tab; see docs/notebooks.md
 │   ├── grid/                  # GB grid collector + Dash dashboard (own timers); see docs/grid.md
-│   │   ├── collect.py, seed_demo.py
+│   │   ├── collect.py
 │   │   ├── collector/         # fetch (elexon, agile, gsp), gsp_units.py (data), store (data/grid.db), summarise, prune, CLI
 │   │   ├── dashboard/         # Dash app, queries.py, pages/
 │   │   └── deploy/            # systemd timers and install_grid.sh
 │   ├── stocks/                # Stock bar collector, forecaster and dashboard (own timers); see docs/stocks.md
-│   │   ├── collect.py, forecast.py, seed_demo.py
+│   │   ├── collect.py, forecast.py
 │   │   ├── explore.py         # Pure statistics for the stocks notebooks (scripts/marimo/stocks_*.py)
 │   │   ├── collector/         # config (watchlist), store (data/stocks.db), Yahoo fetch, CLI
 │   │   ├── forecaster/        # baseline models and the scoring engine

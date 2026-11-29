@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.18.3 - 2026-11-29
+
+Demo data removed; the dashboards use real data only. Nothing to install or restart on the Pi (these are laptop-side files).
+
+- **Removed** `scripts/stocks/seed_demo.py` and `scripts/grid/seed_demo.py`, the "DEMO DATA" banner on the stocks dashboard, and `--demo` / `--reseed` from `tools/dev.py`. `python tools/dev.py stocks|grid` always reads the real database (and says so when it is missing). Empty-state messages now point at `stocks_forecast` / the collector instead of `--demo`.
+- Docs updated (`docs/stocks.md`, `docs/grid.md`, `docs/notebooks.md`, repository structure).
+- Real data for the stocks subset (AAPL, MSFT, SHEL.L): about six years of daily bars were already in the local `data/stocks.db`; this refreshed them to the latest close (`collect.py fetch`) and `forecast.py run` found nothing new to issue. The dashboard imports and lists the three stocks with all five hold lengths.
+- Checked: pytest (35 passed). Not checked: the dashboard in a browser. The Pi still has no stocks data (nothing was installed or run there).
+
 ## 0.18.2 - 2026-11-29
 
 The two stocks notebooks now say what they mean. Nothing to install or restart: pull, and reload the Marimo tab.

@@ -8,7 +8,7 @@ The control panel has a **Marimo** tab. It shows whether the notebook server is 
 | `stocks_predictability.py` | `data/stocks.db` (daily bars) | Whether daily closes carry any signal: autocorrelation, variance ratios, and past-vs-next return per hold length, each against a shuffled-returns control |
 | `stocks_sample_size.py` | `data/stocks.db` (bars, scored forecasts) | How many independent trades, and months, it takes to tell an edge from luck; block-bootstrap intervals on each model's scored net gain |
 
-The stocks notebooks take their maths from `scripts/stocks/explore.py` and need numpy (the `stocks` extra; installed on the Pi). On a laptop use `uv run --extra notebooks --extra stocks ...`. `STOCKS_DB` points them at another database, such as the demo one.
+The stocks notebooks take their maths from `scripts/stocks/explore.py` and need numpy (the `stocks` extra; installed on the Pi). On a laptop use `uv run --extra notebooks --extra stocks ...`. `STOCKS_DB` points them at another database.
 
 ## How it fits together
 

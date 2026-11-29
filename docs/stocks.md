@@ -43,7 +43,7 @@ What was agreed while building this, so it does not have to be re-derived. Each 
 |------|-------|
 | Collector (daily and 5-minute bars, 21 tickers) | built, committed; **not installed on the Pi**, so no real history is accumulating yet |
 | Schema v3 (`symbols`, `bars_5m`, `bars_1d`, `collector_runs`, `forecasts` with `bar_size`, `forecast_evals`) | built |
-| Dashboard (Suggestions, Decide, What if, Models, Status) | built, run locally only, **on synthetic demo data**; not served on the Pi; not yet reviewed in a browser |
+| Dashboard (Suggestions, Decide, What if, Models, Status) | built, run locally only, on real data (AAPL, MSFT, SHEL.L); not served on the Pi; not yet reviewed in a browser |
 | Forecaster and evaluator (`forecast.py`, baseline models) | **built, run locally** on AAPL, MSFT and SHEL.L real daily bars (0.13.0). No timer yet; not on the Pi |
 | Trained models (AutoGluon), training scripts | **not built**; the Pi memory and time check comes first |
 | Nightly timers for the daily-only pipeline, dashboard service | not set up (the installed timer set is still the original twice-nightly fetch) |
@@ -77,9 +77,7 @@ Timers: `stocks-fetch` Mon-Fri 17:15 and 22:15 UK, `stocks-backup` Sundays 04:00
 
 ## Local dashboard
 
-A sample of the multi-day view needs data the forecaster does not produce yet, so the dashboard is explored on synthetic demo data (a year of daily bars plus invented models with made-up skill: **do not read anything into which demo model wins**).
-
-`python tools/dev.py stocks` runs the dashboard with hot reload on port 8052, like `tools/dev.py grid` for grid: real data in `data/stocks.db` if it exists, otherwise synthetic demo data; `--demo` forces the demo and `--reseed` rebuilds it. Open http://127.0.0.1:8052.
+`python tools/dev.py stocks` runs the dashboard with hot reload on port 8052, like `tools/dev.py grid` for grid: it reads the real `data/stocks.db` (there is no demo data; without the file it says so). Open http://127.0.0.1:8052.
 
 **Horizons.** This is about holding for days, not day trading. A forecast horizon is a number of bars of a size: `1d` (1, 2, 5, 10 or 21 trading days, up to about a month) or `5m` (12 bars, one hour). The dashboard is labelled "Hold for" and defaults to 2 days; the 5-minute horizon stays available. Schema v3 stores this as `forecasts.bar_size` (existing rows are `5m`). Longer horizons give far fewer scored forecasts, so they stay "too few to judge" for a long time, which is expected.
 

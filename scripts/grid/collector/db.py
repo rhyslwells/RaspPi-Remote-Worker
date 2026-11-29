@@ -27,8 +27,7 @@ logger = logging.getLogger(__name__)
 
 # scripts/grid/collector/db.py -> parents[3] is the repo root.
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
-# GRID_DB points the collector and dashboard at another file (for example the
-# demo database from seed_demo.py) without touching the real one.
+# GRID_DB points the collector and dashboard at another file without touching the real one.
 DB_PATH = Path(os.environ.get("GRID_DB") or DATA_DIR / "grid.db")
 
 MIGRATIONS = [

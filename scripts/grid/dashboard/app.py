@@ -2,10 +2,8 @@
 """
 GB grid dashboard (Dash). Read-only: it only ever opens grid.db with mode=ro.
 
-Local test:
-    python scripts/grid/seed_demo.py
-    GRID_DB=data/grid_demo.db python scripts/grid/dashboard/app.py
-    (PowerShell: $env:GRID_DB="data/grid_demo.db"; python scripts/grid/dashboard/app.py)
+Local test (real data in data/grid.db):
+    python tools/dev.py grid
 
 On the Pi it is served by gunicorn (``grid.dashboard.app:server``), never by the
 development server below.
@@ -73,7 +71,7 @@ def _navbar():
 def serve_layout():
     if not queries.database_available():
         body = dbc.Alert(
-            f"No database found at {db.DB_PATH}. Run the collector or seed_demo.py.", color="warning"
+            f"No database found at {db.DB_PATH}. Run the collector.", color="warning"
         )
     else:
         body = page_container

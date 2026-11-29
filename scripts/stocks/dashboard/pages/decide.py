@@ -265,7 +265,7 @@ def body(sym, model, horizon, stake, trend_days, _marker):
         return html.Div([
             components.model_note(None, True, horizon) if auto and horizon else
             components.empty("No forecasts in the database yet; they start with the forecaster. "
-                             "Run python tools/dev.py stocks --demo to see the forecast panels filled."),
+                             "Run stocks_forecast (run or backtest) to create forecasts."),
             html.H5(f"{queries.symbol_info(sym)['ticker']}: recent prices"),
             dash.dcc.Graph(figure=_chart(sym, None), config={"displayModeBar": False}),
             *_trend_section(sym, trend_days),
