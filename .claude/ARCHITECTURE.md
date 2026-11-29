@@ -10,7 +10,7 @@ The Sheet-polling runner (`runner.py`, the `Config` tab, `remote-worker.service`
 
 ## Design decisions
 
-- **Scripts run as their own processes** through `run_script.py`, started by `web/engine.py`. A script can be stopped, has a timeout (`TIMEOUT_S`, default 30 minutes), and its output is written to `logs/`. The web service reads script files with `ast` (not import), so `PARAMS`, `SECTION`, `CONFIRM`, `TIMEOUT_S`, `DESCRIPTION` and `DASHBOARD` must be plain literals.
+- **Scripts run as their own processes** through `run_script.py`, started by `web/engine.py`. A script can be stopped, has a timeout (`TIMEOUT_S`, default 30 minutes), and its output is written to `logs/`. The web service reads script files with `ast` (not import), so `PARAMS`, `SECTION`, `TIMEOUT_S`, `DESCRIPTION` and `DASHBOARD` must be plain literals.
 - **Result as a return tuple** `(success, message, details)`. Exceptions are still caught and reported as FAILED.
 - **Parameters are declared in the script** (`PARAMS`) and validated by `utils/params.py`; the page builds its form from them.
 - **One list of non-task scripts**: `NOT_TASK_SCRIPTS` in `utils/params.py` (`run_script`, `pulse_monitor`), used by both the web app and `run_script.py`.

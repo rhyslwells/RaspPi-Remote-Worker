@@ -42,6 +42,38 @@ def _(mo):
 
 
 @app.cell
+def _(mo):
+    # Hideable help: closed by default so the page opens on the answer, not on the explanation.
+    mo.accordion(
+        {
+            "About this page: what it tells you and what you can decide": mo.md(
+                """
+                **The question.** The dashboard picks a "winner" model from its scored trades. How many trades,
+                and so how many months, does it take before that winner means something rather than luck?
+
+                **Part 1** needs no forecasts. Move the two sliders to match the stocks you hold: it shows
+                the months of data needed to see a given real edge per trade, for each hold length.
+
+                **Part 2** takes the forecasts scored so far and puts an honest range on each model's average
+                gain per trade. A range entirely above zero (and above always-long) is evidence. A range
+                that straddles zero means *too early to tell*, not *no edge*.
+
+                **What you can decide from it**
+
+                - *How long to wait* before trusting a winner or acting on Suggestions (Part 1 table).
+                - *Whether a model has earned trust yet* (Part 2, the "Clear of zero?" column).
+                - *Whether more stocks help:* they help less than you'd think, because they move together.
+
+                **Is it interactive?** Yes. The sliders and the hold-length box recalculate everything, and you
+                can tap the charts to read values. The code is hidden and nothing is written to the database.
+                """
+            )
+        }
+    )
+    return
+
+
+@app.cell
 def _(config, db, explore, np):
     # Typical single-day volatility of the stocks we hold, to seed the slider. Falls back to 1.5%.
     default_vol = 1.5
@@ -64,7 +96,7 @@ def _(config, db, explore, np):
 def _(default_vol, mo):
     vol = mo.ui.slider(0.5, 4.0, step=0.1, value=min(max(default_vol, 0.5), 4.0), label="Daily volatility (%)")
     stocks_n = mo.ui.slider(1, 10, step=1, value=3, label="Roughly independent stocks")
-    mo.hstack([vol, stocks_n], justify="start")
+    mo.hstack([vol, stocks_n], justify="start", wrap=True)
     return stocks_n, vol
 
 
@@ -84,22 +116,37 @@ def _(config, explore, go, mo, np, stocks_n, vol):
         _fig.add_trace(go.Scatter(x=edges, y=_months, mode="lines", name=f"{_h}-day hold"))
     _fig.add_hline(y=12, line_dash="dash", line_color="grey", annotation_text="1 year")
     _fig.update_layout(
-        title="Months of forecasts needed to see a real edge (95% confidence, 80% power)",
         xaxis_title="true net edge per trade (bps of stake, after costs)",
-        yaxis_title="months",
+        yaxis_title="months needed (log scale)",
         yaxis_type="log",
         height=360,
-        margin=dict(l=50, r=10, t=40, b=40),
+        legend=dict(orientation="h", y=-0.3),
+        margin=dict(l=50, r=10, t=10, b=40),
     )
     _e = 20
     _need = {h: explore.required_trades(_e, vol.value * 100 * np.sqrt(h)) for h in horizons}
     _lines = ["| Hold | Independent trades needed | Months (this many stocks) |", "|---|---|---|"]
     for _h in horizons:
         _lines.append(f"| {_h}d | {_need[_h]:,.0f} | {_need[_h] / (stocks_n.value * 21 / _h):,.1f} |")
+    _best = min(horizons, key=lambda h: _need[h])
+    _worst = max(horizons, key=lambda h: _need[h])
     mo.vstack(
         [
+            mo.callout(
+                mo.md(
+                    f"**Bottom line:** a real **{_e} bps** edge per trade takes about "
+                    f"**{_need[_best] / (stocks_n.value * 21 / _best):,.0f} months** to prove on "
+                    f"{_best}-day holds and about **{_need[_worst] / (stocks_n.value * 21 / _worst):,.0f} months** "
+                    f"on {_worst}-day holds, with {stocks_n.value} independent stock(s) at "
+                    f"{vol.value}% daily volatility.\n\n"
+                    "**What to do:** until that long has passed, treat a dashboard winner as a candidate, not a "
+                    "result. Prefer short holds when you want an answer sooner."
+                ),
+                kind="info",
+            ),
             mo.md(
                 "## 1. How much data does an edge need?\n\n"
+                "*Chart: months of forecasts needed to see a real edge (95% confidence, 80% power).*\n\n"
                 "A single trade is mostly noise (the volatility of the stock), so telling a small average "
                 "gain from zero takes many independent trades. Costs are already inside the edge: "
                 f"it is the *net* gain per trade, and the dashboard assumes {config.COST_BPS:.0f} bps of cost. "
@@ -225,10 +272,9 @@ def _(explore, go, hold, mo, np, problem2, scored):
             )
             _fig.add_vline(x=0, line_color="grey")
             _fig.update_layout(
-                title=f"Net gain per trade, {_h}-day hold, with 95% block-bootstrap interval",
                 xaxis_title="bps of stake, after costs",
                 height=120 + 50 * len(_entries),
-                margin=dict(l=110, r=10, t=40, b=40),
+                margin=dict(l=100, r=10, t=10, b=40),
             )
             _lines = [
                 "| Model | Scored trades | Days with trades | Mean (bps) | 95% range (bps) | Clear of zero? |",
@@ -237,10 +283,20 @@ def _(explore, go, hold, mo, np, problem2, scored):
             for _m, _n, _d, _mean, _lo, _hi in _entries:
                 _clear = "yes" if _lo > 0 else ("clearly negative" if _hi < 0 else "no")
                 _lines.append(f"| {_m} | {_n} | {_d} | {_mean:+.1f} | {_lo:+.1f} to {_hi:+.1f} | {_clear} |")
+            _clear_models = [e[0] for e in _entries if e[0] != "always-long" and e[4] > 0]
+            _bottom = (
+                f"**Bottom line, {_h}-day holds:** {', '.join(_clear_models)} has a range clear of zero. "
+                "**What to do:** that is real evidence, but check it again on newer forecasts before staking more."
+                if _clear_models
+                else f"**Bottom line, {_h}-day holds:** no model's range is clear of zero yet. "
+                "**What to do:** keep collecting, and treat Suggestions as unproven for this hold length."
+            )
             part2 = mo.vstack(
                 [
+                    mo.callout(mo.md(_bottom), kind="info"),
                     mo.md(
                         "## 2. What the scored forecasts say so far\n\n"
+                        f"*Chart: net gain per trade, {_h}-day hold, with a 95% block-bootstrap range.*\n\n"
                         "Per-day average net gain per trade, resampled in blocks of the hold length so overlapping "
                         "trades and stocks that move together are not counted as independent. A model is "
                         "interesting only if its range sits clear of zero **and** clear of always-long."

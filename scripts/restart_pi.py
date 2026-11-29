@@ -38,8 +38,6 @@ PARAMS = [
              "page afterwards). reboot: reboot the Pi in about a minute (cancel within that minute over "
              "SSH with sudo shutdown -c)."},
 ]
-# The web UI asks "Are you sure?" before running this script.
-CONFIRM = "This restarts the web UI service or reboots the Pi."
 
 WEB_SERVICE_NAME = "remote-worker-web.service"
 SERVICE_DELAY_SECONDS = 15

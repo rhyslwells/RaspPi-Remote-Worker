@@ -15,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 from git_pull_update import REPO_ROOT, SYNC_EXTRAS, _find_uv, _run  # noqa: E402
 
 SECTION = "pi"  # tab on the web page: general, pi, grid or stocks
-CONFIRM = "This changes the Pi: installs packages or installs and starts systemd timers."
 TIMEOUT_S = 900
 DESCRIPTION = (
     "The steps you would otherwise do over SSH after a git pull. Status lists the grid and "

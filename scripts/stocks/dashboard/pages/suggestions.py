@@ -22,7 +22,6 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
     return html.Div(
         [
             components.controls_panel("s", [
-                components.model_select("s-model", auto=True),
                 components.horizon_select("s-horizon"),
                 _control("Stake per trade (£)", dbc.Input(id="s-stake", type="number", min=1, step=1, value=100,
                                                           debounce=True, persistence=True,
@@ -39,12 +38,12 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
 components.register_panel_toggle("s")
 
 
-@dash.callback(Output("s-toggle", "children"), Input("s-model", "value"), Input("s-horizon", "value"),
+@dash.callback(Output("s-toggle", "children"), Input("s-horizon", "value"),
                Input("s-stake", "value"), Input("s-conf", "value"))
-def panel_summary(model, horizon, stake, min_conf):
+def panel_summary(horizon, stake, min_conf):
     """The phone button names the current choices, so the page reads without opening it."""
     conf = next((l for l, v in CONFIDENCE if v == (min_conf or 0)), None)
-    parts = [components.model_label(model), queries.horizon_label(horizon) if horizon else None, f"£{stake:g}" if stake else None,
+    parts = [queries.horizon_label(horizon) if horizon else None, f"£{stake:g}" if stake else None,
              conf if min_conf else None]
     return " · ".join(str(p) for p in parts if p) + "  ▾"
 
@@ -54,30 +53,29 @@ def _when(local, daily):
 
 
 @dash.callback(
-    Output("s-model", "value"), Output("s-horizon", "value"),
+    Output("s-horizon", "value"),
     Input("url", "search"), prevent_initial_call=False,
 )
 def from_link(search):
-    """Deep link, e.g. /?horizon=1d:5&model=naive. Unknown values keep your choices."""
+    """Deep link, e.g. /?horizon=1d:5. Unknown values keep your choices. Suggestions always use the winner."""
     link = components.parse_link(search)
     if not link:
         raise PreventUpdate
-    return (link["model"] if link.get("model") in queries.models() else dash.no_update,
-            link["horizon"] if link.get("horizon") in queries.horizons() else dash.no_update)
+    return link["horizon"] if link.get("horizon") in queries.horizons() else dash.no_update
 
 
 @dash.callback(
     Output("s-body", "children"),
-    Input("s-model", "value"), Input("s-horizon", "value"), Input("s-stake", "value"),
+    Input("s-horizon", "value"), Input("s-stake", "value"),
     Input("s-conf", "value"), Input("latest", "data"),
 )
-def body(model, horizon, stake, min_conf, _marker):
+def body(horizon, stake, min_conf, _marker):
     if not horizon:
         return components.empty("No forecasts in the database yet, so there are no suggestions. "
                                 "Run python tools/dev.py stocks --demo to see this page filled.")
-    model, auto = queries.resolve_model(model, horizon)
+    model, auto = queries.resolve_model(queries.AUTO_MODEL, horizon)  # suggestions only ever use the winner
     if not model:
-        return html.Div(components.model_note(None, True, horizon)) if auto else components.empty("No model chosen.")
+        return html.Div(components.model_note(None, True, horizon))
     stake = float(stake) if stake and stake > 0 else 100.0
     daily = queries.is_daily(horizon)
     result = queries.suggestions(model, horizon, stake)

@@ -145,7 +145,7 @@ def discover() -> Dict[str, dict]:
     """
     Task scripts in TASK_DIR, read with ast so nothing is imported or executed.
 
-    A script is listed if it defines main() and is not in NOT_TASK_SCRIPTS. PARAMS, CONFIRM, TIMEOUT_S, DESCRIPTION and SECTION (general, pi, grid or
+    A script is listed if it defines main() and is not in NOT_TASK_SCRIPTS. PARAMS, TIMEOUT_S, DESCRIPTION and SECTION (general, pi, grid or
     stocks; the tab the script appears on, default general) and DASHBOARD (a path such as "/status" on that
     tab's dashboard) must be literals.
     """
@@ -161,7 +161,6 @@ def discover() -> Dict[str, dict]:
 
         has_entry = False
         params: List[dict] = []
-        confirm = None
         timeout = None
         about = None
         section = "general"
@@ -180,8 +179,6 @@ def discover() -> Dict[str, dict]:
                     params = [
                         p for p in value if isinstance(p, dict) and isinstance(p.get("name"), str)
                     ]
-                elif key == "CONFIRM" and value:
-                    confirm = value if isinstance(value, str) else "Run this script?"
                 elif key == "TIMEOUT_S" and isinstance(value, (int, float)) and value > 0:
                     timeout = int(value)
                 elif key == "DESCRIPTION" and isinstance(value, str) and value.strip():
@@ -201,7 +198,6 @@ def discover() -> Dict[str, dict]:
             "label": label,
             "description": description,
             "params": params,
-            "confirm": confirm,
             "timeout": timeout or DEFAULT_TIMEOUT_S,
             "section": section,
             "dashboard_path": dashboard,  # page on the section's dashboard showing this script's result
@@ -356,7 +352,6 @@ def list_scripts() -> dict:
                 "label": info["label"],
                 "description": info["description"],
                 "params": params,
-                "confirm": info["confirm"],
                 "section": info["section"],
                 "state": state,
                 "run_id": web["id"] if web is not None else None,
@@ -412,12 +407,10 @@ def read_log(run_id: int, tail: int = 60000) -> dict:
 
 # --- Running and stopping ---------------------------------------------------------
 
-def start_run(name: str, raw_params: Optional[dict], confirm: bool) -> dict:
+def start_run(name: str, raw_params: Optional[dict]) -> dict:
     info = discover().get(name)
     if info is None:
         raise EngineError(404, "Unknown script")
-    if info["confirm"] and not confirm:
-        raise EngineError(409, "Confirmation required", [info["confirm"]])
     values, errors = coerce_params(info["params"], raw_params or {})
     if errors:
         raise EngineError(400, "Invalid parameters", errors)

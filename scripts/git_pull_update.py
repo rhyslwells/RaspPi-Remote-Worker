@@ -17,8 +17,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-# The web UI asks "Are you sure?" before running this script.
-CONFIRM = "This pulls the latest code from git into the Pi's checkout."
 SECTION = "pi"  # tab on the web page: general, pi, grid or stocks
 DESCRIPTION = (
     "Pulls the latest code from git into the Pi's copy of this repository and runs "

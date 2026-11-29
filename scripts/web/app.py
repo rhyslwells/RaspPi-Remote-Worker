@@ -54,7 +54,6 @@ async def engine_error(_request: Request, exc: engine.EngineError):
 
 class RunRequest(BaseModel):
     params: Dict[str, Any] = Field(default_factory=dict)
-    confirm: bool = False
 
 
 @app.get("/")
@@ -114,7 +113,7 @@ def log(run_id: int):
 
 @app.post("/api/run/{name}")
 def run(name: str, req: RunRequest):
-    return engine.start_run(name, req.params, req.confirm)
+    return engine.start_run(name, req.params)
 
 
 @app.post("/api/stop/{name}")

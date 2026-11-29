@@ -12,14 +12,14 @@ The web UI starts each script as its own process through `scripts/run_script.py`
 4. requires a 3-tuple `(success, message, details)`; anything else is reported as FAILED
 5. records the run (parameters, result, duration) in `data/<script>.db` and exits 0 (succeeded), 1 (failed) or 2 (could not start)
 
-Because it is its own process, a script can be stopped and times out after `TIMEOUT_S` (default 30 minutes). The page runs one copy of each script at a time. The script list is read from the files with `ast`, so `PARAMS`, `SECTION`, `CONFIRM`, `TIMEOUT_S`, `DESCRIPTION` and `DASHBOARD` must be plain literals. See [web-ui.md](web-ui.md).
+Because it is its own process, a script can be stopped and times out after `TIMEOUT_S` (default 30 minutes). The page runs one copy of each script at a time. The script list is read from the files with `ast`, so `PARAMS`, `SECTION`, `TIMEOUT_S`, `DESCRIPTION` and `DASHBOARD` must be plain literals. See [web-ui.md](web-ui.md).
 
 ## Writing a script
 
 1. Create `scripts/my_task.py`.
 2. Define `main(params=None)` returning exactly `(success: bool, message: str, details: str)`. Return `(False, ...)` for expected failures instead of raising.
 3. Declare the parameters it takes as a literal `PARAMS` list (name, label, type, and optionally default, required, min, max, options, help). The page builds its form from it and `run_script.py` validates and converts the values before `main` runs. Types: `str`, `int`, `float`, `bool`, `date`, `choice`.
-4. Optional literals: `DESCRIPTION`, `SECTION` (`general`, `pi`, `grid` or `stocks`), `CONFIRM` (ask "Are you sure?" first), `TIMEOUT_S`, `DASHBOARD`.
+4. Optional literals: `DESCRIPTION`, `SECTION` (`general`, `pi`, `grid` or `stocks`), `TIMEOUT_S`, `DASHBOARD`.
 5. It appears on the page by itself; nothing needs registering.
 
 ```python

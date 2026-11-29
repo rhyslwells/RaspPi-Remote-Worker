@@ -374,12 +374,11 @@ function updateCard(card, info) {
 
 async function runScript(card) {
   const info = card.info;
-  if (info.confirm && !window.confirm(info.label + "\n\n" + info.confirm + "\n\nRun it?")) return;
   card.runBtn.disabled = true;
   try {
     const run = await call("/run/" + info.name, {
       method: "POST",
-      body: JSON.stringify({ params: readParams(card), confirm: !!info.confirm }),
+      body: JSON.stringify({ params: readParams(card) }),
     });
     openLog(card, run.id);
   } catch (e) {

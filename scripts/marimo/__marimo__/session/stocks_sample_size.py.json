@@ -1,0 +1,139 @@
+{
+  "version": "1",
+  "metadata": {
+    "marimo_version": "0.26.0",
+    "script_metadata_hash": null
+  },
+  "cells": [
+    {
+      "id": "Hbol",
+      "code_hash": "f5a07f05786cd5337ecbbc5c0ddf7a01",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "MJUe",
+      "code_hash": "b1fcd273ee4daa58a874b4257bcd4d1e",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"stocks-how-long-until-we-can-tell\">Stocks: how long until we can tell?</h1>\n<span class=\"paragraph\">Consecutive daily forecasts overlap, so 100 scored trades are nowhere near 100 independent samples.\nThis works out how many independent trades, and so how many months, it takes to tell a real edge\nfrom luck, then puts honest error bars on the models scored so far. Read only.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "vblA",
+      "code_hash": "cff8448706620a5b6a38a6bc53d163fa",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/html": "<marimo-accordion data-labels='&#91;&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eAbout this page: what it tells you and what you can decide&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;&#93;' data-multiple='false' data-expanded='&#91;&#93;'><div><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>The question.</strong> The dashboard picks a \"winner\" model from its scored trades. How many trades,\nand so how many months, does it take before that winner means something rather than luck?</span>\n<span class=\"paragraph\"><strong>Part 1</strong> needs no forecasts. Move the two sliders to match the stocks you hold: it shows\nthe months of data needed to see a given real edge per trade, for each hold length.</span>\n<span class=\"paragraph\"><strong>Part 2</strong> takes the forecasts scored so far and puts an honest range on each model's average\ngain per trade. A range entirely above zero (and above always-long) is evidence. A range\nthat straddles zero means <em>too early to tell</em>, not <em>no edge</em>.</span>\n<span class=\"paragraph\"><strong>What you can decide from it</strong></span>\n<ul>\n<li><em>How long to wait</em> before trusting a winner or acting on Suggestions (Part 1 table).</li>\n<li><em>Whether a model has earned trust yet</em> (Part 2, the \"Clear of zero?\" column).</li>\n<li><em>Whether more stocks help:</em> they help less than you'd think, because they move together.</li>\n</ul>\n<span class=\"paragraph\"><strong>Is it interactive?</strong> Yes. The sliders and the hold-length box recalculate everything, and you\ncan tap the charts to read values. The code is hidden and nothing is written to the database.</span></span></div></marimo-accordion>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "bkHC",
+      "code_hash": "53a04c20caaa2498e3c065c4b04a7223",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "lEQa",
+      "code_hash": "797fbf69402fa1ad5a5bae6c9d65e4db",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: row;justify-content: flex-start;align-items: normal;flex-wrap: wrap;gap: 0.5rem'><marimo-ui-element object-id='lEQa-0' random-id='7ee03799-41fe-96e2-6641-77aec2d5c02f'><marimo-slider data-initial-value='1.5' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eDaily volatility (%)&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-start='0.5' data-stop='4.0' data-step='0.1' data-steps='&#91;&#93;' data-debounce='false' data-disabled='false' data-orientation='&quot;horizontal&quot;' data-show-value='false' data-include-input='false' data-full-width='false'></marimo-slider></marimo-ui-element><marimo-ui-element object-id='lEQa-1' random-id='6937751c-77df-c0c6-2483-88d9aa3ec1c0'><marimo-slider data-initial-value='3' data-label='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eRoughly independent stocks&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-start='1' data-stop='10' data-step='1' data-steps='&#91;&#93;' data-debounce='false' data-disabled='false' data-orientation='&quot;horizontal&quot;' data-show-value='false' data-include-input='false' data-full-width='false'></marimo-slider></marimo-ui-element></div>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "PKri",
+      "code_hash": "8c2e2bf91b4614bfaf396f48bdedd9f1",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/html": "<div style='display: flex;flex: 1;flex-direction: column;justify-content: flex-start;align-items: normal;flex-wrap: nowrap;gap: 0.5rem'><marimo-callout-output data-html='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003e&#92;u003cstrong&#92;u003eBottom line:&#92;u003c/strong&#92;u003e a real &#92;u003cstrong&#92;u003e20 bps&#92;u003c/strong&#92;u003e edge per trade takes about &#92;u003cstrong&#92;u003e6 months&#92;u003c/strong&#92;u003e to prove on 1-day holds and about &#92;u003cstrong&#92;u003e2,434 months&#92;u003c/strong&#92;u003e on 21-day holds, with 3 independent stock(s) at 1.5% daily volatility.&#92;u003c/span&#92;u003e&#92;n&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003e&#92;u003cstrong&#92;u003eWhat to do:&#92;u003c/strong&#92;u003e until that long has passed, treat a dashboard winner as a candidate, not a result. Prefer short holds when you want an answer sooner.&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;info&quot;'></marimo-callout-output><span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"1-how-much-data-does-an-edge-need\">1. How much data does an edge need?</h2>\n<span class=\"paragraph\"><em>Chart: months of forecasts needed to see a real edge (95% confidence, 80% power).</em></span>\n<span class=\"paragraph\">A single trade is mostly noise (the volatility of the stock), so telling a small average gain from zero takes many independent trades. Costs are already inside the edge: it is the <em>net</em> gain per trade, and the dashboard assumes 10 bps of cost. Longer holds have bigger swings per trade and fewer trades per month, so they are the slowest to prove.</span></span><marimo-plotly data-figure='{&quot;data&quot;:&#91;{&quot;mode&quot;:&quot;lines&quot;,&quot;name&quot;:&quot;1-day hold&quot;,&quot;x&quot;:{&quot;dtype&quot;:&quot;i1&quot;,&quot;bdata&quot;:&quot;BQoPFBkeIygtMjc8QUZLUFVaX2Q=&quot;},&quot;y&quot;:&#91;88.32224617171089,22.08056154292772,9.813582907967879,5.52014038573193,3.532889846868436,2.4533957269919697,1.802494819830835,1.3800350964329826,1.09039810088532,0.883222461717109,0.7299359187744703,0.6133489317479924,0.5226168412527273,0.45062370495770876,0.39254331631871514,0.34500877410824565,0.3056133085526329,0.27259952522133,0.24465996169449006,0.22080561542927726&#93;,&quot;type&quot;:&quot;scatter&quot;},{&quot;mode&quot;:&quot;lines&quot;,&quot;name&quot;:&quot;2-day hold&quot;,&quot;x&quot;:{&quot;dtype&quot;:&quot;i1&quot;,&quot;bdata&quot;:&quot;BQoPFBkeIygtMjc8QUZLUFVaX2Q=&quot;},&quot;y&quot;:&#91;353.2889846868436,88.3222461717109,39.25433163187151,22.080561542927725,14.131559387473745,9.813582907967877,7.209979279323339,5.520140385731931,4.3615924035412785,3.532889846868436,2.9197436750978816,2.4533957269919693,2.090467365010909,1.8024948198308348,1.5701732652748606,1.3800350964329828,1.2224532342105316,1.0903981008853196,0.97863984677796,0.883222461717109&#93;,&quot;type&quot;:&quot;scatter&quot;},{&quot;mode&quot;:&quot;lines&quot;,&quot;name&quot;:&quot;5-day hold&quot;,&quot;x&quot;:{&quot;dtype&quot;:&quot;i1&quot;,&quot;bdata&quot;:&quot;BQoPFBkeIygtMjc8QUZLUFVaX2Q=&quot;},&quot;y&quot;:&#91;2208.056154292773,552.0140385731933,245.33957269919705,138.00350964329832,88.32224617171092,61.33489317479926,45.06237049577087,34.50087741082458,27.259952522133002,22.08056154292773,18.24839796936176,15.333723293699816,13.065421031318186,11.265592623942718,9.813582907967879,8.625219352706145,7.640332713815825,6.8149881305332505,6.116499042362254,5.520140385731932&#93;,&quot;type&quot;:&quot;scatter&quot;},{&quot;mode&quot;:&quot;lines&quot;,&quot;name&quot;:&quot;10-day hold&quot;,&quot;x&quot;:{&quot;dtype&quot;:&quot;i1&quot;,&quot;bdata&quot;:&quot;BQoPFBkeIygtMjc8QUZLUFVaX2Q=&quot;},&quot;y&quot;:&#91;8832.22461717109,2208.0561542927726,981.3582907967882,552.0140385731931,353.28898468684366,245.33957269919705,180.24948198308354,138.0035096432983,109.039810088532,88.32224617171092,72.99359187744703,61.33489317479926,52.26168412527272,45.062370495770885,39.25433163187152,34.50087741082457,30.561330855263293,27.259952522133,24.465996169449006,22.08056154292773&#93;,&quot;type&quot;:&quot;scatter&quot;},{&quot;mode&quot;:&quot;lines&quot;,&quot;name&quot;:&quot;21-day hold&quot;,&quot;x&quot;:{&quot;dtype&quot;:&quot;i1&quot;,&quot;bdata&quot;:&quot;BQoPFBkeIygtMjc8QUZLUFVaX2Q=&quot;},&quot;y&quot;:&#91;38950.110561724505,9737.527640431126,4327.790062413834,2434.3819101077816,1558.00442246898,1081.9475156034584,794.9002155453982,608.5954775269454,480.86556249042604,389.501105617245,321.9017401795414,270.4868789008646,230.47402699245274,198.72505388634954,173.11160249655336,152.14886938173635,134.77546907171111,120.21639062260651,107.8950431072701,97.37527640431125&#93;,&quot;type&quot;:&quot;scatter&quot;}&#93;,&quot;layout&quot;:{&quot;template&quot;:{&quot;data&quot;:{&quot;histogram2dcontour&quot;:&#91;{&quot;type&quot;:&quot;histogram2dcontour&quot;,&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;},&quot;colorscale&quot;:&#91;&#91;0.0,&quot;#0d0887&quot;&#93;,&#91;0.1111111111111111,&quot;#46039f&quot;&#93;,&#91;0.2222222222222222,&quot;#7201a8&quot;&#93;,&#91;0.3333333333333333,&quot;#9c179e&quot;&#93;,&#91;0.4444444444444444,&quot;#bd3786&quot;&#93;,&#91;0.5555555555555556,&quot;#d8576b&quot;&#93;,&#91;0.6666666666666666,&quot;#ed7953&quot;&#93;,&#91;0.7777777777777778,&quot;#fb9f3a&quot;&#93;,&#91;0.8888888888888888,&quot;#fdca26&quot;&#93;,&#91;1.0,&quot;#f0f921&quot;&#93;&#93;}&#93;,&quot;choropleth&quot;:&#91;{&quot;type&quot;:&quot;choropleth&quot;,&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}&#93;,&quot;histogram2d&quot;:&#91;{&quot;type&quot;:&quot;histogram2d&quot;,&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;},&quot;colorscale&quot;:&#91;&#91;0.0,&quot;#0d0887&quot;&#93;,&#91;0.1111111111111111,&quot;#46039f&quot;&#93;,&#91;0.2222222222222222,&quot;#7201a8&quot;&#93;,&#91;0.3333333333333333,&quot;#9c179e&quot;&#93;,&#91;0.4444444444444444,&quot;#bd3786&quot;&#93;,&#91;0.5555555555555556,&quot;#d8576b&quot;&#93;,&#91;0.6666666666666666,&quot;#ed7953&quot;&#93;,&#91;0.7777777777777778,&quot;#fb9f3a&quot;&#93;,&#91;0.8888888888888888,&quot;#fdca26&quot;&#93;,&#91;1.0,&quot;#f0f921&quot;&#93;&#93;}&#93;,&quot;heatmap&quot;:&#91;{&quot;type&quot;:&quot;heatmap&quot;,&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;},&quot;colorscale&quot;:&#91;&#91;0.0,&quot;#0d0887&quot;&#93;,&#91;0.1111111111111111,&quot;#46039f&quot;&#93;,&#91;0.2222222222222222,&quot;#7201a8&quot;&#93;,&#91;0.3333333333333333,&quot;#9c179e&quot;&#93;,&#91;0.4444444444444444,&quot;#bd3786&quot;&#93;,&#91;0.5555555555555556,&quot;#d8576b&quot;&#93;,&#91;0.6666666666666666,&quot;#ed7953&quot;&#93;,&#91;0.7777777777777778,&quot;#fb9f3a&quot;&#93;,&#91;0.8888888888888888,&quot;#fdca26&quot;&#93;,&#91;1.0,&quot;#f0f921&quot;&#93;&#93;}&#93;,&quot;contourcarpet&quot;:&#91;{&quot;type&quot;:&quot;contourcarpet&quot;,&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}&#93;,&quot;contour&quot;:&#91;{&quot;type&quot;:&quot;contour&quot;,&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;},&quot;colorscale&quot;:&#91;&#91;0.0,&quot;#0d0887&quot;&#93;,&#91;0.1111111111111111,&quot;#46039f&quot;&#93;,&#91;0.2222222222222222,&quot;#7201a8&quot;&#93;,&#91;0.3333333333333333,&quot;#9c179e&quot;&#93;,&#91;0.4444444444444444,&quot;#bd3786&quot;&#93;,&#91;0.5555555555555556,&quot;#d8576b&quot;&#93;,&#91;0.6666666666666666,&quot;#ed7953&quot;&#93;,&#91;0.7777777777777778,&quot;#fb9f3a&quot;&#93;,&#91;0.8888888888888888,&quot;#fdca26&quot;&#93;,&#91;1.0,&quot;#f0f921&quot;&#93;&#93;}&#93;,&quot;surface&quot;:&#91;{&quot;type&quot;:&quot;surface&quot;,&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;},&quot;colorscale&quot;:&#91;&#91;0.0,&quot;#0d0887&quot;&#93;,&#91;0.1111111111111111,&quot;#46039f&quot;&#93;,&#91;0.2222222222222222,&quot;#7201a8&quot;&#93;,&#91;0.3333333333333333,&quot;#9c179e&quot;&#93;,&#91;0.4444444444444444,&quot;#bd3786&quot;&#93;,&#91;0.5555555555555556,&quot;#d8576b&quot;&#93;,&#91;0.6666666666666666,&quot;#ed7953&quot;&#93;,&#91;0.7777777777777778,&quot;#fb9f3a&quot;&#93;,&#91;0.8888888888888888,&quot;#fdca26&quot;&#93;,&#91;1.0,&quot;#f0f921&quot;&#93;&#93;}&#93;,&quot;mesh3d&quot;:&#91;{&quot;type&quot;:&quot;mesh3d&quot;,&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}&#93;,&quot;scatter&quot;:&#91;{&quot;fillpattern&quot;:{&quot;fillmode&quot;:&quot;overlay&quot;,&quot;size&quot;:10,&quot;solidity&quot;:0.2},&quot;type&quot;:&quot;scatter&quot;}&#93;,&quot;parcoords&quot;:&#91;{&quot;type&quot;:&quot;parcoords&quot;,&quot;line&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;scatterpolargl&quot;:&#91;{&quot;type&quot;:&quot;scatterpolargl&quot;,&quot;marker&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;bar&quot;:&#91;{&quot;error_x&quot;:{&quot;color&quot;:&quot;#2a3f5f&quot;},&quot;error_y&quot;:{&quot;color&quot;:&quot;#2a3f5f&quot;},&quot;marker&quot;:{&quot;line&quot;:{&quot;color&quot;:&quot;#E5ECF6&quot;,&quot;width&quot;:0.5},&quot;pattern&quot;:{&quot;fillmode&quot;:&quot;overlay&quot;,&quot;size&quot;:10,&quot;solidity&quot;:0.2}},&quot;type&quot;:&quot;bar&quot;}&#93;,&quot;scattergeo&quot;:&#91;{&quot;type&quot;:&quot;scattergeo&quot;,&quot;marker&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;scatterpolar&quot;:&#91;{&quot;type&quot;:&quot;scatterpolar&quot;,&quot;marker&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;histogram&quot;:&#91;{&quot;marker&quot;:{&quot;pattern&quot;:{&quot;fillmode&quot;:&quot;overlay&quot;,&quot;size&quot;:10,&quot;solidity&quot;:0.2}},&quot;type&quot;:&quot;histogram&quot;}&#93;,&quot;scattergl&quot;:&#91;{&quot;type&quot;:&quot;scattergl&quot;,&quot;marker&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;scatter3d&quot;:&#91;{&quot;type&quot;:&quot;scatter3d&quot;,&quot;line&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}},&quot;marker&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;scattermap&quot;:&#91;{&quot;type&quot;:&quot;scattermap&quot;,&quot;marker&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;scatterternary&quot;:&#91;{&quot;type&quot;:&quot;scatterternary&quot;,&quot;marker&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;scattercarpet&quot;:&#91;{&quot;type&quot;:&quot;scattercarpet&quot;,&quot;marker&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}}}&#93;,&quot;carpet&quot;:&#91;{&quot;aaxis&quot;:{&quot;endlinecolor&quot;:&quot;#2a3f5f&quot;,&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;minorgridcolor&quot;:&quot;white&quot;,&quot;startlinecolor&quot;:&quot;#2a3f5f&quot;},&quot;baxis&quot;:{&quot;endlinecolor&quot;:&quot;#2a3f5f&quot;,&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;minorgridcolor&quot;:&quot;white&quot;,&quot;startlinecolor&quot;:&quot;#2a3f5f&quot;},&quot;type&quot;:&quot;carpet&quot;}&#93;,&quot;table&quot;:&#91;{&quot;cells&quot;:{&quot;fill&quot;:{&quot;color&quot;:&quot;#EBF0F8&quot;},&quot;line&quot;:{&quot;color&quot;:&quot;white&quot;}},&quot;header&quot;:{&quot;fill&quot;:{&quot;color&quot;:&quot;#C8D4E3&quot;},&quot;line&quot;:{&quot;color&quot;:&quot;white&quot;}},&quot;type&quot;:&quot;table&quot;}&#93;,&quot;barpolar&quot;:&#91;{&quot;marker&quot;:{&quot;line&quot;:{&quot;color&quot;:&quot;#E5ECF6&quot;,&quot;width&quot;:0.5},&quot;pattern&quot;:{&quot;fillmode&quot;:&quot;overlay&quot;,&quot;size&quot;:10,&quot;solidity&quot;:0.2}},&quot;type&quot;:&quot;barpolar&quot;}&#93;,&quot;pie&quot;:&#91;{&quot;automargin&quot;:true,&quot;type&quot;:&quot;pie&quot;}&#93;},&quot;layout&quot;:{&quot;autotypenumbers&quot;:&quot;strict&quot;,&quot;colorway&quot;:&#91;&quot;#636efa&quot;,&quot;#EF553B&quot;,&quot;#00cc96&quot;,&quot;#ab63fa&quot;,&quot;#FFA15A&quot;,&quot;#19d3f3&quot;,&quot;#FF6692&quot;,&quot;#B6E880&quot;,&quot;#FF97FF&quot;,&quot;#FECB52&quot;&#93;,&quot;font&quot;:{&quot;color&quot;:&quot;#2a3f5f&quot;},&quot;hovermode&quot;:&quot;closest&quot;,&quot;hoverlabel&quot;:{&quot;align&quot;:&quot;left&quot;},&quot;paper_bgcolor&quot;:&quot;white&quot;,&quot;plot_bgcolor&quot;:&quot;#E5ECF6&quot;,&quot;polar&quot;:{&quot;bgcolor&quot;:&quot;#E5ECF6&quot;,&quot;angularaxis&quot;:{&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;ticks&quot;:&quot;&quot;},&quot;radialaxis&quot;:{&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;ticks&quot;:&quot;&quot;}},&quot;ternary&quot;:{&quot;bgcolor&quot;:&quot;#E5ECF6&quot;,&quot;aaxis&quot;:{&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;ticks&quot;:&quot;&quot;},&quot;baxis&quot;:{&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;ticks&quot;:&quot;&quot;},&quot;caxis&quot;:{&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;ticks&quot;:&quot;&quot;}},&quot;coloraxis&quot;:{&quot;colorbar&quot;:{&quot;outlinewidth&quot;:0,&quot;ticks&quot;:&quot;&quot;}},&quot;colorscale&quot;:{&quot;sequential&quot;:&#91;&#91;0.0,&quot;#0d0887&quot;&#93;,&#91;0.1111111111111111,&quot;#46039f&quot;&#93;,&#91;0.2222222222222222,&quot;#7201a8&quot;&#93;,&#91;0.3333333333333333,&quot;#9c179e&quot;&#93;,&#91;0.4444444444444444,&quot;#bd3786&quot;&#93;,&#91;0.5555555555555556,&quot;#d8576b&quot;&#93;,&#91;0.6666666666666666,&quot;#ed7953&quot;&#93;,&#91;0.7777777777777778,&quot;#fb9f3a&quot;&#93;,&#91;0.8888888888888888,&quot;#fdca26&quot;&#93;,&#91;1.0,&quot;#f0f921&quot;&#93;&#93;,&quot;sequentialminus&quot;:&#91;&#91;0.0,&quot;#0d0887&quot;&#93;,&#91;0.1111111111111111,&quot;#46039f&quot;&#93;,&#91;0.2222222222222222,&quot;#7201a8&quot;&#93;,&#91;0.3333333333333333,&quot;#9c179e&quot;&#93;,&#91;0.4444444444444444,&quot;#bd3786&quot;&#93;,&#91;0.5555555555555556,&quot;#d8576b&quot;&#93;,&#91;0.6666666666666666,&quot;#ed7953&quot;&#93;,&#91;0.7777777777777778,&quot;#fb9f3a&quot;&#93;,&#91;0.8888888888888888,&quot;#fdca26&quot;&#93;,&#91;1.0,&quot;#f0f921&quot;&#93;&#93;,&quot;diverging&quot;:&#91;&#91;0,&quot;#8e0152&quot;&#93;,&#91;0.1,&quot;#c51b7d&quot;&#93;,&#91;0.2,&quot;#de77ae&quot;&#93;,&#91;0.3,&quot;#f1b6da&quot;&#93;,&#91;0.4,&quot;#fde0ef&quot;&#93;,&#91;0.5,&quot;#f7f7f7&quot;&#93;,&#91;0.6,&quot;#e6f5d0&quot;&#93;,&#91;0.7,&quot;#b8e186&quot;&#93;,&#91;0.8,&quot;#7fbc41&quot;&#93;,&#91;0.9,&quot;#4d9221&quot;&#93;,&#91;1,&quot;#276419&quot;&#93;&#93;},&quot;xaxis&quot;:{&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;ticks&quot;:&quot;&quot;,&quot;title&quot;:{&quot;standoff&quot;:15},&quot;zerolinecolor&quot;:&quot;white&quot;,&quot;automargin&quot;:true,&quot;zerolinewidth&quot;:2},&quot;yaxis&quot;:{&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;ticks&quot;:&quot;&quot;,&quot;title&quot;:{&quot;standoff&quot;:15},&quot;zerolinecolor&quot;:&quot;white&quot;,&quot;automargin&quot;:true,&quot;zerolinewidth&quot;:2},&quot;scene&quot;:{&quot;xaxis&quot;:{&quot;backgroundcolor&quot;:&quot;#E5ECF6&quot;,&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;showbackground&quot;:true,&quot;ticks&quot;:&quot;&quot;,&quot;zerolinecolor&quot;:&quot;white&quot;,&quot;gridwidth&quot;:2},&quot;yaxis&quot;:{&quot;backgroundcolor&quot;:&quot;#E5ECF6&quot;,&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;showbackground&quot;:true,&quot;ticks&quot;:&quot;&quot;,&quot;zerolinecolor&quot;:&quot;white&quot;,&quot;gridwidth&quot;:2},&quot;zaxis&quot;:{&quot;backgroundcolor&quot;:&quot;#E5ECF6&quot;,&quot;gridcolor&quot;:&quot;white&quot;,&quot;linecolor&quot;:&quot;white&quot;,&quot;showbackground&quot;:true,&quot;ticks&quot;:&quot;&quot;,&quot;zerolinecolor&quot;:&quot;white&quot;,&quot;gridwidth&quot;:2}},&quot;shapedefaults&quot;:{&quot;line&quot;:{&quot;color&quot;:&quot;#2a3f5f&quot;}},&quot;annotationdefaults&quot;:{&quot;arrowcolor&quot;:&quot;#2a3f5f&quot;,&quot;arrowhead&quot;:0,&quot;arrowwidth&quot;:1},&quot;geo&quot;:{&quot;bgcolor&quot;:&quot;white&quot;,&quot;landcolor&quot;:&quot;#E5ECF6&quot;,&quot;subunitcolor&quot;:&quot;white&quot;,&quot;showland&quot;:true,&quot;showlakes&quot;:true,&quot;lakecolor&quot;:&quot;white&quot;},&quot;title&quot;:{&quot;x&quot;:0.05}}},&quot;shapes&quot;:&#91;{&quot;line&quot;:{&quot;color&quot;:&quot;grey&quot;,&quot;dash&quot;:&quot;dash&quot;},&quot;type&quot;:&quot;line&quot;,&quot;x0&quot;:0,&quot;x1&quot;:1,&quot;xref&quot;:&quot;x domain&quot;,&quot;y0&quot;:12,&quot;y1&quot;:12,&quot;yref&quot;:&quot;y&quot;}&#93;,&quot;annotations&quot;:&#91;{&quot;showarrow&quot;:false,&quot;text&quot;:&quot;1 year&quot;,&quot;x&quot;:1,&quot;xanchor&quot;:&quot;right&quot;,&quot;xref&quot;:&quot;x domain&quot;,&quot;y&quot;:12,&quot;yanchor&quot;:&quot;bottom&quot;,&quot;yref&quot;:&quot;y&quot;}&#93;,&quot;yaxis&quot;:{&quot;title&quot;:{&quot;text&quot;:&quot;months needed (log scale)&quot;},&quot;type&quot;:&quot;log&quot;},&quot;legend&quot;:{&quot;orientation&quot;:&quot;h&quot;,&quot;y&quot;:-0.3},&quot;margin&quot;:{&quot;l&quot;:50,&quot;r&quot;:10,&quot;t&quot;:10,&quot;b&quot;:40},&quot;xaxis&quot;:{&quot;title&quot;:{&quot;text&quot;:&quot;true net edge per trade (bps of stake, after costs)&quot;}},&quot;height&quot;:360,&quot;dragmode&quot;:&quot;zoom&quot;}}' data-config='{}'></marimo-plotly><span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">For a <strong>20 bps</strong> net edge per trade at 1.5% daily volatility:</span>\n<table>\n<thead>\n<tr>\n<th>Hold</th>\n<th>Independent trades needed</th>\n<th>Months (this many stocks)</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1d</td>\n<td>348</td>\n<td>5.5</td>\n</tr>\n<tr>\n<td>2d</td>\n<td>696</td>\n<td>22.1</td>\n</tr>\n<tr>\n<td>5d</td>\n<td>1,739</td>\n<td>138.0</td>\n</tr>\n<tr>\n<td>10d</td>\n<td>3,478</td>\n<td>552.0</td>\n</tr>\n<tr>\n<td>21d</td>\n<td>7,303</td>\n<td>2,434.4</td>\n</tr>\n</tbody>\n</table></span></div>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "Xref",
+      "code_hash": "51808e599e88cafe052bbca629927911",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"what-the-100-trade-rule-really-buys\">What the 100-trade rule really buys</h3>\n<span class=\"paragraph\">The dashboard calls a model best only with at least 100 scored trades. With daily\nforecasts held for h days, neighbouring forecasts share h-1 days of price, so one stock's\n100 trades are about <strong>100/h independent ones</strong>: roughly\n50 at 2 days, 20 at 5 days, 4 at 21 days.\nPooling stocks helps less than it looks, because they fall on the same days. Part 2 corrects for\nthis with a block bootstrap.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "SFPL",
+      "code_hash": "c9f0f5e6c35f998bb2a3203bdd8fc3df",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "BYtC",
+      "code_hash": "62acfe01b2d049dc03e1f77b7b7553d2",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/html": "<marimo-callout-output data-html='&quot;&#92;u003cspan class=&#92;&quot;markdown prose dark:prose-invert contents&#92;&quot;&#92;u003e&#92;u003cspan class=&#92;&quot;paragraph&#92;&quot;&#92;u003eNo stock data yet: does_not_exist.db does not exist.&#92;u003c/span&#92;u003e&#92;u003c/span&#92;u003e&quot;' data-kind='&quot;warn&quot;'></marimo-callout-output>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "RGSE",
+      "code_hash": "6372fa217de5e5cbf527d73595f158ce",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"></span>"
+          }
+        }
+      ],
+      "console": []
+    }
+  ]
+}

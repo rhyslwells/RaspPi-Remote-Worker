@@ -2,6 +2,26 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.18.2 - 2026-11-29
+
+The two stocks notebooks now say what they mean. Nothing to install or restart: pull, and reload the Marimo tab.
+
+- **Bottom line first.** `stocks_predictability` shows a plain-words verdict above the charts (no signal found, or which hold lengths to check and whether moves continue or reverse) with a "What to do" line. `stocks_sample_size` leads each part with one (months needed for a 20 bps edge; which models are clear of zero).
+- **Hideable description.** An "About this page" box, closed by default, explains the question, how to read the charts, what you can decide, and that the widgets are live (app mode: interactive, code hidden, nothing written).
+- **Phone layout.** Controls wrap onto new lines instead of running off the edge (the cut-off "Scatter horizon"), chart titles moved into the text so the chart toolbar no longer sits on top of them, and the autocorrelation axis now always shows the dashed noise band.
+- Card titles and descriptions are unchanged (they still come from the first markdown cell). `pulse` is untouched.
+- Checked: pytest (35 passed); both notebooks run end to end (`marimo export html`) on the demo stocks database and with no database. Not checked: on a phone or with real stocks data.
+
+## 0.18.1 - 2026-11-29
+
+Phone fixes from using the control panel and stocks dashboard on a phone. Restart `remote-worker-web.service` (the `restart_pi` script, web) and `stocks-dashboard.service` after pulling.
+
+- **No more "Run it?" dialog.** The Run button now just runs. The `CONFIRM` script setting, the page's confirm box and the server's refusal without confirmation are removed, and `git_pull_update`, `pi_sync` and `restart_pi` no longer set it. Old pages that still send `confirm` are fine (the field is ignored).
+- **Suggestions only use the winning model.** The model dropdown is gone from Suggestions (it let you pick a model with a negative track record and showed a red warning). Decide and Models still let you compare models. A `model=` in a Suggestions link is ignored.
+- **Dropdown lists are tighter.** A phone rule (`.ctl input`, 44 px minimum) also hit the hidden inputs inside each dropdown option, so every row was about 60 px tall. Rows are now compact.
+- **Phone menu** opens below the brand as a wrapped row of pill links instead of a tall column.
+- Checked: pytest (35 passed), both apps import, no script reports a confirm any more. Not checked: the dropdown and menu CSS in a real browser or on a phone (Dash 4.5 option classes were read from the bundle, not seen rendered).
+
 ## 0.18.0 - 2026-11-28
 
 Two exploration notebooks for the stocks forecasting work. Nothing to install or restart: pull, and the Marimo tab shows two new cards (they need the `stocks` extra for numpy, which the Pi already has).

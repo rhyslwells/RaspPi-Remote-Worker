@@ -42,6 +42,39 @@ def _(mo):
 
 
 @app.cell
+def _(mo):
+    # Hideable help: closed by default so the page opens on the answer, not on the explanation.
+    mo.accordion(
+        {
+            "About this page: what it tells you and what you can decide": mo.md(
+                """
+                **The question.** Is there any pattern in a stock's past daily moves that a forecaster could
+                use? If not, no model can beat simply guessing "no change", and any model the dashboard calls
+                the winner is probably lucky.
+
+                **How to read it.** Every chart sits next to what *pure noise* looks like: the dashed lines
+                and ranges are made from the same returns shuffled into a random order. A result inside
+                them is indistinguishable from nothing.
+
+                **What you can decide from it**
+
+                - *No signal anywhere:* treat the Suggestions page as unproven, and don't spend effort on
+                  heavier models yet.
+                - *A signal that repeats* (same hold length, same direction, on most stocks and in both halves
+                  of the history): that hold length is the one worth trusting, and the direction tells you
+                  whether to expect moves to continue (momentum) or reverse.
+                - *A signal on one stock only:* very likely luck. Check the others.
+
+                **Is it interactive?** Yes. The stock, history and horizon boxes change every chart, and you can
+                tap the charts to read values. The code is hidden and nothing is written to the database.
+                """
+            )
+        }
+    )
+    return
+
+
+@app.cell
 def _(config, db):
     # Read-only. A missing database or too little history is a normal state on a fresh machine.
     MIN_BARS = 120
@@ -83,7 +116,7 @@ def _(available, mo, problem):
             label="History",
         )
         horizon = mo.ui.dropdown(options={f"{h} days": h for h in (1, 2, 5, 10, 21)}, value="5 days", label="Scatter horizon")
-        controls = mo.hstack([symbol, window, horizon], justify="start")
+        controls = mo.hstack([symbol, window, horizon], justify="start", wrap=True)
     controls
     return horizon, symbol, window
 
@@ -105,6 +138,41 @@ def _(db, explore, np, problem, symbol, window):
 
 
 @app.cell
+def _(mo, problem, rows, symbol):
+    # The bottom line, placed above the charts. Plain words first, then what to do about it.
+    if problem or not rows:
+        verdict = mo.md("")
+    else:
+        _hits = [x for x in rows if x["p"] < 0.05]
+        if _hits:
+            _what = ", ".join(
+                f"{x['h']}d ({'moves continue' if x['corr'] > 0 else 'moves reverse'})" for x in _hits
+            )
+            _text = (
+                f"**{symbol.value}: something to check.** Past moves line up with future ones more than noise "
+                f"would at: {_what}.\n\n"
+                "**What to do:** look at the same hold length on the other stocks and in a different History "
+                "range. If it repeats in the same direction, that hold length is the one to trust on "
+                "Suggestions. If it does not, treat it as luck."
+            )
+        else:
+            _text = (
+                f"**{symbol.value}: no signal found.** No hold length stands out from noise.\n\n"
+                "**What to do:** don't read much into model suggestions for this stock, and treat any "
+                "'winner' on the dashboard as unproven. Heavier models are not worth building on this evidence."
+            )
+        verdict = mo.callout(
+            mo.md(
+                _text + "\n\nWith 5 hold lengths checked per stock, about one will cross the 5% line by luck, "
+                "so a single hit proves little. Not financial advice."
+            ),
+            kind="info",
+        )
+    verdict
+    return
+
+
+@app.cell
 def _(dates, go, mo, np, explore, problem, r, symbol):
     # 1. Autocorrelation of daily returns with the white-noise band.
     if problem or len(r) < 60:
@@ -116,12 +184,14 @@ def _(dates, go, mo, np, explore, problem, r, symbol):
         _fig = go.Figure(go.Bar(x=lags, y=_acf, name="autocorrelation"))
         _fig.add_hline(y=_band, line_dash="dash", line_color="grey")
         _fig.add_hline(y=-_band, line_dash="dash", line_color="grey")
+        _lim = max(_band * 1.3, float(np.max(np.abs(_acf))) * 1.1)  # keep the dashed band inside the chart
         _fig.update_layout(
-            title=f"{symbol.value}: autocorrelation of daily returns ({len(r)} days, {dates[0]} to {dates[-1]})",
             xaxis_title="lag (trading days)",
             yaxis_title="correlation",
+            yaxis_range=[-_lim, _lim],
             height=280,
-            margin=dict(l=40, r=10, t=40, b=40),
+            showlegend=False,
+            margin=dict(l=40, r=10, t=10, b=40),
         )
         _outside = [k for k, a in zip(lags, _acf) if abs(a) > _band]
         acf_view = mo.vstack(
@@ -129,7 +199,8 @@ def _(dates, go, mo, np, explore, problem, r, symbol):
                 mo.md(
                     "## 1. Does yesterday's move predict today's?\n\n"
                     "Bars inside the dashed band (95% for pure noise) are indistinguishable from nothing. "
-                    "Expect about 1 lag in 20 to poke out by chance alone."
+                    "Expect about 1 lag in 20 to poke out by chance alone.\n\n"
+                    f"*{symbol.value}: {len(r)} days, {dates[0]} to {dates[-1]}.*"
                 ),
                 mo.as_html(_fig),
                 mo.md(f"Lags outside the band: **{', '.join(map(str, _outside)) or 'none'}**."),
@@ -155,11 +226,11 @@ def _(explore, go, mo, np, problem, r):
         _fig.add_trace(go.Scatter(x=qs, y=_obs, mode="lines+markers", name="observed"))
         _fig.add_hline(y=1, line_color="lightgrey")
         _fig.update_layout(
-            title="Variance ratio (1 = random walk)",
             xaxis_title="window (trading days)",
-            yaxis_title="variance ratio",
+            yaxis_title="variance ratio (1 = random walk)",
             height=300,
-            margin=dict(l=40, r=10, t=40, b=40),
+            legend=dict(orientation="h", y=-0.3),
+            margin=dict(l=40, r=10, t=10, b=40),
         )
         vr_view = mo.vstack(
             [
@@ -176,8 +247,9 @@ def _(explore, go, mo, np, problem, r):
 
 
 @app.cell
-def _(explore, mo, np, problem, r):
-    # 3. Does the last h days predict the next h? Correlation against a shuffled-returns null.
+def _(explore, np, problem, r):
+    # Does the last h days predict the next h? Correlation against a shuffled-returns null.
+    # Worked out here (no output) so the bottom line can sit at the top of the page.
     rows = []
     if not problem and len(r) >= 120:
         for _h in (1, 2, 5, 10, 21):
@@ -195,6 +267,12 @@ def _(explore, mo, np, problem, r):
                     **_hit,
                 }
             )
+    return (rows,)
+
+
+@app.cell
+def _(mo, rows):
+    # 3. The table behind the bottom line.
     if rows:
         _lines = [
             "| Hold | Corr(past h, next h) | Noise 95% range | p | Momentum sign right | Window went up |",
@@ -220,7 +298,7 @@ def _(explore, mo, np, problem, r):
     else:
         table_view = mo.md("")
     table_view
-    return (rows,)
+    return
 
 
 @app.cell
@@ -235,11 +313,11 @@ def _(explore, go, horizon, mo, np, problem, r, symbol):
         _fig.add_trace(go.Scatter(x=_past * 100, y=_future * 100, mode="markers", marker=dict(size=4, opacity=0.4), name="days"))
         _fig.add_trace(go.Scatter(x=_xs * 100, y=(_slope * _xs + _icpt) * 100, mode="lines", name="fit"))
         _fig.update_layout(
-            title=f"{symbol.value}: past {horizon.value}d return vs next {horizon.value}d return",
-            xaxis_title="past return (%)",
-            yaxis_title="next return (%)",
+            xaxis_title=f"past {horizon.value}d return (%)",
+            yaxis_title=f"next {horizon.value}d return (%)",
             height=320,
-            margin=dict(l=40, r=10, t=40, b=40),
+            showlegend=False,
+            margin=dict(l=40, r=10, t=10, b=40),
         )
         scatter_view = mo.vstack(
             [
@@ -252,30 +330,6 @@ def _(explore, go, horizon, mo, np, problem, r, symbol):
             ]
         )
     scatter_view
-    return
-
-
-@app.cell
-def _(mo, problem, rows):
-    if problem or not rows:
-        verdict = mo.md("")
-    else:
-        _hits = [f"{x['h']}d" for x in rows if x["p"] < 0.05]
-        _text = (
-            f"Horizons outside the noise range at the 5% level: **{', '.join(_hits)}**."
-            if _hits
-            else "No horizon stands out from noise for this stock and range."
-        )
-        verdict = mo.callout(
-            mo.md(
-                f"{_text}\n\n"
-                "Treat a single hit with suspicion: 5 horizons on each of 3 or more stocks means a few "
-                "will cross 5% by luck. A signal worth modelling shows up on most stocks, in the same direction, "
-                "and in both halves of the history (try the History selector). Not financial advice."
-            ),
-            kind="info",
-        )
-    verdict
     return
 
 
