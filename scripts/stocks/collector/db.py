@@ -140,6 +140,17 @@ MIGRATIONS = [
         PRIMARY KEY (pair, date)
     ) WITHOUT ROWID;
     """,
+    # 6: the paper-trade ledger. A live forecast run (not a backtest) records here every forecast it
+    # issued from the newest close, for every model, at the moment it was made; ``assigned`` marks the
+    # one that was the stock's assigned model, i.e. the suggestion the dashboard showed. Scores come
+    # from forecast_evals (same forecast_id), so the ledger is the live out-of-sample record.
+    """
+    CREATE TABLE paper_trades (
+        forecast_id  INTEGER PRIMARY KEY REFERENCES forecasts(id),
+        recorded_at  TEXT NOT NULL,      -- UTC wall clock when the live run recorded it
+        assigned     INTEGER NOT NULL DEFAULT 0  -- 1: the stock's assigned model (the suggestion)
+    );
+    """,
 ]
 
 

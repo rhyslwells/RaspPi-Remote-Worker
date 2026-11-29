@@ -15,7 +15,7 @@ SECTION = "stocks"  # tab on the web page: general, pi, grid or stocks
 DASHBOARD = "/"  # page on the stocks dashboard that shows the result (Suggestions)
 TIMEOUT_S = 600
 DESCRIPTION = (
-    "Runs the stocks baseline models on the daily bars already stored (fetch first with stocks_collect). "
+    "Runs the stocks forecasting models on the daily bars already stored (fetch first with stocks_collect). "
     "Run issues new forecasts at the latest close for the tickers you list and scores any whose target "
     "day has arrived. Backtest replays the last N trading days as if the models had been running, "
     "which rebuilds the record the dashboard ranks them on. It does not download anything."

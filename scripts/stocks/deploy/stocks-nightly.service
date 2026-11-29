@@ -1,0 +1,21 @@
+[Unit]
+Description=Stocks nightly update: fetch daily bars, then forecast, score and re-assign models
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__REPO__
+# The steps run in order and a failed fetch stops the forecast, so a forecast never rests on bars
+# that were not refreshed. No --symbol means the whole watchlist. The fetch fills every day missed
+# since the newest stored bar; the forecast run fills every day missed since its last run.
+ExecStart=__REPO__/.venv/bin/python3 scripts/stocks/collect.py fetch
+ExecStart=__REPO__/.venv/bin/python3 scripts/stocks/forecast.py run
+TimeoutStartSec=1800
+# It only reads and writes data/stocks.db (and logs/).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=__REPO__/data __REPO__/logs

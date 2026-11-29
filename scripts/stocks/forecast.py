@@ -49,11 +49,13 @@ def main(argv=None) -> int:
                 copy = db.backup(conn, "pre-rebuild", config.REBUILD_BACKUPS_KEPT, stamp)
                 logging.info("backup before rebuild: %s", copy)
             entries = select(args.symbol)
+            live = args.job == "run"
             out = engine.run(conn, entries, getattr(args, "holdout_days", 1), args.rebuild,
-                             max_age_days=config.STALE_BAR_DAYS if args.job == "run" else None)
+                             max_age_days=config.STALE_BAR_DAYS if live else None, live=live)
             if out["stale"] and len(out["stale"]) == len(entries):  # nothing current to forecast: say so loudly
                 raise RuntimeError("every ticker is stale, nothing forecast: " + ", ".join(out["stale"]))
             out["champions"] = champions.assign(conn)  # re-rank each stock's model on the new scores
+            out["ledger"] = engine.record_paper_trades(conn, out["live_ids"])  # after re-ranking: marks the suggestion
         except Exception as exc:  # recorded in collector_runs like the collector's jobs
             error = f"{type(exc).__name__}: {exc}"
             logging.error("forecast %s failed: %s", args.job, error)
@@ -65,6 +67,7 @@ def main(argv=None) -> int:
         return 1
     print(f"{args.job}: issued {out['issued']}, scored {out['scored']}, cleared {out['cleared']}"
           + f", model assignments changed {out['champions']['changed']} (now {out['champions']['assigned']})"
+          + (f", paper trades recorded {out['ledger']}" if args.job == "run" else "")
           + (f", too little history for {', '.join(out['short_history'])}" if out["short_history"] else "")
           + (f", STALE (not forecast): {', '.join(out['stale'])}" if out["stale"] else ""))
     return 0

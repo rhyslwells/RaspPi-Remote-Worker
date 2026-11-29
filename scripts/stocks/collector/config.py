@@ -66,6 +66,7 @@ CHECK_SPLIT_TOLERANCE = 0.015  # how close to a split ratio counts (real earning
 CHECK_RESTATED_PCT = 0.005  # data check: a re-downloaded close differing from the stored one by more is flagged
 CHECK_GAP_DAYS = 7        # data check: more calendar days than this between bars is flagged
 STALE_BAR_DAYS = 5        # forecast run skips a ticker whose newest daily bar is older than this (calendar days)
+CATCHUP_MAX_DAYS = 30     # a forecast run fills in at most this many trading days missed since the last run
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 DB_PATH = Path(os.environ.get("STOCKS_DB") or DATA_DIR / "stocks.db")

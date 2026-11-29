@@ -1,0 +1,78 @@
+"""Paper-trade ledger and catch-up: live runs record their forecasts, backtests never do, a rebuild keeps them."""
+
+from datetime import date, datetime, timedelta, timezone
+
+import numpy as np
+
+from stocks.collector import config, db
+from stocks.forecaster import engine
+
+AAPL = next(e for e in config.watchlist() if e["yahoo"] == "AAPL")
+
+
+def _weekdays(start: date, n: int) -> list[str]:
+    out, d = [], start
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def _db(tmp_path, days):
+    conn = db.connect(tmp_path / "stocks.db")
+    closes = 100 * np.exp(np.cumsum(np.random.default_rng(3).normal(0.0005, 0.01, len(days))))
+    conn.executemany("INSERT INTO bars_1d (symbol, date, close) VALUES ('AAPL', ?, ?)",
+                     list(zip(days, closes.tolist(), strict=True)))
+    conn.commit()
+    return conn
+
+
+def _ledger(conn):
+    return conn.execute("SELECT count(*), sum(assigned) FROM paper_trades").fetchone()
+
+
+def test_live_run_records_newest_close_and_backtest_does_not(tmp_path):
+    days = _weekdays(date(2026, 1, 5), 120)
+    conn = _db(tmp_path, days)
+    today = date.fromisoformat(days[-1])
+    engine.run(conn, [AAPL], issue_days=30)  # a backtest
+    assert _ledger(conn)[0] == 0
+
+    out = engine.run(conn, [AAPL], 1, max_age_days=5, today=today, live=True)
+    issued_newest = conn.execute("SELECT count(*) FROM forecasts WHERE issued_at=?",
+                                 (engine.close_ts(days[-1], AAPL),)).fetchone()[0]
+    assert len(out["live_ids"]) == issued_newest > 0
+    as_of = datetime.fromisoformat(days[-1]).replace(tzinfo=timezone.utc)  # before every target day
+    assert engine.record_paper_trades(conn, out["live_ids"], now=as_of) == issued_newest
+    assert engine.record_paper_trades(conn, out["live_ids"], now=as_of) == 0  # idempotent
+
+
+def test_forecast_whose_target_has_passed_is_not_recorded(tmp_path):
+    days = _weekdays(date(2026, 1, 5), 120)
+    conn = _db(tmp_path, days)
+    out = engine.run(conn, [AAPL], 1, max_age_days=5, today=date.fromisoformat(days[-1]), live=True)
+    much_later = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    assert engine.record_paper_trades(conn, out["live_ids"], now=much_later) == 0
+
+
+def test_live_run_catches_up_missed_days(tmp_path):
+    days = _weekdays(date(2026, 1, 5), 120)
+    conn = _db(tmp_path, days[:-3])
+    engine.run(conn, [AAPL], 1, live=True)  # first live run: only the newest close
+    conn.executemany("INSERT INTO bars_1d (symbol, date, close) VALUES ('AAPL', ?, 100)", [(d,) for d in days[-3:]])
+    conn.commit()
+    engine.run(conn, [AAPL], 1, live=True)  # the Pi was off for three nights
+    issued = {r[0] for r in conn.execute("SELECT DISTINCT issued_at FROM forecasts")}
+    assert {engine.close_ts(d, AAPL) for d in days[-4:]} <= issued
+
+
+def test_rebuild_keeps_ledger_forecasts(tmp_path):
+    days = _weekdays(date(2026, 1, 5), 120)
+    conn = _db(tmp_path, days)
+    out = engine.run(conn, [AAPL], 1, live=True)
+    as_of = datetime.fromisoformat(days[-1]).replace(tzinfo=timezone.utc)
+    kept = engine.record_paper_trades(conn, out["live_ids"], now=as_of)
+    engine.run(conn, [AAPL], issue_days=10, rebuild=True)
+    alive = conn.execute("SELECT count(*) FROM paper_trades p JOIN forecasts f ON f.id = p.forecast_id").fetchone()[0]
+    assert alive == kept > 0

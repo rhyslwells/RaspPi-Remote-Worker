@@ -2,6 +2,17 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.22.0 - 2026-11-29
+
+More forecasting models, a paper-trade ledger and one nightly unit. **Schema change (v6)**, **dependency change** and **timer change**. After pulling: `pi_sync` dependencies (adds statsmodels), then `pi_sync` install_stocks (swaps the old fetch and forecast timers for `stocks-nightly`), and restart the stocks dashboard if it is installed. Update every checkout that reads `stocks.db` first: older code refuses a v6 file.
+
+- **Seven new models** beside `naive`, `drift_60` and `momentum_20` (`forecaster/models.py`): `seasonal_naive` (the standard seasonal baseline with a 5-session week), `mean_reversion_20` and `trend_21` (numpy rules), `ets` (damped Holt), `theta` and `arima` (ARIMA(1,0,0) on daily returns), all three from statsmodels, refitted on the last 250 closes at every issue date, and `ensemble`, the mean of the non-baseline models. Each model now answers every horizon in one call, so a statistical model is fitted once per issue date. A model that fails to fit is skipped for that date instead of stopping the run. Run a backtest (no `--rebuild` needed) to give the new models a record: existing rows are kept and only the missing ones are added.
+- **Paper-trade ledger** (`paper_trades`, migration v6): every live forecast run records the forecasts it made from the newest close, for every model, with the time and whether it was the stock's assigned model (the suggestion). They are scored like any forecast. Backtests never add to it and `--rebuild` never deletes it. New dashboard page **Ledger**: what following the suggestions has made, the suggestions with their outcome, and every model's live record.
+- **Catch-up:** `forecast.py run` now forecasts from every close since its last run (at most `CATCHUP_MAX_DAYS`, 30), not only the newest, so nights the Pi was off are filled in.
+- **One nightly unit:** `stocks-nightly.timer` (Mon-Fri 22:15 UK, `Persistent=true`) runs `stocks-nightly.service`, which fetches and then forecasts. A failed fetch stops the forecast. It replaces `stocks-fetch.timer`, `stocks-forecast.timer` and `stocks-forecast.service`, which could fire together after a boot and forecast before the fetch; `install_stocks.sh` removes them. `test_connection` checks the new timer.
+- New optional extra **`autogluon`** (`autogluon-timeseries`) in `pyproject.toml`, not installed by `pi_sync` and not used yet (next change).
+- Checked: pytest 86 passed (new `tests/test_stocks_models.py` with a no-look-ahead test for every model, and `tests/test_stocks_ledger.py`); real Yahoo bars for AAPL and SHEL.L in a scratch database: the v6 migration, a 60-day backtest of all ten models (18 s on the laptop) and a live run that recorded 100 ledger rows (10 of them suggestions). Not checked: the dashboard in a browser, the units on the Pi.
+
 ## 0.21.0 - 2026-11-29
 
 Dashboard in pounds, honest evidence, a fuller Status page. **Schema change (v5)**: every checkout that reads `stocks.db` must be on 0.21.x before the file is opened by 0.21 code, because older code refuses a newer schema. After pulling, run `pi_sync` dependencies is not needed (no dependency change); restart the stocks dashboard service if it is installed. No timer change.

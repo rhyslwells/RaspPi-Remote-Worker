@@ -658,3 +658,46 @@ def verdict(fc, rec: dict, min_sample: int = None) -> dict:
                        f"averaged £{rec['mean_long']:+.3f}."}
     return {"label": f"{word}: track record not positive", "colour": "danger",
             "why": f"Averaged £{(mean or 0):+.3f} per trade after costs over {n} trades."}
+
+
+# --- paper-trade ledger (schema v6) ------------------------------------------------
+
+def _ledger_rows(sql: str, args: tuple) -> list:
+    """Rows from a ledger query; none when the database predates the ledger (schema below v6)."""
+    try:
+        with _conn() as c:
+            return [dict(r) for r in c.execute(sql, args).fetchall()]
+    except sqlite3.OperationalError:  # no paper_trades table yet
+        return []
+
+
+def ledger_by_model(horizon: str) -> list:
+    """Per model, its live paper trades for one hold length: recorded, trades scored so far, hit rate, net
+    P&L (per trade as a share of the stake, and total at the recorded stake) and always-long on the same
+    trades. Only forecasts a live run recorded when they were made, never backtest rows. Best first."""
+    size, n = parse_horizon(horizon)
+    return _ledger_rows(
+        "SELECT f.model, count(*) AS recorded, sum(f.direction != 'no_trade') AS trades, "
+        "sum(e.status = 'scored') AS scored, avg(CASE WHEN e.status = 'scored' THEN e.direction_hit END) AS hit, "
+        "avg(CASE WHEN e.status = 'scored' THEN e.pnl_gbp / e.stake_gbp END) AS mean_ret, "
+        "sum(CASE WHEN e.status = 'scored' THEN e.pnl_gbp END) AS total_pnl, "
+        "sum(CASE WHEN e.status = 'scored' THEN e.baseline_long_pnl_gbp END) AS long_pnl, "
+        "min(p.recorded_at) AS first_at "
+        "FROM paper_trades p JOIN forecasts f ON f.id = p.forecast_id "
+        "LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
+        "WHERE f.bar_size = ? AND f.horizon_bars = ? GROUP BY f.model "
+        "ORDER BY mean_ret IS NULL, mean_ret DESC",
+        (size, n))
+
+
+def ledger_suggestions(horizon: str, limit: int = 50) -> list:
+    """The suggestions themselves (the assigned model's live trades), newest first, with their outcome."""
+    size, n = parse_horizon(horizon)
+    return _ledger_rows(
+        "SELECT p.recorded_at, f.symbol, f.model, f.direction, f.last_close, f.pred_close, f.target_ts, "
+        "e.status, e.actual_close, e.actual_return, e.pnl_gbp, e.stake_gbp "
+        "FROM paper_trades p JOIN forecasts f ON f.id = p.forecast_id "
+        "LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
+        "WHERE p.assigned = 1 AND f.direction != 'no_trade' AND f.bar_size = ? AND f.horizon_bars = ? "
+        "ORDER BY p.recorded_at DESC, f.symbol LIMIT ?",
+        (size, n, limit))

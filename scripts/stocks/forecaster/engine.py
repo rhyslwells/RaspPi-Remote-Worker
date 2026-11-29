@@ -65,13 +65,14 @@ def issue(conn, entry: dict, bars: pd.DataFrame, i: int) -> int:
     last_close, date = float(closes[-1]), bars["date"].iloc[i]
     issued = close_ts(date, entry)
     thr = config.DIRECTION_THRESHOLD_BPS / 10_000
+    preds = models.forecast_all(closes, config.DAILY_HORIZONS)  # each model fitted once for all horizons
     n = 0
     for h in config.DAILY_HORIZONS:
         j = i + h
         target = close_ts(bars["date"].iloc[j] if j < len(bars) else add_weekdays(date, h), entry)
         sig = models.sigma(closes, h)
-        for name, (fn, version) in models.MODELS.items():
-            ret = fn(closes, h)
+        for name, (by_h, version) in preds.items():
+            ret = by_h[h]
             direction = "long" if ret > thr else "short" if ret < -thr else "no_trade"
             cur = conn.execute(
                 "INSERT OR IGNORE INTO forecasts (symbol, model, model_version, issued_at, horizon_bars, bar_size, "
@@ -118,24 +119,40 @@ def evaluate(conn, entry: dict, bars: pd.DataFrame) -> int:
 
 
 def rebuild_clear(conn, symbols: list[str]) -> int:
-    """Delete this forecaster's own daily rows for these symbols so a run starts clean."""
+    """Delete this forecaster's own daily rows for these symbols so a run starts clean. Forecasts in the
+    paper-trade ledger are kept: they are the live record, and a backtest re-issues the same rows anyway."""
     marks = ",".join("?" * len(symbols))
-    names = list(models.MODELS)
+    names = models.NAMES
     nm = ",".join("?" * len(names))
     args = [*symbols, *names]
-    conn.execute(f"DELETE FROM forecast_evals WHERE forecast_id IN (SELECT id FROM forecasts WHERE bar_size='1d' "
-                 f"AND symbol IN ({marks}) AND model IN ({nm}))", args)
-    return conn.execute(f"DELETE FROM forecasts WHERE bar_size='1d' AND symbol IN ({marks}) AND model IN ({nm})",
-                        args).rowcount
+    picked = (f"SELECT id FROM forecasts WHERE bar_size='1d' AND symbol IN ({marks}) AND model IN ({nm}) "
+              "AND id NOT IN (SELECT forecast_id FROM paper_trades)")
+    conn.execute(f"DELETE FROM forecast_evals WHERE forecast_id IN ({picked})", args)
+    return conn.execute(f"DELETE FROM forecasts WHERE id IN ({picked})", args).rowcount
+
+
+def catch_up_from(conn, entry: dict, bars: pd.DataFrame) -> int:
+    """Index of the first bar a live run should forecast from: every close since the newest forecast already
+    issued for this symbol (so nights the Pi was off are filled in), at most CATCHUP_MAX_DAYS back. A symbol
+    with no forecasts yet starts at its newest close; a backtest is how its history is built."""
+    newest = conn.execute("SELECT max(issued_at) FROM forecasts WHERE symbol=? AND bar_size='1d'",
+                          (entry["yahoo"],)).fetchone()[0]
+    first = len(bars) - 1
+    if newest:
+        while first > 0 and close_ts(bars["date"].iloc[first - 1], entry) > newest:
+            first -= 1
+    return max(first, len(bars) - config.CATCHUP_MAX_DAYS)
 
 
 def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_age_days: int | None = None,
-        today: date | None = None) -> dict:
+        today: date | None = None, live: bool = False) -> dict:
     """Issue forecasts on each of the last ``issue_days`` trading days of every symbol, then score what can be.
 
-    With ``max_age_days`` set (the nightly and on-demand run, not a backtest), a symbol whose newest bar is older
-    than that is not forecast, because it would look current but rest on old prices; it is listed in ``stale``."""
-    out = {"issued": 0, "scored": 0, "cleared": 0, "short_history": [], "stale": []}
+    ``live`` (the nightly and on-demand run, not a backtest) instead issues from every close since the last run
+    (``catch_up_from``) and lists the forecasts made from the newest close in ``live_ids`` for the paper-trade
+    ledger. With ``max_age_days`` set, a symbol whose newest bar is older than that is not forecast, because it
+    would look current but rest on old prices; it is listed in ``stale``."""
+    out = {"issued": 0, "scored": 0, "cleared": 0, "short_history": [], "stale": [], "live_ids": []}
     today = today or datetime.now(timezone.utc).date()
     with conn:
         if rebuild:
@@ -150,7 +167,27 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_a
                 out["stale"].append(f"{e['yahoo']} (newest bar {newest})")
                 out["scored"] += evaluate(conn, e, bars)  # old forecasts can still mature
                 continue
-            for i in range(max(0, len(bars) - issue_days), len(bars)):
+            first = catch_up_from(conn, e, bars) if live else max(0, len(bars) - issue_days)
+            for i in range(first, len(bars)):
                 out["issued"] += issue(conn, e, bars, i)
+            if live:
+                out["live_ids"] += [r[0] for r in conn.execute(
+                    "SELECT id FROM forecasts WHERE symbol=? AND bar_size='1d' AND issued_at=?",
+                    (e["yahoo"], close_ts(newest, e)))]
             out["scored"] += evaluate(conn, e, bars)
     return out
+
+
+def record_paper_trades(conn, forecast_ids: list[int], now: datetime | None = None) -> int:
+    """Write live forecasts to the paper-trade ledger, marking the one from the stock's assigned model (run
+    after the models are re-assigned, so the mark matches what the dashboard suggests). A forecast whose
+    target has already passed is not a trade anyone could have placed, so it is left out. Returns rows added."""
+    stamp = _iso(now or datetime.now(timezone.utc))
+    with conn:
+        cur = conn.executemany(
+            "INSERT OR IGNORE INTO paper_trades (forecast_id, recorded_at, assigned) "
+            "SELECT f.id, ?, CASE WHEN c.model = f.model THEN 1 ELSE 0 END FROM forecasts f "
+            "LEFT JOIN champions c ON c.symbol = f.symbol AND c.bar_size = f.bar_size "
+            "AND c.horizon_bars = f.horizon_bars WHERE f.id = ? AND f.target_ts > ?",
+            [(stamp, i, stamp) for i in forecast_ids])
+    return max(cur.rowcount, 0)

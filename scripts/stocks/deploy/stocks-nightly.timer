@@ -1,0 +1,14 @@
+[Unit]
+Description=Stocks nightly update (fetch then forecast), once a night after every watchlist exchange has closed
+
+[Timer]
+# Pi timezone must be Europe/London. LSE and Xetra close by 16:30 UK; NYSE, NASDAQ and TSX close
+# 20:00 or 21:00 UK depending on the clock-change weeks, so 22:15 is always after. Persistent runs a
+# missed night at the next boot; one unit means fetch always runs before the forecast.
+OnCalendar=Mon..Fri *-*-* 22:15:00
+RandomizedDelaySec=60
+Persistent=true
+Unit=stocks-nightly.service
+
+[Install]
+WantedBy=timers.target

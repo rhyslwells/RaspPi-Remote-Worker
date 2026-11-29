@@ -35,7 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_UNITS = ("remote-worker-web.service", "pulse-sample.timer")
 # Checked only if installed.
 OPTIONAL_UNITS = (
-    "notebooks.service", "stocks-fetch.timer", "stocks-forecast.timer", "stocks-dashboard.service",
+    "notebooks.service", "stocks-nightly.timer", "stocks-dashboard.service",
     "grid-elexon.timer", "grid-agile.timer", "grid-gsp.timer", "grid-summary.timer",
 )
 

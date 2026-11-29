@@ -19,7 +19,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 RUN_USER="$(id -un)"
 UNIT_DIR=/etc/systemd/system
-TIMERS="stocks-fetch stocks-forecast stocks-backup stocks-prune"
+TIMERS="stocks-nightly stocks-backup stocks-prune"
+OLD_TIMERS="stocks-fetch stocks-forecast"  # replaced by stocks-nightly in 0.22.0
 
 if [ "$EUID" -eq 0 ]; then
     echo -e "${YELLOW}Run as the normal user, not root (the script uses sudo itself).${NC}"
@@ -28,11 +29,11 @@ fi
 
 if [ "$1" = "--uninstall" ]; then
     echo -e "${BLUE}Removing stocks timers...${NC}"
-    for t in $TIMERS; do
+    for t in $TIMERS $OLD_TIMERS; do
         sudo systemctl disable --now "$t.timer" 2>/dev/null || true
         sudo rm -f "$UNIT_DIR/$t.timer"
     done
-    sudo rm -f "$UNIT_DIR/stocks-collector@.service" "$UNIT_DIR/stocks-forecast.service"
+    sudo rm -f "$UNIT_DIR/stocks-collector@.service" "$UNIT_DIR/stocks-nightly.service" "$UNIT_DIR/stocks-forecast.service"
     sudo systemctl daemon-reload
     echo -e "${GREEN}Removed. data/stocks.db and logs are left in place.${NC}"
     exit 0
@@ -74,8 +75,18 @@ render() {  # render <file> -> stdout
     sed -e "s#__USER__#$RUN_USER#g" -e "s#__REPO__#$REPO#g" "$HERE/$1"
 }
 
+# Older installs had separate fetch and forecast timers, which could fire together after a boot.
+for t in $OLD_TIMERS; do
+    if [ -f "$UNIT_DIR/$t.timer" ]; then
+        sudo systemctl disable --now "$t.timer" 2>/dev/null || true
+        sudo rm -f "$UNIT_DIR/$t.timer"
+        echo "Removed old $t.timer (replaced by stocks-nightly.timer)"
+    fi
+done
+sudo rm -f "$UNIT_DIR/stocks-forecast.service"
+
 render "stocks-collector@.service" | sudo tee "$UNIT_DIR/stocks-collector@.service" > /dev/null
-render "stocks-forecast.service" | sudo tee "$UNIT_DIR/stocks-forecast.service" > /dev/null
+render "stocks-nightly.service" | sudo tee "$UNIT_DIR/stocks-nightly.service" > /dev/null
 for t in $TIMERS; do
     render "$t.timer" | sudo tee "$UNIT_DIR/$t.timer" > /dev/null
 done
@@ -89,8 +100,6 @@ echo ""
 echo -e "${GREEN}Installed.${NC} Next runs:"
 systemctl list-timers 'stocks-*' --no-pager
 echo ""
-echo "Fetch once now (optional):"
-echo "  $REPO/.venv/bin/python3 scripts/stocks/collect.py fetch"
-echo "Forecast once now (optional):"
-echo "  $REPO/.venv/bin/python3 scripts/stocks/forecast.py run"
-echo "Logs: journalctl -u 'stocks-collector@*' -u stocks-forecast -n 50   and   $REPO/logs/stocks_collector.log"
+echo "Run the nightly update once now (optional):"
+echo "  sudo systemctl start stocks-nightly.service"
+echo "Logs: journalctl -u stocks-nightly -u 'stocks-collector@*' -n 50   and   $REPO/logs/stocks_collector.log"
