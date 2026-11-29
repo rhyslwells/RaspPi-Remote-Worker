@@ -20,12 +20,14 @@ DESCRIPTION = (
     "day has arrived. Backtest replays the last N trading days as if the models had been running, "
     "which rebuilds the record the dashboard ranks them on. ag_run and ag_backtest do the same with the "
     "AutoGluon models (needs pi_sync install_autogluon; an AutoGluon backtest is slow, start with 60 days). "
+    "status checks that every model is writing forecasts, scores and paper trades. "
     "It does not download anything."
 )
 PARAMS = [
-    {"name": "job", "label": "Job", "type": "choice", "options": ["run", "backtest", "ag_run", "ag_backtest"],
+    {"name": "job", "label": "Job", "type": "choice", "options": ["run", "backtest", "ag_run", "ag_backtest", "status"],
      "default": "run", "required": True,
-     "help": "Run: forecast from the latest close and score what has matured. Backtest: replay history."},
+     "help": "Run: forecast from the latest close and score what has matured. Backtest: replay history. "
+             "Status: is every model writing forecasts, scores and ledger rows (tickers ignored)."},
     {"name": "symbols", "label": "Tickers", "type": "str", "default": "AAPL MSFT SHEL.L", "required": True,
      "help": "Space-separated tickers from the watchlist, with daily bars already stored."},
     {"name": "holdout_days", "label": "Trading days (backtest only)", "type": "int", "default": 120,
@@ -41,12 +43,12 @@ def main(params=None):
 
     params = params or {}
     job = params.get("job") or "run"
-    if job not in ("run", "backtest", "ag_run", "ag_backtest"):
-        return False, "stocks forecast failed", f"Unknown job {job!r}; use run, backtest, ag_run or ag_backtest."
+    if job not in ("run", "backtest", "ag_run", "ag_backtest", "status"):
+        return False, "stocks forecast failed", f"Unknown job {job!r}; use run, backtest, ag_run, ag_backtest or status."
     symbols = (params.get("symbols") or "").split()
-    if not symbols:
+    if job != "status" and not symbols:
         return False, "stocks forecast failed", "Give at least one ticker, for example AAPL MSFT."
-    argv = [job.replace("_", "-"), "--symbol", *symbols]
+    argv = ["status"] if job == "status" else [job.replace("_", "-"), "--symbol", *symbols]
     if job.endswith("backtest"):
         try:
             days = int(params.get("holdout_days") or 120)
@@ -68,6 +70,8 @@ def main(params=None):
         return False, f"stocks forecast {job} failed", f"{type(exc).__name__}: {exc}"
 
     details = out.getvalue().strip()
+    if code != 0 and job == "status":  # a model is missing or behind: the table says which
+        return False, "stocks forecast status: a model is not writing", details
     if code != 0:  # the run records its own error; read it back for the summary
         try:
             conn = db.connect_ro()

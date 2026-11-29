@@ -193,6 +193,34 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_a
     return out
 
 
+def model_status(conn, expected: list[str]) -> list[dict]:
+    """One row per model: daily forecasts written, newest issue, scored trades, hits and paper-trade (ledger)
+    rows. ``note`` flags an expected model that has written nothing (MISSING) or whose newest issue day is
+    older than the newest of any model (BEHIND: it stopped writing). Models in the table that are not
+    expected (retired, or AutoGluon without the extra) are listed after, with a plain note."""
+    found = {r["model"]: dict(r) for r in conn.execute(
+        "SELECT f.model, count(*) AS forecasts, max(f.issued_at) AS newest, "
+        "coalesce(sum(e.status = 'scored'), 0) AS scored, coalesce(sum(e.direction_hit), 0) AS hits, "
+        "count(p.forecast_id) AS ledger FROM forecasts f "
+        "LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
+        "LEFT JOIN paper_trades p ON p.forecast_id = f.id "
+        "WHERE f.bar_size = '1d' GROUP BY f.model")}
+    latest = max((r["newest"][:10] for r in found.values()), default="")
+    out = []
+    for name in [*expected, *sorted(set(found) - set(expected))]:
+        r = found.get(name) or {"model": name, "forecasts": 0, "newest": None, "scored": 0, "hits": 0, "ledger": 0}
+        if name not in expected:
+            note = "not a current model"
+        elif not r["forecasts"]:
+            note = "MISSING: no forecasts"
+        elif r["newest"][:10] < latest:
+            note = f"BEHIND: newest issue {r['newest'][:10]}, others {latest}"
+        else:
+            note = ""
+        out.append({**r, "note": note})
+    return out
+
+
 def record_paper_trades(conn, forecast_ids: list[int], now: datetime | None = None) -> int:
     """Write live forecasts to the paper-trade ledger, marking the one from the stock's assigned model (run
     after the models are re-assigned, so the mark matches what the dashboard suggests). A forecast whose

@@ -76,6 +76,7 @@ data/                    SQLite databases (generated, gitignored)
 | [docs/web-ui.md](docs/web-ui.md) | The web UI: purpose, design, how to use it |
 | [docs/notebooks.md](docs/notebooks.md) | Marimo notebook tabs: how they run, adding one, setup |
 | [docs/grid.md](docs/grid.md), [docs/stocks.md](docs/stocks.md) | The grid and stocks subsystems |
+| [docs/models.md](docs/models.md) | Stocks forecasting models: what each does, strengths, weaknesses, when to trust it |
 | [docs/faq.md](docs/faq.md) | Quick answers: does the Pi auto-update, what needs a restart |
 | [docs/script_ideas.md](docs/script_ideas.md) | Backlog of scripts to try (ideas, not implemented) |
 | [docs/improvements.md](docs/improvements.md) | Open improvements (not implemented) |

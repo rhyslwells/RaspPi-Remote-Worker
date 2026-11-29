@@ -103,3 +103,8 @@ def test_old_trades_outside_the_window_are_ignored(tmp_path):
     conn = _conn(tmp_path)
     _trades(conn, "AAPL", "momentum_20", [0.10] * 40, days_ago=400)
     assert champions.assign(conn, NOW)["assigned"] == 0
+
+
+def test_baselines_are_never_assigned():
+    stats = {"seasonal_naive": {"n": 40, "mean": 0.50, "long": 0.0}, "drift_60": {"n": 40, "mean": 0.05, "long": 0.0}}
+    assert [n for n, _ in champions.qualifying(stats)] == ["drift_60"]

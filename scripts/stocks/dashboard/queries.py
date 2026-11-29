@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from stocks.collector import config, db
+from stocks.forecaster.models import BASELINES
 from utils import collector_base as base
 
 FMT = base.UTC_FMT
@@ -388,15 +389,15 @@ AUTO_MODEL = "__winner__"  # the model dropdown's "Winner (auto)" value
 def champion(horizon: str):
     """
     The winning model for a hold length: the highest net P&L per trade over the last
-    CHAMPION_WINDOW_DAYS days, all stocks pooled. To qualify a model must be a real (non-naive)
-    one with at least MIN_SAMPLE scored trades in the window, a positive average after costs, and
+    CHAMPION_WINDOW_DAYS days, all stocks pooled. To qualify a model must be a real one (not a
+    baseline: naive, seasonal_naive) with at least MIN_SAMPLE scored trades in the window, a positive average after costs, and
     be ahead of always-long and of naive. None when nobody qualifies, in which case the pages
     suggest nothing rather than fall back to an unproven model. ``narrow`` is set when the lead
     over the runner-up is under CHAMPION_MARGIN, a hint that the title could change at the next look.
     """
     days = config.CHAMPION_WINDOW_DAYS
     ok = [r for r in leaderboard(horizon, days)
-          if r["model"] != "naive" and r["n_trades"] >= config.MIN_SAMPLE
+          if r["model"] not in BASELINES and r["n_trades"] >= config.MIN_SAMPLE
           and r["mean_pnl"] is not None and r["mean_pnl"] > 0
           and (r["mean_long"] is None or r["mean_pnl"] > r["mean_long"])
           and (r["mean_naive"] is None or r["mean_pnl"] > r["mean_naive"])]

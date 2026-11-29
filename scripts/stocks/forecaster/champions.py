@@ -2,8 +2,8 @@
 One assigned model per stock and hold length, refreshed after every forecaster run.
 
 For each (stock, daily horizon) the scored forecasts whose target fell in the last
-CHAMPION_STOCK_WINDOW_DAYS days are ranked by net profit per trade. A real (non-naive) model
-qualifies with at least CHAMPION_STOCK_MIN_SAMPLE scored trades, a positive average after costs, and
+CHAMPION_STOCK_WINDOW_DAYS days are ranked by net profit per trade. A real model (not a baseline:
+naive, seasonal_naive) qualifies with at least CHAMPION_STOCK_MIN_SAMPLE scored trades, a positive average after costs, and
 a lead over both always-long and naive on the same stock; when none does, any real model with enough
 trades and a positive average after costs will do. The sitting champion keeps the title
 unless a challenger beats its average by CHAMPION_MARGIN, so the assignment does not flip on noise.
@@ -16,6 +16,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from stocks.collector import config
+from stocks.forecaster.models import BASELINES
 
 logger = logging.getLogger(__name__)
 FMT = "%Y-%m-%dT%H:%M:%SZ"
@@ -46,7 +47,7 @@ def qualifying(models: dict) -> list:
     naive = models.get("naive")
     strict, relaxed = [], []
     for name, s in models.items():
-        if name == "naive" or s["n"] < config.CHAMPION_STOCK_MIN_SAMPLE or s["mean"] is None or s["mean"] <= 0:
+        if name in BASELINES or s["n"] < config.CHAMPION_STOCK_MIN_SAMPLE or s["mean"] is None or s["mean"] <= 0:
             continue
         relaxed.append((name, s))
         if s["long"] is not None and s["mean"] <= s["long"]:

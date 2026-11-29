@@ -7,6 +7,7 @@ Daily forecaster and evaluator for the stocks dashboard.
     python scripts/stocks/forecast.py run                                    # the whole watchlist (what the nightly timer does)
     python scripts/stocks/forecast.py ag-backtest --symbol AAPL MSFT SHEL.L [--holdout-days 60] [--rebuild]
     python scripts/stocks/forecast.py ag-run                                 # AutoGluon models (extra `autogluon`)
+    python scripts/stocks/forecast.py status                                 # is every model writing? (read-only)
 
 backtest issues forecasts on each of the last N trading days (each using only the closes up to its
 own date) and scores those whose target day has a bar: the out-of-sample record. run does the same
@@ -26,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from stocks.collector import config, db  # noqa: E402
 from stocks.collector.cli import select  # noqa: E402
-from stocks.forecaster import ag, champions, engine  # noqa: E402
+from stocks.forecaster import ag, champions, engine, models  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -43,8 +44,12 @@ def main(argv=None) -> int:
         if name.endswith("backtest"):
             s.add_argument("--holdout-days", type=int, default=60 if name.startswith("ag") else 120,
                            help="trading days to issue over (default 120, AutoGluon 60)")
+    sub.add_parser("status", help="is every model writing forecasts, scores and ledger rows? (read-only)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    if args.job == "status":
+        return status()
 
     if args.job.startswith("ag-") and not ag.available():
         print(f"{args.job}: skipped, AutoGluon is not installed (pi_sync action install_autogluon, "
@@ -89,6 +94,32 @@ def main(argv=None) -> int:
           + (f", too little history for {', '.join(out['short_history'])}" if out["short_history"] else "")
           + (f", STALE (not forecast): {', '.join(out['stale'])}" if out["stale"] else ""))
     return 0
+
+
+def status() -> int:
+    """Print one line per model (forecasts, newest issue, scored, hit rate, ledger rows) and the last run
+    of each forecast job. Exit 1 if an expected model is missing or has stopped writing."""
+    expected = [*models.NAMES, *(ag.NAMES if ag.available() else [])]
+    conn = db.connect_ro()
+    try:
+        rows = engine.model_status(conn, expected)
+        runs = conn.execute("SELECT job, started_at, success, error FROM collector_runs WHERE id IN "
+                            "(SELECT max(id) FROM collector_runs WHERE job LIKE 'forecast_%' GROUP BY job) "
+                            "ORDER BY job").fetchall()
+        assigned = conn.execute("SELECT count(*) FROM champions WHERE bar_size = '1d'").fetchone()[0]
+    finally:
+        conn.close()
+    print(f"{'model':<18}{'forecasts':>10}  {'newest issue':<12}{'scored':>8}{'hit %':>7}{'ledger':>8}  note")
+    for r in rows:
+        hit = f"{100 * r['hits'] / r['scored']:.0f}" if r["scored"] else "-"
+        print(f"{r['model']:<18}{r['forecasts']:>10}  {(r['newest'] or '-')[:10]:<12}{r['scored']:>8}{hit:>7}"
+              f"{r['ledger']:>8}  {r['note']}")
+    if not ag.available():
+        print("AutoGluon models not expected: the autogluon extra is not installed.")
+    print(f"Stock and hold-length pairs with an assigned model: {assigned}")
+    for r in runs:
+        print(f"last {r['job']}: {r['started_at']} {'ok' if r['success'] else 'FAILED: ' + (r['error'] or '')}")
+    return 1 if any(r["note"].startswith(("MISSING", "BEHIND")) for r in rows) else 0
 
 
 if __name__ == "__main__":

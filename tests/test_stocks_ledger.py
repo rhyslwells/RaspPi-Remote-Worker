@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np
 
 from stocks.collector import config, db
-from stocks.forecaster import engine
+from stocks.forecaster import engine, models
 
 AAPL = next(e for e in config.watchlist() if e["yahoo"] == "AAPL")
 
@@ -76,3 +76,19 @@ def test_rebuild_keeps_ledger_forecasts(tmp_path):
     engine.run(conn, [AAPL], issue_days=10, rebuild=True)
     alive = conn.execute("SELECT count(*) FROM paper_trades p JOIN forecasts f ON f.id = p.forecast_id").fetchone()[0]
     assert alive == kept > 0
+
+
+def test_model_status_flags_missing_and_behind_models(tmp_path):
+    days = _weekdays(date(2026, 1, 5), 120)
+    conn = _db(tmp_path, days)
+    engine.run(conn, [AAPL], issue_days=5)  # a short history, so a model that stops writing still has older rows
+    out = engine.run(conn, [AAPL], 1, max_age_days=5, today=date.fromisoformat(days[-1]), live=True)
+    engine.record_paper_trades(conn, out["live_ids"], now=datetime.fromisoformat(days[-1]).replace(tzinfo=timezone.utc))
+    newest = engine.close_ts(days[-1], AAPL)
+    conn.execute("DELETE FROM forecasts WHERE model='trend_21' AND issued_at=?", (newest,))  # it stopped writing
+    conn.execute("UPDATE forecasts SET model='retired_model' WHERE model='drift_60'")
+    rows = {r["model"]: r for r in engine.model_status(conn, [*models.NAMES, "ag_direct"])}
+    assert rows["naive"]["note"] == "" and rows["naive"]["forecasts"] > 0 and rows["naive"]["ledger"] > 0
+    assert rows["trend_21"]["note"].startswith("BEHIND")
+    assert rows["drift_60"]["note"].startswith("MISSING") and rows["ag_direct"]["note"].startswith("MISSING")
+    assert rows["retired_model"]["note"] == "not a current model"
