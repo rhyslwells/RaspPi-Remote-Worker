@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.20.2 - 2026-11-29
+
+Data checks on the stocks bars. **No schema, timer or dependency change**; nothing to install after pulling.
+
+- **`stocks_collect` job `check`** (and `collect.py check`): a read-only audit of the stored daily bars for jumps over 20% (possible split), a ~100x move (pence vs pounds), bad prices, zero-volume days and gaps over 7 days. It fails on a serious issue and lists up to 10 lines, serious first. Run it for each new ticker after its backfill.
+- **Fetch and backfill now check what they download**, including a comparison with the stored close for the days re-downloaded: a change over 0.5% means Yahoo restated history (a split), which would otherwise leave old and new bars on different bases. Problems are printed (and shown in the `stocks_collect` and `stocks_update` details) and logged. The bars are still written (warn, not block).
+- Thresholds are `CHECK_JUMP_PCT`, `CHECK_RESTATED_PCT` and `CHECK_GAP_DAYS` in `collector/config.py`. New module `collector/checks.py`.
+- Idea 29 in `debug/stocks/4-stocks-future-ideas.md` is done. Checked: pytest (59 passed, 10 new in `tests/test_stocks_checks.py`), ruff on the changed files. Not checked: against real Yahoo data or the real `stocks.db` (run **check** on AAPL, MSFT and SHEL.L from the Stocks tab).
+
 ## 0.20.1 - 2026-11-29
 
 Forecast-run safety and a one-tap update. **No schema, timer or dependency change**; after pulling there is nothing to install or restart (the new task appears on the Stocks tab).

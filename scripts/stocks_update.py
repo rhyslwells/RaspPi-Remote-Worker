@@ -33,8 +33,10 @@ def main(params=None):
     symbols = ((params or {}).get("symbols") or "").split()
     sym_args = ["--symbol", *symbols] if symbols else []
 
+    fetched = io.StringIO()
     try:
-        fetch_code = cli.main(["fetch", *sym_args])
+        with contextlib.redirect_stdout(fetched):
+            fetch_code = cli.main(["fetch", *sym_args])
     except SystemExit as exc:  # argparse rejecting the arguments
         fetch_code = exc.code if isinstance(exc.code, int) else 2
     except Exception as exc:  # a bad ticker name, for example
@@ -50,10 +52,12 @@ def main(params=None):
         code = exc.code if isinstance(exc.code, int) else 2
     except Exception as exc:
         return False, "stocks update failed at forecast", f"Fetch ok. {type(exc).__name__}: {exc}"
+    checks = fetched.getvalue().strip()  # data-check lines from the fetch, if any
+    fetch_note = "Fetch ok." + (f"\n{checks}\n" if checks else " ")
     details = out.getvalue().strip()
     if code != 0:
-        return False, "stocks update failed at forecast", f"Fetch ok. {details or _last_error()}"
-    return True, "stocks update ok", f"Fetch ok. {details}"
+        return False, "stocks update failed at forecast", f"{fetch_note}{details or _last_error()}"
+    return True, "stocks update ok", f"{fetch_note}{details}"
 
 
 def _last_error() -> str:

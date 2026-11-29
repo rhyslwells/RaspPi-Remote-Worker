@@ -56,6 +56,9 @@ BATCH_PAUSE_S = 2.0       # pause between batches (Yahoo's unofficial limits)
 RUN_HISTORY_DAYS = 90     # collector_runs
 BACKUPS_KEPT = 4          # weekly backups of stocks.db kept in data/backups/
 REBUILD_BACKUPS_KEPT = 3  # copies taken just before a forecast rebuild, kept in data/backups/
+CHECK_JUMP_PCT = 0.20     # data check: a close-to-close move bigger than this is flagged (split or bad data?)
+CHECK_RESTATED_PCT = 0.005  # data check: a re-downloaded close differing from the stored one by more is flagged
+CHECK_GAP_DAYS = 7        # data check: more calendar days than this between bars is flagged
 STALE_BAR_DAYS = 5        # forecast run skips a ticker whose newest daily bar is older than this (calendar days)
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"

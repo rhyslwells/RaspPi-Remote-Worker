@@ -4,6 +4,7 @@ Command line for the stocks collector. Run through scripts/stocks/collect.py:
     python scripts/stocks/collect.py fetch                    # whole watchlist
     python scripts/stocks/collect.py fetch --symbol AAPL SAP  # pick tickers (ticker or Yahoo symbol)
     python scripts/stocks/collect.py fetch --dump AAPL        # print parsed bars, write nothing
+    python scripts/stocks/collect.py check --symbol AAPL      # audit stored bars (read-only)
     python scripts/stocks/collect.py backup                   # copy stocks.db to data/backups/
     python scripts/stocks/collect.py prune                    # trim collector_runs history
 
@@ -19,7 +20,7 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from stocks.collector import config, db, fetch
+from stocks.collector import checks, config, db, fetch
 
 from utils import collector_base as base
 
@@ -66,6 +67,31 @@ def daily_lookback(conn, symbols: list[str]) -> int:
     return min(max(config.DAILY_LOOKBACK_DAYS, gap), config.DAILY_BACKFILL_MAX_DAYS)
 
 
+def _audit(conn, rows: list[dict]) -> list[checks.Issue]:
+    """Check incoming daily bars against what is stored: the bar before them (for jumps) and any overlap
+    (restated closes). Reads only; reports and logs, never blocks the write."""
+    if not rows:
+        return []
+    first = {}
+    for r in rows:
+        first[r["symbol"]] = min(first.get(r["symbol"], r["date"]), r["date"])
+    stored, context = {}, []
+    for sym, day in first.items():
+        prev = conn.execute("SELECT * FROM bars_1d WHERE symbol=? AND date<? ORDER BY date DESC LIMIT 1",
+                            (sym, day)).fetchone()
+        if prev:
+            context.append(dict(prev))
+        for o in conn.execute("SELECT date, close FROM bars_1d WHERE symbol=? AND date>=?", (sym, day)):
+            stored[(sym, o["date"])] = o["close"]
+    issues = checks.check_restated(rows, stored)
+    # Only report on the new bars; the stored bar before them is context for the first jump.
+    issues += [i for i in checks.check_series(context + rows) if i.date >= first[i.symbol]]
+    for line in checks.summary(issues):
+        print("data check:", line)
+        logger.warning("data check: %s", line)
+    return issues
+
+
 def _run_fetch(conn, args) -> int:
     entries = select(args.symbol)
     symbols = [e["yahoo"] for e in entries]
@@ -81,11 +107,13 @@ def _run_fetch(conn, args) -> int:
     if not got_1d:
         raise RuntimeError("no ticker returned any data")
 
+    rows = fetch.rows_1d(bars_1d, tz_by_symbol)
+    _audit(conn, rows)
     with conn:
         db.upsert(conn, "symbols", [
             {k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")} for e in entries
         ])
-        written = db.upsert(conn, "bars_1d", fetch.rows_1d(bars_1d, tz_by_symbol))
+        written = db.upsert(conn, "bars_1d", rows)
     logger.info("fetch: %d/%d tickers with daily bars", len(got_1d), len(symbols))
     return written
 
@@ -100,10 +128,12 @@ def _run_backfill(conn, args) -> int:
     for sym in symbols:
         if sym not in set(bars["symbol"]):
             logger.warning("%s: no daily bars returned, skipped", sym)
+    rows = fetch.rows_1d(bars, {e["yahoo"]: e["tz"] for e in entries})
+    _audit(conn, rows)
     with conn:
         db.upsert(conn, "symbols", [{k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")}
                                     for e in entries])
-        return db.upsert(conn, "bars_1d", fetch.rows_1d(bars, {e["yahoo"]: e["tz"] for e in entries}))
+        return db.upsert(conn, "bars_1d", rows)
 
 
 def _dump(args) -> int:
@@ -119,6 +149,26 @@ def _dump(args) -> int:
         if interval == "1d":
             rows = fetch.rows_1d(df, {entry["yahoo"]: entry["tz"]})
             print("daily keys:", [r["date"] for r in rows])
+    return 0
+
+
+def _run_check(conn, args) -> int:
+    """Audit the stored daily bars (read-only). Raises, so the run is recorded as failed, on a serious issue."""
+    entries = select(args.symbol)
+    serious = 0
+    for e in entries:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM bars_1d WHERE symbol=? ORDER BY date", (e["yahoo"],))]
+        if not rows:
+            print(f"{e['yahoo']}: no daily bars stored")
+            continue
+        issues = checks.check_series(rows)
+        serious += sum(i.serious for i in issues)
+        print(f"{e['yahoo']}: {len(rows)} bars {rows[0]['date']} to {rows[-1]['date']}, "
+              f"{len(issues)} issue(s)" + ("" if issues else ", clean"))
+        for line in checks.summary(issues):
+            print("  ", line)
+    if serious:
+        raise RuntimeError(f"{serious} serious data issue(s); see the output above")
     return 0
 
 
@@ -139,7 +189,8 @@ def _run_backup(conn, args) -> int:
     return 1
 
 
-JOBS = {"fetch": _run_fetch, "backfill": _run_backfill, "prune": _run_prune, "backup": _run_backup}
+JOBS = {"fetch": _run_fetch, "backfill": _run_backfill, "prune": _run_prune, "backup": _run_backup,
+        "check": _run_check}
 
 
 def main(argv=None) -> int:
@@ -151,6 +202,8 @@ def main(argv=None) -> int:
     p_back = sub.add_parser("backfill", help="one-off: load years of daily bars for chosen tickers")
     p_back.add_argument("--symbol", nargs="+", required=True, help="tickers or Yahoo symbols")
     p_back.add_argument("--days", type=int, default=1500, help="how far back to load; Yahoo returns about this many trading days (default 1500)")
+    p_check = sub.add_parser("check", help="audit stored daily bars for splits, bad prices, gaps (read-only)")
+    p_check.add_argument("--symbol", nargs="+", help="only these tickers (default: the whole watchlist)")
     sub.add_parser("backup", help="copy stocks.db to data/backups/")
     sub.add_parser("prune", help="trim collector_runs history")
     args = parser.parse_args(argv)
