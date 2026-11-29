@@ -17,7 +17,7 @@ flowchart LR
     D --> W[dashboard:<br/>Suggestions, Decide,<br/>Models, What if]
 ```
 
-- **Data:** daily bars fetched once a night after the last close. The 5-minute bars are not needed for this and the collector's twice-nightly 5-minute fetch can be trimmed later.
+- **Data:** daily bars only, fetched once a night after the last close (0.19.0). The collector no longer fetches 5-minute bars; the old `bars_5m` table and any rows in it stay, unused.
 - **Models:** trained on daily bars, forecasting 1, 2, 5, 10 and 21 trading days ahead (up to about a month). Suggestions rest on the general trend of the daily data over roughly the last month, not on intraday noise.
 - **Honest scoring:** a model is trained only on days before a cutoff. Forecasts it issues for days after the cutoff are the holdout test, scored as simulated trades net of cost against always-long and naive. The dashboard only calls a model best, or a trade backed, once it has at least 100 scored trades.
 - **Nothing here is financial advice.** It is an experiment to see whether any model beats the naive baseline after costs.
@@ -41,12 +41,12 @@ What was agreed while building this, so it does not have to be re-derived. Each 
 
 | Part | State |
 |------|-------|
-| Collector (daily and 5-minute bars, 21 tickers) | built, committed; **not installed on the Pi**, so no real history is accumulating yet |
-| Schema v3 (`symbols`, `bars_5m`, `bars_1d`, `collector_runs`, `forecasts` with `bar_size`, `forecast_evals`) | built |
+| Collector (daily bars, 21 tickers) | built, committed; **not installed on the Pi**, so no real history is accumulating yet |
+| Schema v4 (`symbols`, `bars_5m` (no longer filled), `bars_1d`, `collector_runs`, `forecasts` with `bar_size`, `forecast_evals`, `champions`, `champion_history`) | built |
 | Dashboard (Suggestions, Decide, What if, Models, Status) | built, run locally only, on real data (AAPL, MSFT, SHEL.L); not served on the Pi; not yet reviewed in a browser |
 | Forecaster and evaluator (`forecast.py`, baseline models) | **built, run locally** on AAPL, MSFT and SHEL.L real daily bars (0.13.0). No timer yet; not on the Pi |
 | Trained models (AutoGluon), training scripts | **not built**; the Pi memory and time check comes first |
-| Nightly timers for the daily-only pipeline, dashboard service | not set up (the installed timer set is still the original twice-nightly fetch) |
+| Nightly timers for the daily-only pipeline, dashboard service | fetch timer is now once a night (22:15 UK); a forecaster timer is not set up; nothing re-installed on the Pi yet |
 
 Two exploration notebooks sit beside the dashboard (Marimo tab, [docs/notebooks.md](notebooks.md)): `stocks_predictability` asks whether the daily closes hold any signal worth forecasting, and `stocks_sample_size` shows how many independent trades it takes to tell an edge from luck. Run them before building trained models.
 
@@ -71,9 +71,9 @@ python scripts/stocks/collect.py prune                    # trim run history
 
 ## Data
 
-`stocks.db` (WAL, schema v3): `bars_5m` (UTC bar start), `bars_1d` (exchange-local trading day), `symbols` (ticker, exchange, currency; feeds the dashboard ticker picker), `collector_runs`, and the two tables the forecaster and evaluator will fill: `forecasts` (append-only; one row per stock, model, issue time and horizon, with `bar_size` `5m` or `1d`, median, q10, q90, chance of a rise and a long, short or no-trade call) and `forecast_evals` (one scored simulated trade per forecast once its target has passed). History is loaded once per ticker with `collect.py backfill`; after that each `fetch` only asks for daily bars back to that ticker's newest stored bar (at least 10 days, at most 1500), so missed nights fill themselves in. Yahoo only keeps about 60 days of 5m history, so the history builds up over time; each run re-fetches the last 5 days. Daily bars are what the multi-day models need, and the install-day order matters: every night the timers are not running is a day of history lost.
+`stocks.db` (WAL, schema v4): `bars_5m` (UTC bar start; no longer filled), `bars_1d` (exchange-local trading day), `symbols` (ticker, exchange, currency; feeds the dashboard ticker picker), `collector_runs`, and the two tables the forecaster and evaluator will fill: `forecasts` (append-only; one row per stock, model, issue time and horizon, with `bar_size` `5m` or `1d`, median, q10, q90, chance of a rise and a long, short or no-trade call) and `forecast_evals` (one scored simulated trade per forecast once its target has passed). History is loaded once per ticker with `collect.py backfill`; after that each `fetch` only asks for daily bars back to that ticker's newest stored bar (at least 10 days, at most 1500), so missed nights fill themselves in. Yahoo only keeps about 60 days of 5m history, so the history builds up over time; each run re-fetches the last 5 days. Daily bars are what the multi-day models need, and the install-day order matters: every night the timers are not running is a day of history lost.
 
-Timers: `stocks-fetch` Mon-Fri 17:15 and 22:15 UK, `stocks-backup` Sundays 04:00 (newest 4 kept), `stocks-prune` Sundays 04:30.
+Timers: `stocks-fetch` Mon-Fri 22:15 UK (daily bars only; one run fills every day missed since the newest stored bar), `stocks-backup` Sundays 04:00 (newest 4 kept), `stocks-prune` Sundays 04:30.
 
 ## Local dashboard
 
@@ -121,3 +121,11 @@ After the timers, `pi_sync` with action `install_stocks_dashboard` (or `bash scr
 ### Deep links and phones
 
 Pages accept query strings: `/decide?symbol=AAPL&horizon=1d:5&model=naive` (Decide; `symbol` takes `AAPL` or `SHEL.L`) and `/?horizon=1d:5` (Suggestions, the home page; always the winner). Unknown values are ignored and your last choices stay. Pages are ordered Suggestions, Decide, What if, Models, Status. On a phone-width screen (about 390 px) the navbar collapses to a menu button, the selectors sit behind a one-line button that shows the current choices, Decide shows the trade idea first, and Suggestions and the Decide history show one card per row instead of a table; each Suggestions card links to Decide for that stock.
+
+### One model per stock (0.19.0)
+
+Each stock gets its own assigned model for each hold length, so one model need not suit every stock. After every `forecast.py` run, `forecaster/champions.py` ranks the models on that stock over the last `CHAMPION_STOCK_WINDOW_DAYS` (120) days. A real (non-naive) model qualifies with at least `CHAMPION_STOCK_MIN_SAMPLE` (30) scored trades, a positive average after costs, and a lead over always-long and naive on that stock. The sitting model keeps the title unless a challenger beats its average by `CHAMPION_MARGIN` (20%), so it does not flip on noise. If nobody qualifies the assignment is cleared. The result is stored in `champions`, and every change is appended to `champion_history`, so there is a record of who held the title and when.
+
+Suggestions use each stock's own model; Decide and What if use it when their Model box says Winner (auto). A stock with no assignment falls back to the pooled winner above, and with neither it is left out and listed as having no model. The Models page shows the assignment per stock. Per-stock samples are small (about 40 trades per hold length in 120 days), so an assignment is a candidate to re-test, not a result.
+
+No models are kept between runs: the baselines (naive, drift_60, momentum_20) hold no fitted state, so there is nothing to retain, and forecasts (not model files) are what is stored. When a trained model arrives, refit it per stock on a recent window and keep only the forecasts.

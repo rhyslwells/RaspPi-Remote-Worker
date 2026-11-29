@@ -8,11 +8,6 @@ from dash import Input, Output, State, dcc, html
 from stocks.collector import config
 from stocks.dashboard import queries
 
-DISCLAIMER = (
-    "An experiment, not financial advice. Forecasts are model output with no guarantee, "
-    "simulated trades ignore slippage, tax and your own circumstances, and past results do not "
-    "predict future ones."
-)
 OVERLAP_NOTE = (
     "Forecasts issued closer together than their horizon overlap, so the effective number of "
     "independent samples is smaller than the count shown."
@@ -121,8 +116,15 @@ def model_label(value) -> str:
     return "Winner" if value == queries.AUTO_MODEL else str(value)
 
 
-def model_note(model, is_auto: bool, horizon: str):
+def model_note(model, is_auto: bool, horizon: str, symbol=None):
     """One line saying which model the page is using and, for the winner, why."""
+    mine = queries.stock_champions(horizon).get(symbol) if is_auto and horizon and symbol else None
+    if mine:
+        return html.Div([html.Strong(mine["model"]), f" is this stock's assigned model for {queries.horizon_label(horizon)}: "
+                         f"{money(mine['mean_pnl'] * config.STAKE_GBP, 3)} net per £{config.STAKE_GBP:g} trade over "
+                         f"{mine['n_trades']} trades in the last {config.CHAMPION_STOCK_WINDOW_DAYS} days, holding the "
+                         f"title since {mine['since'][:10]}. ", dcc.Link("Compare models", href="/models")],
+                        className="small text-muted mb-2")
     c = queries.champion(horizon) if is_auto and horizon else None
     if not is_auto:
         return html.Div([html.Strong(model), " (chosen by you). ", dcc.Link("Compare models", href="/models"), "."],

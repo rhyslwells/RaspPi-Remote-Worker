@@ -86,7 +86,6 @@ def serve_layout():
             dcc.Interval(id="tick", interval=60_000),
             _navbar(),
             dbc.Container(body, fluid=True),
-            dbc.Container(html.Div(components.DISCLAIMER, className="footer"), fluid=True),
         ]
     )
 

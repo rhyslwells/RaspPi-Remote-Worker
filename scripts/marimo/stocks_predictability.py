@@ -164,7 +164,7 @@ def _(mo, problem, rows, symbol):
         verdict = mo.callout(
             mo.md(
                 _text + "\n\nWith 5 hold lengths checked per stock, about one will cross the 5% line by luck, "
-                "so a single hit proves little. Not financial advice."
+                "so a single hit proves little."
             ),
             kind="info",
         )

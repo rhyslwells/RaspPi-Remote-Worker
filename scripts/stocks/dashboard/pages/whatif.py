@@ -59,7 +59,7 @@ def body(sym, model, horizon, stake, frame, _marker):
     if not horizon:
         return components.empty("No forecasts in the database yet, so there is nothing to replay. "
                                 "Run stocks_forecast (run or backtest) to create forecasts.")
-    model, auto = queries.resolve_model(model, horizon)
+    model, auto = queries.resolve_model(model, horizon, None if sym == ALL else sym)
     if not model:
         return components.empty("No model chosen.") if not auto else html.Div(components.model_note(None, True, horizon))
     if not stake or stake <= 0:

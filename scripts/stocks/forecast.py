@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from stocks.collector import db  # noqa: E402
 from stocks.collector.cli import select  # noqa: E402
-from stocks.forecaster import engine  # noqa: E402
+from stocks.forecaster import champions, engine  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -42,6 +42,7 @@ def main(argv=None) -> int:
         out, error = {}, None
         try:
             out = engine.run(conn, select(args.symbol), getattr(args, "holdout_days", 1), args.rebuild)
+            out["champions"] = champions.assign(conn)  # re-rank each stock's model on the new scores
         except Exception as exc:  # recorded in collector_runs like the collector's jobs
             error = f"{type(exc).__name__}: {exc}"
             logging.error("forecast %s failed: %s", args.job, error)
@@ -52,6 +53,7 @@ def main(argv=None) -> int:
     if error:
         return 1
     print(f"{args.job}: issued {out['issued']}, scored {out['scored']}, cleared {out['cleared']}"
+          + f", model assignments changed {out['champions']['changed']} (now {out['champions']['assigned']})"
           + (f", too little history for {', '.join(out['short_history'])}" if out["short_history"] else ""))
     return 0
 

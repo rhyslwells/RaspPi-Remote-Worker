@@ -2,11 +2,22 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.19.0 - 2026-11-29
+
+Daily prices only, and one assigned model per stock. **Schema v4** and a **timer change**: after pulling, run `pi_sync` (dependencies is not needed; install_stocks re-installs the changed fetch timer), and update every checkout of the repo that reads `stocks.db` (older code refuses a v4 file with "schema v4, code only knows v3").
+
+- **Daily-only collector.** `collect.py fetch` no longer downloads 5-minute bars (`BAR_INTERVAL` and `FETCH_LOOKBACK_DAYS` removed, `fetch.rows_5m` is now unused). `stocks-fetch.timer` runs once a night, Mon-Fri 22:15 UK, instead of 17:15 and 22:15; each run asks for every daily bar missing since the newest stored, so a missed night heals itself. The Status page counts daily bars, and Decide's no-forecast view shows the daily trend instead of the 5-minute chart. Existing `bars_5m` rows are left alone.
+- **One model per stock and hold length.** New tables `champions` and `champion_history` (migration 4, additive). `forecast.py` re-ranks after every run (`forecaster/champions.py`): per stock, a real model needs 30 scored trades in 120 days, a positive average after costs and a lead over always-long and naive; the sitting model keeps the title unless beaten by 20%; nobody qualifying clears it. Suggestions use each stock's own model, falling back to the pooled winner, and list stocks with neither. Decide and What if use it for Winner (auto). The Models page has an "Assigned model per stock" table. Constants: `CHAMPION_STOCK_WINDOW_DAYS`, `CHAMPION_STOCK_MIN_SAMPLE`.
+- **No model retention** needed: the baselines hold no fitted state. Noted in `docs/stocks.md` for when a trained model arrives.
+- `tests/test_stocks_champions.py` (5 tests): assignment, qualification rules, stickiness, vacating, window.
+- Checked: pytest (40 passed); ran the migration and `forecast.py run` on the local real database (6 assignments for AAPL, MSFT, SHEL.L); called every dashboard page's callback on it without error. Not checked: in a browser, or on the Pi (nothing installed or run there). The assignments come from a 120-day backtest, so treat them as candidates.
+
 ## 0.18.3 - 2026-11-29
 
 Demo data removed; the dashboards use real data only. Nothing to install or restart on the Pi (these are laptop-side files).
 
 - **Removed** `scripts/stocks/seed_demo.py` and `scripts/grid/seed_demo.py`, the "DEMO DATA" banner on the stocks dashboard, and `--demo` / `--reseed` from `tools/dev.py`. `python tools/dev.py stocks|grid` always reads the real database (and says so when it is missing). Empty-state messages now point at `stocks_forecast` / the collector instead of `--demo`.
+- The "An experiment, not financial advice..." footer on the stocks dashboard and the "Not financial advice" line in `stocks_predictability` are removed (known).
 - Docs updated (`docs/stocks.md`, `docs/grid.md`, `docs/notebooks.md`, repository structure).
 - Real data for the stocks subset (AAPL, MSFT, SHEL.L): about six years of daily bars were already in the local `data/stocks.db`; this refreshed them to the latest close (`collect.py fetch`) and `forecast.py run` found nothing new to issue. The dashboard imports and lists the three stocks with all five hold lengths.
 - Checked: pytest (35 passed). Not checked: the dashboard in a browser. The Pi still has no stocks data (nothing was installed or run there).

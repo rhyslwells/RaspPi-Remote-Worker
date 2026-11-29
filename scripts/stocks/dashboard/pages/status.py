@@ -37,7 +37,7 @@ def body(_marker, _n):
     return html.Div([
         dbc.Row(tiles),
         html.H5("Bars per stock"),
-        _t(["Ticker", "Exchange", "5m bars", "First bar (UTC)", "Last bar (UTC)"], cover),
+        _t(["Ticker", "Exchange", "Daily bars", "First bar", "Last bar"], cover),
         html.H5("Models and versions", className="mt-3"),
         _t(["Model", "Version", "Forecasts", "Last issued (UTC)"], versions) if versions
         else components.empty("No forecasts yet."),

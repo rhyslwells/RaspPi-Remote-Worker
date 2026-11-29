@@ -14,7 +14,7 @@ DASHBOARD = "/status"  # page on the stocks dashboard that shows what this colle
 TIMEOUT_S = 900
 DESCRIPTION = (
     "Runs the stocks collector now, the same command the timers use. Fetch downloads the "
-    "latest 5-minute and daily bars from Yahoo Finance for the watchlist, or only the "
+    "latest daily bars from Yahoo Finance for the watchlist, or only the "
     "tickers you list, and only asks for the bars missing since the newest one stored, so it brings a ticker "
     "up to date. "
     "Backfill is the one-off history load for a ticker (years of daily bars). Backup copies the stocks database. "

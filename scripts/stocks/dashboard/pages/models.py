@@ -40,6 +40,15 @@ def _table(rows, first_col, first_key):
     return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
 
 
+def _assigned_table(rows):
+    head = html.Thead(html.Tr([html.Th(h) for h in ("Stock", "Assigned model", "Since", "Trades", "Net per trade")]))
+    body = [html.Tr([html.Td(r["ticker"]),
+                     html.Td(r["model"] or html.Span("none yet (uses the overall winner)", className="text-muted")),
+                     html.Td((r["since"] or "")[:10]), html.Td(r["n_trades"] if r["model"] else ""),
+                     html.Td(components.pct(r["mean_pnl"], 2) if r["model"] else "")]) for r in rows]
+    return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
+
+
 @dash.callback(Output("md-body", "children"), Input("m-horizon", "value"), Input("m-model", "value"),
                Input("latest", "data"))
 def body(horizon, model, _marker):
@@ -93,4 +102,13 @@ def body(horizon, model, _marker):
         _table(board, "Model", "model"),
         html.H5(f"{model} by stock", className="mt-4") if per else None,
         _table(per, "Stock", "symbol") if per else None,
+        html.H5(f"Assigned model per stock, {queries.horizon_label(horizon)}", className="mt-4"),
+        components.info(
+            "Each stock gets its own best model: over the last "
+            f"{config.CHAMPION_STOCK_WINDOW_DAYS} days it needs at least {config.CHAMPION_STOCK_MIN_SAMPLE} scored trades, "
+            "a positive average after costs, and a lead over always-long and naive on that stock. It keeps the title "
+            f"unless a challenger beats it by {config.CHAMPION_MARGIN:.0%}. The ranking is redone after every forecaster "
+            "run and every change is logged. A stock with no assigned model uses the overall winner above.",
+            "How models are assigned"),
+        _assigned_table(queries.champion_table(horizon)),
     ])

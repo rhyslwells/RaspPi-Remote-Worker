@@ -9,6 +9,7 @@ functions with no SQL.
 
 import math
 import shutil
+import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -115,10 +116,9 @@ def data_marker() -> str:
 
 def freshness() -> dict:
     with _conn() as c:
-        last_5m = c.execute("SELECT max(ts) FROM bars_5m").fetchone()[0]
         # Daily bars carry a local date, not a time; take 21:00 UTC (after every watchlist close) on that day.
         last_day = c.execute("SELECT max(date) FROM bars_1d").fetchone()[0]
-        last_bar = max(filter(None, [last_5m, last_day and f"{last_day}T21:00:00Z"]), default=None)
+        last_bar = f"{last_day}T21:00:00Z" if last_day else None
         last_fc = c.execute("SELECT max(issued_at) FROM forecasts").fetchone()[0]
         jobs = {
             r["job"]: r["finished_at"]
@@ -367,20 +367,52 @@ def champion(horizon: str):
             "narrow": bool(runner is not None and top["mean_pnl"] < runner["mean_pnl"] * (1 + config.CHAMPION_MARGIN))}
 
 
-def best_model(horizon: str):
-    """Name of the winning model for the horizon, or None (see champion)."""
+def stock_champions(horizon: str) -> dict:
+    """{yahoo symbol: row} of the models assigned to each stock for this hold length (champions table).
+    Empty for a database from before schema v4, or before the forecaster has assigned anything."""
+    size, n = parse_horizon(horizon)
+    try:
+        with _conn() as c:
+            rows = c.execute("SELECT * FROM champions WHERE bar_size=? AND horizon_bars=?", (size, n)).fetchall()
+    except sqlite3.OperationalError:
+        return {}
+    return {r["symbol"]: dict(r) for r in rows}
+
+
+def best_model(horizon: str, symbol=None):
+    """
+    The model to use for a hold length. With a ``symbol``, that stock's assigned model if it has one
+    (see forecaster/champions.py), otherwise the pooled winner (see champion), otherwise None.
+    """
+    if symbol:
+        mine = stock_champions(horizon).get(symbol)
+        if mine:
+            return mine["model"]
     c = champion(horizon)
     return c["model"] if c else None
 
 
-def resolve_model(value, horizon):
+def resolve_model(value, horizon, symbol=None):
     """
-    Turn the dropdown value into (model name or None, is_auto). "Winner (auto)" becomes the current
-    winner for the hold length, None if there is none yet; a named model is used as chosen.
+    Turn the dropdown value into (model name or None, is_auto). "Winner (auto)" becomes the stock's
+    assigned model (or the pooled winner) for the hold length, None if there is none yet; a named
+    model is used as chosen.
     """
     if value == AUTO_MODEL:
-        return (best_model(horizon) if horizon else None), True
+        return (best_model(horizon, symbol) if horizon else None), True
     return value, False
+
+
+def champion_table(horizon: str) -> list:
+    """One row per stock for the Models page: its assigned model (or None), since when, and its numbers."""
+    mine = stock_champions(horizon)
+    out = []
+    for s in symbols():
+        row = mine.get(s["yahoo"])
+        out.append({"ticker": s["ticker"], "model": row["model"] if row else None,
+                    "since": row["since"] if row else None, "n_trades": row["n_trades"] if row else None,
+                    "mean_pnl": row["mean_pnl"] if row else None})
+    return out
 
 
 def per_symbol_table(model: str, horizon: str) -> list:
@@ -398,8 +430,8 @@ def bar_coverage() -> list:
     """Per ticker: bar count, first and last bar."""
     with _conn() as c:
         rows = c.execute(
-            "SELECT s.yahoo, s.ticker, s.exchange, s.currency, count(b.ts) AS n, min(b.ts) AS first_ts, "
-            "max(b.ts) AS last_ts FROM symbols s LEFT JOIN bars_5m b ON b.symbol = s.yahoo "
+            "SELECT s.yahoo, s.ticker, s.exchange, s.currency, count(b.date) AS n, min(b.date) AS first_ts, "
+            "max(b.date) AS last_ts FROM symbols s LEFT JOIN bars_1d b ON b.symbol = s.yahoo "
             "GROUP BY s.yahoo ORDER BY s.ticker"
         ).fetchall()
     return [dict(r) for r in rows]
@@ -490,27 +522,42 @@ def trade_idea(fc: dict, stake: float = None):
     }
 
 
-def suggestions(model: str, horizon: str, stake: float = None) -> dict:
+def suggestions(model, horizon: str, stake: float = None) -> dict:
     """
-    Upcoming trade ideas across every stock: each stock's latest forecast for this model and
-    horizon, if it has not been scored yet and its target time is still ahead. Returns
-    {"trades": [...best expected profit first], "no_trade": [tickers]}; each trade row
-    carries the forecast, the stock's details and its trade idea.
+    Upcoming trade ideas across every stock: each stock's latest forecast, if it has not been scored
+    yet and its target time is still ahead. With a ``model`` every stock uses that model; with None
+    each stock uses its own assigned model (falling back to the pooled winner), and a stock with
+    neither is left out and listed under "unassigned". Returns {"trades": [...best expected profit
+    first], "no_trade": [tickers], "unassigned": [tickers]}; each trade row carries the forecast,
+    the stock's details and its trade idea.
     """
     size, n = parse_horizon(horizon)
     now = _utc_now().strftime(FMT)
     with _conn() as c:
         rows = c.execute(
             "SELECT f.* FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
-            "WHERE f.model=? AND f.bar_size=? AND f.horizon_bars=? AND e.forecast_id IS NULL AND f.target_ts > ? "
+            "WHERE (? IS NULL OR f.model = ?) AND f.bar_size=? AND f.horizon_bars=? AND e.forecast_id IS NULL "
+            "AND f.target_ts > ? "
             "AND f.issued_at = (SELECT max(f2.issued_at) FROM forecasts f2 WHERE f2.symbol = f.symbol "
             "AND f2.model = f.model AND f2.bar_size = f.bar_size AND f2.horizon_bars = f.horizon_bars)",
-            (model, size, n, now),
+            (model, model, size, n, now),
         ).fetchall()
     info = {s["yahoo"]: s for s in symbols()}
+    want, unassigned = {}, []
+    if model is None:
+        pooled = best_model(horizon)
+        mine = stock_champions(horizon)
+        for yahoo, s in info.items():
+            m = mine[yahoo]["model"] if yahoo in mine else pooled
+            if m:
+                want[yahoo] = m
+            else:
+                unassigned.append(s["ticker"])
     trades, no_trade = [], []
     for r in rows:
         fc = dict(r)
+        if model is None and want.get(fc["symbol"]) != fc["model"]:
+            continue
         sym = info.get(fc["symbol"], {"yahoo": fc["symbol"], "ticker": fc["symbol"], "exchange": "",
                                       "currency": "", "tz": "UTC"})
         idea = trade_idea(fc, stake)
@@ -520,7 +567,7 @@ def suggestions(model: str, horizon: str, stake: float = None) -> dict:
         expected = idea["cases"][1]["pnl"] if len(idea["cases"]) > 1 else None
         trades.append({"fc": fc, "sym": sym, "idea": idea, "expected": expected})
     trades.sort(key=lambda t: (t["expected"] is None, -(t["expected"] or 0)))
-    return {"trades": trades, "no_trade": sorted(no_trade)}
+    return {"trades": trades, "no_trade": sorted(no_trade), "unassigned": sorted(unassigned)}
 
 
 def verdict(fc, rec: dict) -> dict:

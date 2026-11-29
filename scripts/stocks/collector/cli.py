@@ -72,26 +72,22 @@ def _run_fetch(conn, args) -> int:
     symbols = [e["yahoo"] for e in entries]
     tz_by_symbol = {e["yahoo"]: e["tz"] for e in entries}
 
-    bars_5m = fetch.get_bars(symbols, config.BAR_INTERVAL, config.FETCH_LOOKBACK_DAYS)
+    # Daily bars only: the pipeline holds for days, so 5-minute bars are no longer fetched.
     bars_1d = fetch.get_bars(symbols, "1d", daily_lookback(conn, symbols))
 
-    got_5m, got_1d = set(bars_5m["symbol"]), set(bars_1d["symbol"])
+    got_1d = set(bars_1d["symbol"])
     for sym in symbols:
-        if sym not in got_5m:
-            logger.warning("%s: no 5m bars returned, skipped", sym)
         if sym not in got_1d:
             logger.warning("%s: no daily bars returned, skipped", sym)
-    if not (got_5m or got_1d):
+    if not got_1d:
         raise RuntimeError("no ticker returned any data")
 
     with conn:
         db.upsert(conn, "symbols", [
             {k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")} for e in entries
         ])
-        written = db.upsert(conn, "bars_5m", fetch.rows_5m(bars_5m))
-        written += db.upsert(conn, "bars_1d", fetch.rows_1d(bars_1d, tz_by_symbol))
-    logger.info("fetch: %d/%d tickers with 5m bars, %d/%d with daily bars",
-                len(got_5m), len(symbols), len(got_1d), len(symbols))
+        written = db.upsert(conn, "bars_1d", fetch.rows_1d(bars_1d, tz_by_symbol))
+    logger.info("fetch: %d/%d tickers with daily bars", len(got_1d), len(symbols))
     return written
 
 
@@ -114,7 +110,7 @@ def _run_backfill(conn, args) -> int:
 def _dump(args) -> int:
     """Print what the parser produced for one ticker. Writes nothing."""
     entry = select([args.dump])[0]
-    for interval, days in ((config.BAR_INTERVAL, 2), ("1d", 5)):
+    for interval, days in (("1d", 5),):
         df = fetch.get_bars([entry["yahoo"]], interval, days)
         print(f"\n{entry['yahoo']} {interval} ({entry['exchange']}, {entry['currency']}, "
               f"exchange tz {entry['tz']}): {len(df)} bars, stored as UTC")
@@ -159,7 +155,7 @@ JOBS = {"fetch": _run_fetch, "backfill": _run_backfill, "prune": _run_prune, "ba
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Stocks bar collector")
     sub = parser.add_subparsers(dest="job", required=True)
-    p_fetch = sub.add_parser("fetch", help="download 5m and daily bars")
+    p_fetch = sub.add_parser("fetch", help="download daily bars (only the ones missing since the newest stored)")
     p_fetch.add_argument("--symbol", nargs="+", help="only these tickers (ticker or Yahoo symbol)")
     p_fetch.add_argument("--dump", metavar="SYMBOL", help="print parsed bars for one ticker, write nothing")
     p_back = sub.add_parser("backfill", help="one-off: load years of daily bars for chosen tickers")

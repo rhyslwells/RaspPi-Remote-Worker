@@ -104,6 +104,31 @@ MIGRATIONS = [
     ALTER TABLE forecasts ADD COLUMN bar_size TEXT NOT NULL DEFAULT '5m';
     CREATE INDEX idx_forecasts_barsize ON forecasts (bar_size, horizon_bars);
     """,
+    # 4: one assigned model per stock and hold length (written by forecaster/champions.py after each
+    # forecaster run) and an append-only log of who held the title and when. model NULL in the log
+    # means the title was vacated (nobody qualified any more).
+    """
+    CREATE TABLE champions (
+        symbol       TEXT NOT NULL,
+        bar_size     TEXT NOT NULL,
+        horizon_bars INTEGER NOT NULL,
+        model        TEXT NOT NULL,
+        since        TEXT NOT NULL,      -- UTC, when this model took the title
+        assigned_at  TEXT NOT NULL,      -- UTC, last time the ranking confirmed it
+        mean_pnl     REAL,               -- net profit per trade as a share of the stake, over the window
+        n_trades     INTEGER,
+        PRIMARY KEY (symbol, bar_size, horizon_bars)
+    );
+    CREATE TABLE champion_history (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        symbol         TEXT NOT NULL,
+        bar_size       TEXT NOT NULL,
+        horizon_bars   INTEGER NOT NULL,
+        model          TEXT,
+        previous_model TEXT,
+        changed_at     TEXT NOT NULL
+    );
+    """,
 ]
 
 

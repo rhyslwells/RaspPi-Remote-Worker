@@ -73,33 +73,32 @@ def body(horizon, stake, min_conf, _marker):
     if not horizon:
         return components.empty("No forecasts in the database yet, so there are no suggestions. "
                                 "Run stocks_forecast (run or backtest) to create forecasts.")
-    model, auto = queries.resolve_model(queries.AUTO_MODEL, horizon)  # suggestions only ever use the winner
-    if not model:
-        return html.Div(components.model_note(None, True, horizon))
     stake = float(stake) if stake and stake > 0 else 100.0
     daily = queries.is_daily(horizon)
-    result = queries.suggestions(model, horizon, stake)
-    rec = queries.track_record(None, model, horizon)
-    trades = [t for t in result["trades"] if (t["idea"]["p_win"] or 0) >= (min_conf or 0)]
+    result = queries.suggestions(None, horizon, stake)  # each stock uses its own assigned model
+    records = {}  # pooled track record per model, for the evidence badge
 
-    note = components.model_note(model, auto, horizon)
-    banner = dbc.Alert(
-        [html.Strong(f"{model}, hold for {queries.horizon_label(horizon)}: "),
-         f"{rec['n_trades']} scored trades so far across all stocks, hit rate {components.pct(rec['hit_rate'], 0)}, "
-         f"net {components.money(rec['mean_pnl'], 3)} per £{config.STAKE_GBP:g} trade. ",
-         "Enough to judge. " if rec["n_trades"] >= config.MIN_SAMPLE else
-         f"Fewer than {config.MIN_SAMPLE} scored trades, so treat these as unproven. ",
-         dcc.Link("Compare models", href="/models"), "."],
-        color="success" if rec["n_trades"] >= config.MIN_SAMPLE and (rec["mean_pnl"] or 0) > 0 else "warning",
-        className="py-2 mt-2",
-    )
+    def _rec(m):
+        if m not in records:
+            records[m] = queries.track_record(None, m, horizon)
+        return records[m]
+
+    trades = [t for t in result["trades"] if (t["idea"]["p_win"] or 0) >= (min_conf or 0)]
+    note = html.Div(
+        [f"Each stock uses its own best model for a {queries.horizon_label(horizon)} hold, re-ranked after every "
+         "forecaster run (a stock with no assigned model uses the overall winner; with neither it is left out). ",
+         dcc.Link("Assignments", href="/models"), "."],
+        className="small text-muted mb-2")
+    unassigned = (html.Div(["No model yet (nothing suggested): ", ", ".join(result["unassigned"])],
+                           className="small text-muted mt-2") if result["unassigned"] else None)
     if not result["trades"] and not result["no_trade"]:
-        return html.Div([note, banner, components.empty(
-            "No upcoming forecasts for this model and hold length: every forecast has already reached its "
-            "target time or been scored. New ones appear when the forecaster next runs.")])
+        return html.Div([note, components.empty(
+            "No upcoming forecasts from an assigned model for this hold length. A model has to earn the title on "
+            "a stock (see Models), and forecasts have to still be ahead of their target time. New ones appear "
+            "when the forecaster next runs."), unassigned])
 
     head = html.Thead(html.Tr([html.Th(h) for h in (
-        "#", "Stock", "Action", "Entry", "Sell by", "Chance of gain", "Expected move",
+        "#", "Stock", "Model", "Action", "Entry", "Sell by", "Chance of gain", "Expected move",
         f"Expected profit (£{stake:g})", "Worst to best case", "Evidence")]))
     body_rows, cards = [], []
     for i, t in enumerate(trades, 1):
@@ -107,7 +106,7 @@ def body(horizon, stake, min_conf, _marker):
         cases = idea["cases"]
         exp = t["expected"]
         move = (fc["pred_close"] / fc["last_close"] - 1) * 100
-        v = queries.verdict(fc, rec)
+        v = queries.verdict(fc, _rec(fc["model"]))
         cards.append(dbc.Card(dbc.CardBody([
             html.Div([html.Span([html.Strong(sym["ticker"]),
                                  html.Span(f" {sym['exchange']}", className="text-muted small ms-1"),
@@ -116,17 +115,18 @@ def body(horizon, stake, min_conf, _marker):
                       html.Span(components.money(exp), className="fc-big "
                                 + ("text-success" if (exp or 0) > 0 else "text-danger"))], className="fc-head"),
             html.Div(f"{idea['action'].capitalize()} at {idea['entry']:,.2f} {sym['currency']}, "
-                     f"sell by {_when(queries.to_local(fc['target_ts'], sym['tz']), daily)}"),
+                     f"sell by {_when(queries.to_local(fc['target_ts'], sym['tz']), daily)} ({fc['model']})"),
             html.Div(f"{components.pct(idea['p_win'], 0)} chance of gain, expected move {move:+.2f}%"
                      + (f", {components.money(cases[2]['pnl'])} to {components.money(cases[0]['pnl'])}"
                         if len(cases) == 3 else ""), className="small text-muted"),
             html.Div([dbc.Badge(v["label"].split(": ")[-1] if ": " in v["label"] else v["label"], color=v["colour"]),
-                      dcc.Link("Details ›", href=f"/decide?symbol={sym['yahoo']}&horizon={horizon}" + ("" if auto else f"&model={model}"),
+                      dcc.Link("Details ›", href=f"/decide?symbol={sym['yahoo']}&horizon={horizon}",
                                className="small")], className="fc-foot"),
         ]), className="mb-2 fc-card"))
         body_rows.append(html.Tr([
             html.Td(str(i)),
             html.Td([html.Strong(sym["ticker"]), html.Span(f" {sym['exchange']}", className="text-muted small")]),
+            html.Td(fc["model"]),
             html.Td(dbc.Badge(idea["action"], color="success" if idea["sign"] == 1 else "danger")),
             html.Td(f"{idea['entry']:,.2f} {sym['currency']}"),
             html.Td(_when(queries.to_local(fc["target_ts"], sym["tz"]), daily)),
@@ -145,17 +145,17 @@ def body(horizon, stake, min_conf, _marker):
     skipped = len(result["trades"]) - len(trades)
     return html.Div([
         note,
-        banner,
         html.H5(f"Upcoming trade ideas ({len(trades)})", className="mt-3"),
         components.info(
             "Each stock's latest forecast that has not reached its target time yet, as a trade: open at the price "
             "when it was issued, close by the date shown. Best expected profit first, after "
             f"{config.COST_BPS:g} bps cost. Chance of gain is the model's own probability, not a guarantee. "
-            "Evidence compares the model's overall track record with the always-long baseline (see Models). "
+            "Evidence compares the assigned model's overall track record with the always-long baseline (see Models). "
             "Open Decide for one stock's chart and detail.", "How to read this"),
         table,
         html.Div(f"{skipped} idea(s) hidden by the confidence filter.", className="small text-muted")
         if skipped else None,
         html.Div(["No trade suggested: ", ", ".join(result["no_trade"])], className="small text-muted mt-2")
         if result["no_trade"] else None,
+        unassigned,
     ])

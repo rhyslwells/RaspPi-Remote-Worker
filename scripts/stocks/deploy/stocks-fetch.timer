@@ -1,12 +1,11 @@
 [Unit]
-Description=Fetch stock bars after the LSE/Xetra close and after the US close
+Description=Fetch daily stock bars once a night, after every watchlist exchange has closed
 
 [Timer]
 # Pi timezone must be Europe/London. LSE and Xetra close by 16:30 UK; NYSE,
 # NASDAQ and TSX close 20:00 or 21:00 UK depending on the US/UK clock change
-# weeks, so 22:15 is always after. Each run re-fetches the last 5 days, so a
-# missed run is filled in by the next one.
-OnCalendar=Mon..Fri *-*-* 17:15:00
+# weeks, so 22:15 is always after. Each run asks for every daily bar missing
+# since the newest one stored, so a missed night is filled in by the next run.
 OnCalendar=Mon..Fri *-*-* 22:15:00
 RandomizedDelaySec=60
 Persistent=true

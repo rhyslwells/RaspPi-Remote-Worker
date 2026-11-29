@@ -259,15 +259,13 @@ def from_link(search):
 )
 def body(sym, model, horizon, stake, trend_days, _marker):
     stake = float(stake) if stake and stake > 0 else float(config.STAKE_GBP)
-    model, auto = queries.resolve_model(model, horizon)
+    model, auto = queries.resolve_model(model, horizon, sym)
     if sym and not (model and horizon):
         # Bars exist but no forecasts (or no winning model) yet: still show the price chart.
         return html.Div([
-            components.model_note(None, True, horizon) if auto and horizon else
+            components.model_note(None, True, horizon, sym) if auto and horizon else
             components.empty("No forecasts in the database yet; they start with the forecaster. "
                              "Run stocks_forecast (run or backtest) to create forecasts."),
-            html.H5(f"{queries.symbol_info(sym)['ticker']}: recent prices"),
-            dash.dcc.Graph(figure=_chart(sym, None), config={"displayModeBar": False}),
             *_trend_section(sym, trend_days),
         ])
     if not sym:
@@ -308,7 +306,7 @@ def body(sym, model, horizon, stake, trend_days, _marker):
     ]
     return html.Div(
         [
-            components.model_note(model, auto, horizon),
+            components.model_note(model, auto, horizon, sym),
             verdict_card,
             # The answer first: what to do, when, how likely and for how much.
             html.H5(f"Trade idea for £{stake:g}") if fc else None,
