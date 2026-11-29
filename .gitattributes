@@ -1,4 +1,18 @@
-# Files that run on the Pi must keep LF endings, or bash and systemd choke on the CR.
+# Every text file is stored with LF and checked out with LF on every machine, so an edit on
+# Windows never shows up as a whole-file diff, and bash and systemd on the Pi never see a CR.
+* text=auto eol=lf
+
+# Files that run on the Pi: always text, always LF, whatever git's detection says.
 *.sh text eol=lf
 *.service text eol=lf
 *.timer text eol=lf
+
+# Binary: never converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.db binary
+*.zip binary

@@ -33,7 +33,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                 ),
                 html.Div(
                     [html.Label("Trend window", className="small text-muted me-2 mb-0"),
-                     dcc.Dropdown(id="dc-trend", options=[{"label": l, "value": d} for l, d in TRENDS],
+                     dcc.Dropdown(id="dc-trend", options=[{"label": name, "value": d} for name, d in TRENDS],
                                   value=90, clearable=False, persistence=True, persistence_type="local",
                                   className="control-box")],
                     className="ctl d-flex align-items-center mb-2 ms-md-4",

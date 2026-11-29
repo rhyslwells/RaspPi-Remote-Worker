@@ -101,7 +101,7 @@ It replaces the System Health tab and chart the Sheet used to have.
 
 On the Pi: `git pull`, then `bash scripts/web/deploy/install_web.sh`. It installs the dependencies, the service and Tailscale, and publishes the page to the tailnet only. Then open the printed `https://<pi-name>.<tailnet>.ts.net` address on the phone.
 
-The commands are in [setup.md](setup.md#8-web-ui-service). Restart it later from the web page itself with `restart_pi`, mode `web`.
+The commands are in [setup.md](setup.md#6-web-ui-service). Restart it later from the web page itself with `restart_pi`, mode `web`.
 
 ## Trying it on a laptop (built)
 

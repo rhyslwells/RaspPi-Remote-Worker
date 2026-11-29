@@ -1,0 +1,205 @@
+"""The forecast.py command line (backtest, run, status) and the dashboard queries that pick what to suggest
+(champion, suggestions, verdict, trade_idea). Tiny throwaway databases with hand-set numbers."""
+
+from datetime import date, datetime, timedelta, timezone
+
+import numpy as np
+import pytest
+from stocks import forecast
+from stocks.collector import config, db
+from stocks.dashboard import queries
+from stocks.forecaster import ag, models
+
+FMT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def _weekdays(end: date, n: int) -> list[str]:
+    out, d = [], end
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d -= timedelta(days=1)
+    return out[::-1]
+
+
+@pytest.fixture
+def stocks_db(tmp_path, monkeypatch):
+    """An empty stocks.db in tmp_path that every module opens by default, with AutoGluon treated as absent."""
+    path = tmp_path / "stocks.db"
+    monkeypatch.setattr(db, "DB_PATH", path)
+    monkeypatch.setattr(ag, "available", lambda: False)
+    conn = db.connect(path)
+    yield conn
+    conn.close()
+
+
+def _bars(conn, days: list[str], symbol: str = "AAPL") -> None:
+    closes = 100 * np.exp(np.cumsum(np.random.default_rng(5).normal(0.0005, 0.01, len(days))))
+    with conn:
+        conn.executemany("INSERT INTO bars_1d (symbol, date, close) VALUES (?, ?, ?)",
+                         [(symbol, d, c) for d, c in zip(days, closes.tolist(), strict=True)])
+
+
+# --- forecast.py command line --------------------------------------------------------------------
+
+
+def test_backtest_then_status_lists_every_model(stocks_db, capsys):
+    _bars(stocks_db, _weekdays(date.today(), 120))
+    assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "15"]) == 0
+    assert "backtest: issued" in capsys.readouterr().out
+    assert forecast.main(["status"]) == 0
+    out = capsys.readouterr().out
+    for name in models.NAMES:
+        assert name in out
+    assert "MISSING" not in out and "BEHIND" not in out
+    assert "last forecast_backtest:" in out and "ok" in out
+
+
+def test_status_fails_when_an_expected_model_wrote_nothing(stocks_db, capsys):
+    _bars(stocks_db, _weekdays(date.today(), 120))
+    assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "5"]) == 0
+    with stocks_db:
+        stocks_db.execute("DELETE FROM forecast_evals WHERE forecast_id IN (SELECT id FROM forecasts WHERE model='theta')")
+        stocks_db.execute("DELETE FROM forecasts WHERE model='theta'")
+    capsys.readouterr()
+    assert forecast.main(["status"]) == 1
+    assert "MISSING" in capsys.readouterr().out
+
+
+def test_run_fails_and_is_recorded_when_every_ticker_is_stale(stocks_db):
+    _bars(stocks_db, _weekdays(date.today() - timedelta(days=60), 120))  # newest bar two months old
+    assert forecast.main(["run", "--symbol", "AAPL"]) == 1
+    row = stocks_db.execute("SELECT success, error FROM collector_runs WHERE job='forecast_run'").fetchone()
+    assert row["success"] == 0 and "stale" in row["error"]
+    assert stocks_db.execute("SELECT count(*) FROM forecasts").fetchone()[0] == 0
+
+
+def test_rebuild_copies_the_database_first(stocks_db, tmp_path):
+    _bars(stocks_db, _weekdays(date.today(), 120))
+    assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "5", "--rebuild"]) == 0
+    assert len(list((tmp_path / "backups").glob("pre-rebuild-*.db"))) == 1
+
+
+def test_ag_jobs_skip_cleanly_without_the_extra(stocks_db, capsys):
+    assert forecast.main(["ag-run"]) == 0
+    assert "skipped" in capsys.readouterr().out
+
+
+# --- dashboard queries: which model, which suggestion ----------------------------------------------
+
+
+def _scored(conn, model: str, n: int, pnl: float, long_pnl: float, symbol: str = "AAPL", h: int = 5) -> None:
+    """n scored daily trades for a model in the last few days, each with the given P&L (stake £10)."""
+    now = datetime.now(timezone.utc)
+    with conn:
+        for i in range(n):
+            issued = (now - timedelta(days=10, minutes=i)).strftime(FMT)
+            target = (now - timedelta(days=3, minutes=i)).strftime(FMT)
+            fid = conn.execute(
+                "INSERT INTO forecasts (symbol, model, model_version, issued_at, horizon_bars, bar_size, target_ts, "
+                "last_close, pred_close, q10, q90, p_up, direction) VALUES (?,?,?,?,?,'1d',?,100,101,98,104,0.6,'long')",
+                (symbol, model, model + "-1", issued, h, target)).lastrowid
+            conn.execute("INSERT INTO forecast_evals VALUES (?,?,101,0.01,0.01,1,0,1,10,10,?,?,'scored')",
+                         (fid, target, pnl, long_pnl))
+
+
+def test_champion_skips_baselines_thin_records_and_models_behind_always_long(stocks_db):
+    _scored(stocks_db, "seasonal_naive", 120, 0.50, 0.01)  # best numbers, but a baseline
+    _scored(stocks_db, "trend_21", 50, 0.40, 0.01)  # too few trades
+    _scored(stocks_db, "ets", 120, 0.03, 0.05)  # profitable, but behind always-long
+    _scored(stocks_db, "drift_60", 120, 0.05, 0.01)
+    _scored(stocks_db, "momentum_20", 120, 0.045, 0.01)
+    win = queries.champion("1d:5")
+    assert win["model"] == "drift_60" and win["runner_up"] == "momentum_20"
+    assert win["narrow"]  # 0.05 is under 0.045 * (1 + CHAMPION_MARGIN)
+
+
+def test_no_champion_when_nobody_beats_always_long(stocks_db):
+    _scored(stocks_db, "drift_60", 150, 0.02, 0.03)
+    assert queries.champion("1d:5") is None
+    assert queries.best_model("1d:5") is None
+
+
+def _upcoming(conn, symbol: str, model: str, pred: float) -> None:
+    """A not-yet-scored daily forecast whose target is tomorrow."""
+    now = datetime.now(timezone.utc)
+    with conn:
+        conn.execute(
+            "INSERT INTO forecasts (symbol, model, model_version, issued_at, horizon_bars, bar_size, target_ts, "
+            "last_close, pred_close, q10, q90, p_up, direction) VALUES (?,?,?,?,5,'1d',?,100,?,95,105,0.6,?)",
+            (symbol, model, model + "-1", now.strftime(FMT), (now + timedelta(days=1)).strftime(FMT), pred,
+             "long" if pred > 100.15 else "short" if pred < 99.85 else "no_trade"))
+
+
+def test_suggestions_use_each_stocks_assigned_model_and_list_the_rest(stocks_db):
+    with stocks_db:
+        for yahoo in ("AAPL", "MSFT", "NFLX"):
+            stocks_db.execute("INSERT INTO symbols VALUES (?, ?, 'NASDAQ', 'USD', 'America/New_York')", (yahoo, yahoo))
+        stamp = datetime.now(timezone.utc).strftime(FMT)
+        for yahoo, model in (("AAPL", "drift_60"), ("NFLX", "ets")):
+            stocks_db.execute("INSERT INTO champions VALUES (?, '1d', 5, ?, ?, ?, 0.01, 40)", (yahoo, model, stamp, stamp))
+    _upcoming(stocks_db, "AAPL", "drift_60", 102.0)
+    _upcoming(stocks_db, "AAPL", "momentum_20", 110.0)  # not AAPL's model: ignored
+    _upcoming(stocks_db, "NFLX", "ets", 100.05)  # inside the threshold: no trade
+    _upcoming(stocks_db, "MSFT", "drift_60", 103.0)  # MSFT has no model and there is no pooled winner
+    out = queries.suggestions(None, "1d:5")
+    assert [(t["sym"]["ticker"], t["fc"]["model"]) for t in out["trades"]] == [("AAPL", "drift_60")]
+    assert out["no_trade"] == ["NFLX"] and out["unassigned"] == ["MSFT"]
+    expected = config.STAKE_GBP * 0.02 - config.STAKE_GBP * config.COST_BPS / 10_000
+    assert out["trades"][0]["expected"] == pytest.approx(expected)
+
+    picked = queries.suggestions("drift_60", "1d:5")  # a model chosen by hand covers every stock it forecast
+    assert sorted(t["sym"]["ticker"] for t in picked["trades"]) == ["AAPL", "MSFT"]
+
+
+# --- pure helpers ------------------------------------------------------------------------------------
+
+
+def test_trade_idea_for_a_short_uses_the_low_price_as_the_good_case():
+    fc = {"direction": "short", "last_close": 100.0, "pred_close": 98.0, "q10": 95.0, "q90": 101.0, "p_up": 0.3}
+    idea = queries.trade_idea(fc, stake=10)
+    cost = 10 * config.COST_BPS / 10_000
+    assert idea["action"] == "Sell short" and idea["p_win"] == pytest.approx(0.7)
+    assert [c["price"] for c in idea["cases"]] == [95.0, 98.0, 101.0]
+    assert idea["cases"][0]["pnl"] == pytest.approx(0.5 - cost)
+    assert queries.trade_idea({**fc, "direction": "no_trade"}) is None
+
+
+@pytest.mark.parametrize("n, mean, long_, label", [
+    (10, 0.05, 0.01, "unproven"),
+    (200, 0.05, 0.01, "backed by track record"),
+    (200, 0.05, 0.08, "no better than always-long"),
+    (200, -0.02, 0.01, "track record not positive"),
+])
+def test_verdict_only_backs_a_trade_with_enough_profitable_trades(n, mean, long_, label):
+    fc = {"direction": "long", "pred_close": 102.0, "last_close": 100.0}
+    v = queries.verdict(fc, {"n_trades": n, "mean_pnl": mean, "mean_long": long_}, min_sample=100)
+    assert label in v["label"]
+    assert (v["colour"] == "success") == (label == "backed by track record")
+
+
+def test_verdict_for_no_forecast_and_no_trade():
+    assert queries.verdict(None, {})["label"] == "No forecast yet"
+    fc = {"direction": "no_trade", "pred_close": 100.05, "last_close": 100.0}
+    assert queries.verdict(fc, {"n_trades": 0, "mean_pnl": None, "mean_long": None})["label"] == "No trade"
+
+
+# --- pi_sync dependencies (broken in 0.22.0: it named an undefined constant) --------------------------
+
+
+def test_pi_sync_dependencies_keeps_the_standard_extras_and_adds_autogluon(monkeypatch):
+    import subprocess
+
+    import git_pull_update
+    import pi_sync
+
+    calls = []
+    monkeypatch.setattr(git_pull_update, "OPTIONAL_EXTRAS", {})  # as if AutoGluon is not installed
+    monkeypatch.setattr(pi_sync, "_find_uv", lambda: "uv")
+    monkeypatch.setattr(pi_sync, "_run", lambda args, timeout: calls.append((args, timeout))
+                        or subprocess.CompletedProcess(args, 0, "", ""))
+    ok, message, _ = pi_sync.dependencies()
+    assert ok and message == "Dependencies synced (extras: grid, stocks, notebooks)"
+    assert calls[-1] == (["uv", "sync", "--locked", "--extra", "grid", "--extra", "stocks", "--extra", "notebooks"], 600)
+    ok, message, _ = pi_sync.dependencies(add=("autogluon",))
+    assert ok and calls[-1][0][-2:] == ["--extra", "autogluon"] and calls[-1][1] > 600

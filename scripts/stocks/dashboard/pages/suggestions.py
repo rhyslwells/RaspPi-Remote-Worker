@@ -27,7 +27,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                 _control("Stake per trade (£)", dbc.Input(id="s-stake", type="number", min=1, step=1, value=config.STAKE_GBP,
                                                           debounce=True, persistence=True,
                                                           persistence_type="local", style={"width": "7rem"})),
-                _control("Show", dcc.Dropdown(id="s-conf", options=[{"label": l, "value": v} for l, v in CONFIDENCE],
+                _control("Show", dcc.Dropdown(id="s-conf", options=[{"label": name, "value": v} for name, v in CONFIDENCE],
                                               value=0, clearable=False, persistence=True,
                                               persistence_type="local", className="control-box")),
             ]),
@@ -43,7 +43,7 @@ components.register_panel_toggle("s")
                Input("s-stake", "value"), Input("s-conf", "value"))
 def panel_summary(horizon, stake, min_conf):
     """The phone button names the current choices, so the page reads without opening it."""
-    conf = next((l for l, v in CONFIDENCE if v == (min_conf or 0)), None)
+    conf = next((name for name, v in CONFIDENCE if v == (min_conf or 0)), None)
     parts = [queries.horizon_label(horizon) if horizon else None, f"£{stake:g}" if stake else None,
              conf if min_conf else None]
     return " · ".join(str(p) for p in parts if p) + "  ▾"

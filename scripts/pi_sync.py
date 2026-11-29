@@ -62,16 +62,19 @@ def status():
     return (result.returncode == 0, "Timer status", out)
 
 
-def dependencies():
+def dependencies(add: tuple = ()):
+    """uv sync with the standard extras, any opt-in extra already installed (so it is kept), and ``add``."""
     uv = _find_uv()
     if uv is None:
         return (False, "uv not found", "Searched the venv bin, PATH and /usr/bin")
-    extras = [arg for name in SYNC_EXTRAS for arg in ("--extra", name)]
-    result = _run([uv, "sync", "--locked", *extras], timeout=600)
+    names = sync_extras(add)
+    extras = [arg for name in names for arg in ("--extra", name)]
+    # Adding an extra can download a lot (autogluon pulls in torch): allow most of the script's timeout.
+    result = _run([uv, "sync", "--locked", *extras], timeout=TIMEOUT_S - 300 if add else 600)
     out = _tail(result.stderr + "\n" + result.stdout)
     if result.returncode != 0:
         return (False, "uv sync failed (is uv.lock up to date?)", out)
-    return (True, "Dependencies synced (extras: " + ", ".join(SYNC_EXTRAS) + ")", out)
+    return (True, "Dependencies synced (extras: " + ", ".join(names) + ")", out)
 
 
 def install(action: str):

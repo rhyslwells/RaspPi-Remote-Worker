@@ -7,8 +7,12 @@ The control panel has a **Marimo** tab. It shows whether the notebook server is 
 | `pulse.py` | `data/pulse_monitor.db` | Pi health samples (CPU temperature, load, memory, disk, with a range selector) |
 | `stocks_predictability.py` | `data/stocks.db` (daily bars) | Whether daily closes carry any signal: autocorrelation, variance ratios, and past-vs-next return per hold length, each against a shuffled-returns control |
 | `stocks_sample_size.py` | `data/stocks.db` (bars, scored forecasts) | How many independent trades, and months, it takes to tell an edge from luck; block-bootstrap intervals on each model's scored net gain |
+| `stocks_suggestion.py` | `data/stocks.db` (forecasts, scores, GBP rates) | Reading a suggestion: every number on one stock's card (median, q10 to q90 band, p_up, call, expected profit in pounds), then whether that model's band and p_up held up |
+| `stocks_ranking.py` | `data/stocks.db` (scores, `champions`) | Why a stock has the model it has: each model against each assignment rule, the stickiness margin, whether the leader's lead is bigger than luck, and the pooled winner |
+| `stocks_ledger.py` | `data/stocks.db` (`paper_trades`, scores) | What the live ledger holds, live against backtest per model, and what it can and cannot tell you |
+| `stocks_backtest.py` | `data/stocks.db` (daily bars) | How the walk-forward backtest works, replayed in memory for one rule model and stock, then four ways it fools you: look-ahead, costs, overlapping trades, picking the best of many settings |
 
-The stocks notebooks take their maths from `scripts/stocks/explore.py` and need numpy (the `stocks` extra; installed on the Pi). On a laptop use `uv run --extra notebooks --extra stocks ...`. `STOCKS_DB` points them at another database.
+The stocks notebooks take their maths from `scripts/stocks/explore.py`, and the four explainers (suggestion, ranking, ledger, backtest) use the dashboard's own queries and the forecaster's rules, so their numbers match the dashboard. They need numpy and pandas (the `stocks` extra; installed on the Pi). On a laptop use `uv run --extra notebooks --extra stocks ...`. `STOCKS_DB` points them at another database.
 
 ## How it fits together
 

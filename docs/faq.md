@@ -8,7 +8,7 @@ Short answers to questions that keep coming up. Add new ones at the bottom of th
 
 No. The Pi has its own clone. A change reaches it only after you push to GitHub and then pull on the Pi. Nothing automates this; `git_pull_update` (Pi tab of the web page) does the pull.
 
-Three ways to update, after pushing: run `git_pull_update` from the web page, run `update_raspi_repo` from the helper script on your PC, or run the commands on the Pi. See [setup.md](setup.md#6-updating).
+Three ways to update, after pushing: run `git_pull_update` from the web page, run `update_raspi_repo` from the helper script on your PC, or run the commands on the Pi. See [setup.md](setup.md#4-updating).
 
 ### Does `git_pull_update` restart the service?
 
@@ -97,4 +97,4 @@ No. `data/` is gitignored and not copied anywhere. Copy the `.db` files off the 
 
 ### Where do new ideas and review findings go?
 
-Script ideas in [script_ideas.md](script_ideas.md); proposed changes to the web UI in [improvements.md](improvements.md). Implemented items are removed from those pages and documented in [scripts.md](scripts.md).
+All of them in [ideas.md](ideas.md): scripts, the web UI, energy data and stocks. An idea is deleted there once it is built, and documented where it belongs ([scripts.md](scripts.md) for a task script). Review findings that need doing go to the local `debug/todo.md`.

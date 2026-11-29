@@ -17,10 +17,10 @@ Bring documentation in line with what was actually implemented. Only update what
 | New or changed task script | paragraph under "Included scripts" in `docs/scripts.md`; README layout and `.claude/REPOSITORY_STRUCTURE.md` file lists |
 | Script contract, how scripts run | `docs/scripts.md` and the README; `.claude/SCRIPT_CONTRACT.md` rules if they change |
 | `setup_*.sh`, systemd, `raspi-helper.sh` | `docs/setup.md`; `.claude/DEPLOYMENT.md` only if a rule changes |
-| Implemented item from the backlog or review | remove it from `docs/script_ideas.md` / `docs/improvements.md` and document it in `docs/scripts.md` |
+| Implemented item from the backlog or review | delete it from `docs/ideas.md` and document it where it belongs (`docs/scripts.md`, `docs/stocks.md`, ...) |
 | New dependency | `.claude/CODING_STANDARDS.md`, `.claude/CLAUDE.md` environment section |
 | Fixed a "Known inconsistency" | Remove it from `.claude/CLAUDE.md` and `DOCUMENTATION.md` |
-| Idea only, not built | `docs/script_ideas.md` marked as planned |
+| Idea only, not built | `docs/ideas.md` |
 
 3. Show proposed edits (file, what changes, why) and wait for approval before applying.
 

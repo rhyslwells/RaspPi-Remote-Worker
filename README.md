@@ -1,6 +1,6 @@
 # RaspPi Remote Worker
 
-Version 0.22.0 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
+Version 0.23.0 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
 
 A Raspberry Pi task runner with a web page for your phone. A systemd service on the Pi serves the page over Tailscale; each task script in `scripts/` appears on it as a card with a form for its parameters, a Run and Stop button, live output and its run history. (The older Google Sheet runner and the Sheet copy of results have been retired.)
 
@@ -57,7 +57,7 @@ scripts/
   marimo/                  marimo notebooks, cards on the control panel Marimo tab (read-only apps)
 tools/dev.py             run the web UI, a dashboard or the notebooks locally with hot reload
 tests/                   offline pytest suite (uv run pytest)
-docs/                    setup, reference, ideas, improvements
+docs/                    setup, reference, ideas
 setup_initial.sh         Pi first-time install
 raspi-helper.sh          SSH helper functions for the dev machine
 pyproject.toml           dependencies and the project version
@@ -71,20 +71,19 @@ data/                    SQLite databases (generated, gitignored)
 
 | Doc | Contents |
 |-----|----------|
-| [docs/setup.md](docs/setup.md) | Google Cloud, flashing and connecting to the Pi, install, service management, helper script, troubleshooting |
+| [docs/setup.md](docs/setup.md) | Flashing and connecting to the Pi, install, service management, helper script, troubleshooting |
 | [docs/scripts.md](docs/scripts.md) | How scripts run, writing scripts, the included scripts, versioning |
 | [docs/web-ui.md](docs/web-ui.md) | The web UI: purpose, design, how to use it |
 | [docs/notebooks.md](docs/notebooks.md) | Marimo notebook tabs: how they run, adding one, setup |
 | [docs/grid.md](docs/grid.md), [docs/stocks.md](docs/stocks.md) | The grid and stocks subsystems |
 | [docs/models.md](docs/models.md) | Stocks forecasting models: what each does, strengths, weaknesses, when to trust it |
 | [docs/faq.md](docs/faq.md) | Quick answers: does the Pi auto-update, what needs a restart |
-| [docs/script_ideas.md](docs/script_ideas.md) | Backlog of scripts to try (ideas, not implemented) |
-| [docs/improvements.md](docs/improvements.md) | Open improvements (not implemented) |
+| [docs/ideas.md](docs/ideas.md) | Every idea not yet built: scripts, the web UI, energy data, stocks |
 | [docs/knowledge/](docs/knowledge/) | Reference notes: symbolic regression, SD card recovery on Windows |
 
 ## Limitations
 
-Task scripts are started by a person from the page; there is no scheduler for them (the grid and stocks collectors and the health sampler use systemd timers). See [docs/improvements.md](docs/improvements.md).
+Task scripts are started by a person from the page; there is no scheduler for them (the grid and stocks collectors and the health sampler use systemd timers). Scheduling is the first idea in [docs/ideas.md](docs/ideas.md).
 
 ## License
 

@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.23.0 - 2026-11-29
+
+Notebooks, docs and repo hygiene. **No schema, timer or dependency change.** Covers the AutoGluon commit (`8204665`, which had no entry), `forecast.py status` and `docs/models.md`.
+
+- **Fix:** `pi_sync` action `dependencies` named an undefined constant (`SYNC_EXTRAS`) and would have failed on the Pi; it now uses `sync_extras()` and `install_autogluon` adds the extra with a longer timeout. Found by ruff; new test.
+- **Four stocks notebooks** on the Marimo tab: `stocks_suggestion` (reading a suggestion), `stocks_ranking` (why a model is assigned), `stocks_ledger` (what the ledger does and does not tell you), `stocks_backtest` (walk-forward, look-ahead, costs, overlap, overfitting). They use the dashboard's own queries; run on a real-Yahoo-data scratch database, not seen in a browser.
+- **Docs:** `docs/stocks.md` rewritten (one home per fact, no stale status); `docs/improvements.md` and `docs/script_ideas.md` merged into `docs/ideas.md`; stale Sheet stubs removed from `docs/setup.md` (sections renumbered) and `docs/scripts.md`; links and `.claude/` updated.
+- **Repo:** `.gitattributes` now normalises all text to LF (one-off renormalisation commit); marimo session caches untracked and ignored; ruff and black line length 88 -> 120; ruff clean (unused import, ambiguous names); new `tests/test_stocks_cli_queries.py` (`forecast.py` command line, champion, suggestions, verdict, `pi_sync`). pytest 103 passed (AutoGluon test not run).
+
 ## 0.22.0 - 2026-11-29
 
 More forecasting models, a paper-trade ledger and one nightly unit. **Schema change (v6)**, **dependency change** and **timer change**. After pulling: `pi_sync` dependencies (adds statsmodels), then `pi_sync` install_stocks (swaps the old fetch and forecast timers for `stocks-nightly`), and restart the stocks dashboard if it is installed. Update every checkout that reads `stocks.db` first: older code refuses a v6 file.

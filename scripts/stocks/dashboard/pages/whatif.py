@@ -38,8 +38,8 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                     _control("Stake per trade (£)", dbc.Input(id="w-stake", type="number", min=1, step=1,
                                                               value=config.STAKE_GBP, debounce=True, persistence=True,
                                                               persistence_type="local", style={"width": "7rem"})),
-                    _control("Time frame", dcc.Dropdown(id="w-frame", options=[{"label": l, "value": d}
-                                                                              for l, d in FRAMES],
+                    _control("Time frame", dcc.Dropdown(id="w-frame", options=[{"label": name, "value": d}
+                                                                              for name, d in FRAMES],
                                                        value=90, clearable=False, persistence=True,
                                                        persistence_type="local", className="control-box")),
                 ],
@@ -65,7 +65,7 @@ def body(sym, model, horizon, stake, frame, _marker):
     if not stake or stake <= 0:
         return components.empty("Enter a stake above zero.")
     sim = queries.stake_simulation(None if sym == ALL else sym, model, horizon, float(stake), frame or None)
-    label = next((l for l, d in FRAMES if d == (frame or 0)), "this period").lower()
+    label = next((name for name, d in FRAMES if d == (frame or 0)), "this period").lower()
     if not sim:
         return components.empty(f"No scored forecasts for {model} in {label}. Try a longer time frame.")
 

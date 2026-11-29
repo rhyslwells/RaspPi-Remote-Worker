@@ -37,9 +37,8 @@ RaspPi-Remote-Worker/
 ├── docs/
 │   ├── setup.md               # Setup, service, helper script, troubleshooting
 │   ├── scripts.md             # How scripts run, writing scripts, included scripts
-│   ├── web-ui.md, notebooks.md, grid.md, stocks.md
-│   ├── script_ideas.md        # Script backlog (ideas)
-│   ├── improvements.md        # Open improvements (proposed)
+│   ├── web-ui.md, notebooks.md, grid.md, stocks.md, models.md, faq.md
+│   ├── ideas.md               # Every idea not yet built (one home)
 │   ├── knowledge/             # Symbolic_Regression, SD_CARD_FORMAT
 │   └── notes.md               # gitignored scratch (private; do not read or copy)
 ├── setup_initial.sh           # Pi first-time setup
@@ -64,8 +63,8 @@ RaspPi-Remote-Worker/
 | Documentation for a script | a short paragraph in `docs/scripts.md` |
 | Setup or ops reference | `docs/setup.md` |
 | General learning notes | `docs/knowledge/` |
-| A half-formed script idea | `docs/script_ideas.md` |
-| A proposed change to the web UI or scripts | `docs/improvements.md` |
+| An idea, or a proposed change not yet agreed | `docs/ideas.md` |
+| An explainer on real data (stocks and others) | a read-only notebook in `scripts/marimo/` (see `docs/notebooks.md`) |
 | A local launcher for an app | `tools/dev.py` |
 | A test for pure logic | `tests/` (offline only) |
 | Pi-side automation | `*.sh` next to the thing it installs (`scripts/<product>/deploy/`) or root-level for first-time setup |

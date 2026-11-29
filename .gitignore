@@ -25,3 +25,5 @@ notes.md
 
 
 .raspi-config
+# marimo session caches written by `marimo edit` (generated, per machine)
+__marimo__/

@@ -19,7 +19,7 @@ from dash import Dash, Input, Output, State, ctx, dcc, html, no_update, page_con
 from dash.exceptions import PreventUpdate  # noqa: E402
 
 from stocks.collector import db  # noqa: E402
-from stocks.dashboard import components, queries  # noqa: E402
+from stocks.dashboard import queries  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 

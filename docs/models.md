@@ -1,6 +1,6 @@
 # Forecasting models: FAQ
 
-One section per model: what it is, how it works, where it is strong or weak, the settings that matter, when to trust it, and how it compares to the baselines. How forecasts are scored, ranked and turned into suggestions is in [stocks.md](stocks.md#forecaster-and-baseline-models); this page only explains the models.
+One section per model: what it is, how it works, where it is strong or weak, the settings that matter, when to trust it, and how it compares to the baselines. How forecasts are scored, ranked and turned into suggestions is in [stocks.md](stocks.md#forecasts-and-scoring); this page only explains the models. To see the ideas on real data (reading a forecast, why a model was picked, the ledger, backtest pitfalls), open the stocks notebooks on the Marimo tab ([notebooks.md](notebooks.md)).
 
 Code: `scripts/stocks/forecaster/models.py` (everything except AutoGluon) and `scripts/stocks/forecaster/ag.py` (AutoGluon). Settings: `scripts/stocks/collector/config.py`.
 
@@ -225,7 +225,7 @@ The same checks apply to every model; the per-model sections only add what is sp
 
 ## AutoGluon models
 
-The three AutoGluon models are optional (extra `autogluon`, about 2 GB with torch). Install, backtest and nightly behaviour are in [stocks.md](stocks.md#autogluon-models-optional). What they share:
+The three AutoGluon models are optional (extra `autogluon`, about 2 GB with torch). Install and nightly behaviour are in [stocks.md](stocks.md#install-on-the-pi) and [How it runs](stocks.md#how-it-runs); the backtest command is under [Commands](stocks.md#commands). What they share:
 
 - **Machine-learned and global.** One LightGBM model learns from every stock at once, rather than one formula per stock. AutoGluon rescales each stock internally so a £30 and a $500 stock can share one model.
 - **Walk-forward refits.** A model is fitted every `AG_REFIT_DAYS` (21) issue dates, only on bars up to that date (the last `AG_TRAIN_DAYS`, 750 business days, about three years), and forecasts from the last `AG_CONTEXT_DAYS` (300). Each fit is capped at `AG_TIME_LIMIT_S` (300 s). The fitted model is thrown away afterwards; only its forecasts are kept.

@@ -45,17 +45,17 @@ Notes: run from the repo root; keep the script's own output small (the page show
 
 ## The Google Sheet (removed)
 
-Results used to be copied to a Google Sheet (`Log` and `System Health` tabs) through `ControlPanel`. That is gone: `utils/control_panel.py`, the `gspread` and `oauth2client` dependencies and `credentials.json` are no longer used. Results live in `data/<script>.db` and the web page. The retired `remote-worker.service` unit (the old Sheet runner) may still be on a Pi that had it: stop it with `bash scripts/web/deploy/install_web.sh --stop-sheet-runner`, then remove it with `sudo systemctl disable remote-worker.service && sudo rm /etc/systemd/system/remote-worker.service`.
+Results used to be copied to a Google Sheet through `ControlPanel`. That is gone (0.20.0): results live in `data/<script>.db` and on the web page. Removing the retired Sheet runner unit from a Pi that still has it: [setup.md](setup.md#6-web-ui-service) (`--stop-sheet-runner`).
 
 ## Included scripts
 
 **`test_connection.py`** - checks that the Pi is working correctly (Pi tab). It reads CPU temperature, power (under-voltage or throttling), load, memory and free disk; checks `data/` and `logs/` can be written, the clock is in sync and the timezone is Europe/London, the internet is reachable, and that `remote-worker-web.service` and `pulse-sample.timer` (plus any notebooks, grid or stocks units that are installed) are active. Each check is marked ok, warn or FAIL; any FAIL makes the run fail, warnings do not. Changes nothing except a throwaway file in `data/` and `logs/`. Run directly with `python scripts/test_connection.py`; off the Pi it reports that the system checks were skipped.
 
-**`prime_hunter.py`** - finds primes between `start` and `end` (inclusive). Returns "Found N primes between A and B" with the list in `details`. Large ranges are slow (trial division) and can exceed the Sheet cell limit. Every prime found is also saved to the `primes` table in `data/prime_hunter.db` (duplicates ignored) and the message says how many were new, e.g. `(4 new stored)`.
+**`prime_hunter.py`** - finds primes between `start` and `end` (inclusive). Returns "Found N primes between A and B" with the list in `details`. Large ranges are slow (trial division) and make a very long result. Every prime found is also saved to the `primes` table in `data/prime_hunter.db` (duplicates ignored) and the message says how many were new, e.g. `(4 new stored)`.
 
-**`pi_sync.py`** - the SSH steps after a pull, from the web page (Pi tab). `action`: `status` lists the grid and stocks timers; `dependencies` runs `uv sync --locked --extra grid --extra stocks`; `install_stocks` and `install_grid` run that subsystem's install script (answering its prompt), which copies the systemd units into `/etc/systemd/system` and starts the timers; `install_stocks_dashboard` and `install_notebooks` do the same for those services (the notebooks one backs the Marimo tab, see [notebooks.md](notebooks.md)). Needs passwordless sudo like `restart_pi`, and Linux; it refuses elsewhere. Repeating is safe, uninstalling is not offered. `git_pull_update` says when a pull changed timer units and which action to run. Not yet run on the Pi.
+**`pi_sync.py`** - the SSH steps after a pull, from the web page (Pi tab). `action`: `status` lists the grid and stocks timers; `dependencies` runs `uv sync --locked` with the grid, stocks and notebooks extras (plus AutoGluon once `install_autogluon` has added it); `install_stocks` and `install_grid` run that subsystem's install script (answering its prompt), which copies the systemd units into `/etc/systemd/system` and starts the timers; `install_stocks_dashboard` and `install_notebooks` do the same for those services (the notebooks one backs the Marimo tab, see [notebooks.md](notebooks.md)). Needs passwordless sudo like `restart_pi`, and Linux; it refuses elsewhere. Repeating is safe, uninstalling is not offered. `git_pull_update` says when a pull changed timer units and which action to run. Not yet run on the Pi.
 
-**`git_pull_update.py`** - updates the Pi. Runs `git pull --ff-only` in the repo, runs `uv sync --locked --extra grid --extra stocks` if `pyproject.toml` or `uv.lock` changed (a plain sync would remove those extras), and reports the version change and changed files, e.g. `Updated v0.2.0 -> v0.3.0 (abc1234 -> def5678, 4 files)`, or `Already up to date (v0.3.0)`. If `scripts/web/`, `scripts/utils/` or `pulse_monitor.py` changed, the message adds "restart needed"; the script never restarts the service itself (that would kill the web UI before it records the result). Fails cleanly, changing nothing, if the Pi has local edits or has diverged from GitHub; fails with "uv sync failed" if `uv.lock` was not updated for the new version (see Versioning). No parameters.
+**`git_pull_update.py`** - updates the Pi. Runs `git pull --ff-only` in the repo, runs `uv sync --locked` with the same extras as `pi_sync` if `pyproject.toml` or `uv.lock` changed (a plain sync would remove those extras), and reports the version change and changed files, e.g. `Updated v0.2.0 -> v0.3.0 (abc1234 -> def5678, 4 files)`, or `Already up to date (v0.3.0)`. If `scripts/web/`, `scripts/utils/` or `pulse_monitor.py` changed, the message adds "restart needed"; the script never restarts the service itself (that would kill the web UI before it records the result). Fails cleanly, changing nothing, if the Pi has local edits or has diverged from GitHub; fails with "uv sync failed" if `uv.lock` was not updated for the new version (see Versioning). No parameters.
 
 **`restart_pi.py`** - `mode` = `web` (default) restarts `remote-worker-web.service` about 15 seconds later (reload the page afterwards); `reboot` reboots the Pi about a minute later (cancel with `sudo shutdown -c` over SSH). The restart is scheduled through systemd rather than done inline, so the script returns and the web UI records the result before it goes down. Use `web` after `git_pull_update` reports "restart needed". Uses `sudo -n`, so the service user needs passwordless sudo (the Raspberry Pi OS default); otherwise it fails with "sudo needs a password" and changes nothing.
 
@@ -71,7 +71,7 @@ Results used to be copied to a Google Sheet (`Log` and `System Health` tabs) thr
 
 **`utils/health_metrics.py`** - not a task. The Pi health readings used by `pulse_monitor.py` and the page's health card.
 
-`other-ideas.py` is a notes file, not a script. See [script_ideas.md](script_ideas.md).
+Ideas for more scripts: [ideas.md](ideas.md).
 
 ## Versioning
 
@@ -95,7 +95,7 @@ Do not edit `version` by hand without running `uv lock`: `uv.lock` records the p
 
 ## Tests and checks
 
-`uv run pytest` runs `tests/`, offline: parameter parsing, script discovery, health thresholds, and the shared collector code (migrations, upsert, locks). `ruff check scripts tools tests` is configured in `pyproject.toml`.
+`uv run pytest` runs `tests/`, offline: parameter parsing, script discovery, health thresholds, the shared collector code (migrations, upsert, locks), the notebook and docs listings, and the stocks pipeline (models and no look-ahead, scoring, model assignment, the ledger, data checks, pounds, the `forecast.py` command line and dashboard queries). `tests/test_stocks_ag.py` is slow and needs the `autogluon` extra. `ruff check scripts tools tests` (line length 120) is configured in `pyproject.toml`. If `uv run` would re-sync away an installed extra, run `.venv/Scripts/python.exe -m pytest tests` (Windows) instead.
 
 ## Monitoring
 

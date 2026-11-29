@@ -1,6 +1,6 @@
 [project]
 name = "remote-worker"
-version = "0.22.0"
+version = "0.23.0"
 description = "Raspberry Pi Remote Worker - web UI task runner, grid and stocks collectors"
 requires-python = ">=3.10"
 
@@ -43,10 +43,12 @@ autogluon = [
 # A set of scripts, not an installable package: nothing is built or installed as a wheel.
 package = false
 
+# 120, not 88: most of the code (the stocks package above all) was written to about 120, and
+# raising the limit costs nothing where reformatting every file would bury the history.
 [tool.black]
-line-length = 88
+line-length = 120
 target-version = ["py310"]
 
 [tool.ruff]
-line-length = 88
+line-length = 120
 target-version = "py310"

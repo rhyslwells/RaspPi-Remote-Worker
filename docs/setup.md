@@ -1,12 +1,8 @@
 # Setup and operations
 
-Placeholders: `<pi-user>` is the Pi login name, `<pi-ip>` its address. The repo lives at `~/Desktop/RaspPi-Remote-Worker` on the Pi (this is the path the service files are written for).
+Placeholders: `<pi-user>` is the Pi login name, `<pi-ip>` its address. No Google Cloud project, service account or `credentials.json` is needed any more, and the Pi holds no secrets. The repo lives at `~/Desktop/RaspPi-Remote-Worker` on the Pi (this is the path the service files are written for).
 
-## 1. Google Cloud and the sheet (removed)
-
-Nothing to do: the Google Sheet copy of results was removed, so no Google Cloud project, service account or `credentials.json` is needed.
-
-## 2. Flash and connect to the Pi
+## 1. Flash and connect to the Pi
 
 1. Flash **Raspberry Pi OS (64-bit)** with [Raspberry Pi Imager](https://www.raspberrypi.com/software/). In the Imager settings set the hostname, user, password, Wi-Fi and enable SSH.
 2. Find the Pi's IP from your router's device list (or use [Raspberry Pi Connect](https://connect.raspberrypi.com/devices) for browser access).
@@ -18,25 +14,21 @@ Card will not format on Windows: [knowledge/SD_CARD_FORMAT.md](knowledge/SD_CARD
 
 Install the "Remote - SSH" extension, run **Remote-SSH: Add New SSH Host** with `ssh <pi-user>@<pi-ip>`, connect, then open `~/Desktop/RaspPi-Remote-Worker`. For password-free logins: `ssh-keygen -t ed25519` then `ssh-copy-id <pi-user>@<pi-ip>`.
 
-## 3. Install on the Pi
+## 2. Install on the Pi
 
 ```bash
 cd ~/Desktop
 git clone https://github.com/rhyslwells/RaspPi-Remote-Worker.git
 cd RaspPi-Remote-Worker
 bash setup_initial.sh                      # apt packages, venv, uv, uv sync (about 5-10 minutes)
-bash scripts/web/deploy/install_web.sh     # web UI service, health timer, Tailscale (section 8)
+bash scripts/web/deploy/install_web.sh     # web UI service, health timer, Tailscale (section 6)
 ```
 
 Run both as the normal user (not root); they ask for `sudo` when needed.
 
 Manual dependency install, if you skip the script: `uv venv .venv && source .venv/bin/activate && uv sync --extra grid --extra stocks --extra notebooks`.
 
-## 4. Deploy credentials (removed)
-
-Nothing to deploy: the Pi needs no secrets for the web UI, the grid or the stocks collectors.
-
-## 5. Run and manage the service
+## 3. Run and manage the service
 
 ```bash
 sudo systemctl status remote-worker-web.service
@@ -54,7 +46,7 @@ source .venv/bin/activate
 python3 scripts/web/app.py
 ```
 
-## 6. Updating
+## 4. Updating
 
 The Pi does not update itself: push to GitHub first, then use any one of these.
 
@@ -75,7 +67,7 @@ sudo systemctl restart remote-worker-web.service
 
 `update_raspi_repo` in the helper script does the same over SSH. If `git pull` is denied, set up SSH keys for GitHub or use HTTPS with a personal access token (`git remote -v` shows the current URL).
 
-## 7. Helper script (`raspi-helper.sh`)
+## 5. Helper script (`raspi-helper.sh`)
 
 Run from the repo root in Git Bash, WSL or any bash shell:
 
@@ -97,7 +89,7 @@ save_raspi_config <pi-ip>     # once; stored in .raspi-config (gitignored)
 
 The SSH user is set by `PI_USER` at the top of the script. All remote paths are `~/Desktop/RaspPi-Remote-Worker`.
 
-## 8. Web UI service
+## 6. Web UI service
 
 The web UI (see [web-ui.md](web-ui.md)) is the service that runs the task scripts. It listens on localhost only and is published to your tailnet with Tailscale, so it is never reachable from the internet. One script does the whole install and is safe to run again:
 
@@ -109,7 +101,7 @@ bash scripts/web/deploy/install_web.sh
 
 It installs the dependencies (`.venv/bin/uv sync --locked`; `uv` lives in the venv, not on PATH), installs and starts `remote-worker-web.service` and `pulse-sample.timer` (a Pi health sample every 5 minutes, database only), installs Tailscale if missing, then prints a login link (open it on your phone, same account as the phone's Tailscale app) and publishes the page with `tailscale serve`. If Serve is not yet enabled on your tailnet it prints a link to enable it; open it and run the script again. The final address looks like `https://<pi-name>.<tailnet>.ts.net`; open it on any device with Tailscale on and use Share, Add to Home Screen on the phone.
 
-Options: `--stop-sheet-runner` stops the retired Sheet runner service if an older install still has it (`sudo systemctl disable --now remote-worker.service`), and `--uninstall` removes the web service. Never use `tailscale funnel` for this page.
+Options: `--stop-sheet-runner` stops the retired Sheet runner service if an older install still has it (`sudo systemctl disable --now remote-worker.service`; to delete the unit afterwards, `sudo rm /etc/systemd/system/remote-worker.service`), and `--uninstall` removes the web service. Never use `tailscale funnel` for this page.
 
 **After a power cut or reboot** nothing needs doing: `tailscaled` and `remote-worker-web.service` are both enabled at boot and the `tailscale serve` setting is remembered. Anything that was running when the power went is ended and shows as failed, and the 5-minute health sampling timer (`pulse-sample.timer`) starts again by itself. Tailscale keys expire after 180 days by default; if the Pi drops off the tailnet one day, run `sudo tailscale up` once or disable key expiry for the Pi in the Tailscale admin console.
 

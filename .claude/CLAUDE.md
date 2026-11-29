@@ -10,7 +10,7 @@ Embedded assistant for a small Raspberry Pi task-runner. A web UI (systemd servi
 
 ## Quick Navigation
 
-Human-facing docs are the source of truth for behaviour and are not repeated here: [README](../README.md), [docs/scripts.md](../docs/scripts.md) (how scripts run, script template, included scripts), [docs/web-ui.md](../docs/web-ui.md), [docs/grid.md](../docs/grid.md), [docs/stocks.md](../docs/stocks.md), [docs/notebooks.md](../docs/notebooks.md), [docs/setup.md](../docs/setup.md) (Pi setup, service, helper script), [docs/improvements.md](../docs/improvements.md), [docs/script_ideas.md](../docs/script_ideas.md).
+Human-facing docs are the source of truth for behaviour and are not repeated here: [README](../README.md), [docs/scripts.md](../docs/scripts.md) (how scripts run, script template, included scripts), [docs/web-ui.md](../docs/web-ui.md), [docs/grid.md](../docs/grid.md), [docs/stocks.md](../docs/stocks.md), [docs/notebooks.md](../docs/notebooks.md), [docs/setup.md](../docs/setup.md) (Pi setup, service, helper script), [docs/models.md](../docs/models.md) (stocks models), [docs/faq.md](../docs/faq.md), [docs/ideas.md](../docs/ideas.md) (every idea not yet built).
 
 - [**ARCHITECTURE.md**](ARCHITECTURE.md) - Design decisions and their consequences
 - [**SCRIPT_CONTRACT.md**](SCRIPT_CONTRACT.md) - Rules to apply when writing a task script
