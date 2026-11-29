@@ -129,6 +129,17 @@ MIGRATIONS = [
         changed_at     TEXT NOT NULL
     );
     """,
+    # 5: daily GBP exchange rates (units of the currency per 1 GBP, Yahoo's GBPUSD=X style), written by the
+    # collector's fetch and backfill. The dashboard uses them to show prices in pounds. Prices stay raw in
+    # bars_1d; nothing the forecaster or evaluator reads changes.
+    """
+    CREATE TABLE fx_1d (
+        pair  TEXT NOT NULL,             -- e.g. GBPUSD=X
+        date  TEXT NOT NULL,             -- trading day (UTC date of the quote)
+        close REAL,
+        PRIMARY KEY (pair, date)
+    ) WITHOUT ROWID;
+    """,
 ]
 
 

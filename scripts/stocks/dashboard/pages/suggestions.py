@@ -23,7 +23,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
         [
             components.controls_panel("s", [
                 components.horizon_select("s-horizon"),
-                _control("Stake per trade (£)", dbc.Input(id="s-stake", type="number", min=1, step=1, value=100,
+                _control("Stake per trade (£)", dbc.Input(id="s-stake", type="number", min=1, step=1, value=config.STAKE_GBP,
                                                           debounce=True, persistence=True,
                                                           persistence_type="local", style={"width": "7rem"})),
                 _control("Show", dcc.Dropdown(id="s-conf", options=[{"label": l, "value": v} for l, v in CONFIDENCE],
@@ -73,15 +73,15 @@ def body(horizon, stake, min_conf, _marker):
     if not horizon:
         return components.empty("No forecasts in the database yet, so there are no suggestions. "
                                 "Run stocks_forecast (run or backtest) to create forecasts.")
-    stake = float(stake) if stake and stake > 0 else 100.0
+    stake = float(stake) if stake and stake > 0 else float(config.STAKE_GBP)
     daily = queries.is_daily(horizon)
     result = queries.suggestions(None, horizon, stake)  # each stock uses its own assigned model
-    records = {}  # pooled track record per model, for the evidence badge
+    records = {}  # the stock's record for its model, in the window the assignment was made on
 
-    def _rec(m):
-        if m not in records:
-            records[m] = queries.track_record(None, m, horizon)
-        return records[m]
+    def _rec(symbol, m):
+        if (symbol, m) not in records:
+            records[(symbol, m)] = queries.track_record(symbol, m, horizon, config.CHAMPION_STOCK_WINDOW_DAYS)
+        return records[(symbol, m)]
 
     trades = [t for t in result["trades"] if (t["idea"]["p_win"] or 0) >= (min_conf or 0)]
     note = html.Div(
@@ -89,6 +89,12 @@ def body(horizon, stake, min_conf, _marker):
          "forecaster run (a stock with no assigned model uses the overall winner; with neither it is left out). ",
          dcc.Link("Assignments", href="/models"), "."],
         className="small text-muted mb-2")
+    assigned = len(queries.stock_champions(horizon))
+    coverage = html.Div(f"{assigned} of {len(queries.symbols())} stocks have an assigned model for this hold length; "
+                        f"evidence counts each stock's scored trades over the last {config.CHAMPION_STOCK_WINDOW_DAYS} "
+                        f"days (at least {config.CHAMPION_STOCK_MIN_SAMPLE} to be proven). Prices are in pounds, "
+                        "converted at the exchange rate on the day the forecast was issued.",
+                        className="small text-muted mb-2")
     unassigned = (html.Div(["No model yet (nothing suggested): ", ", ".join(result["unassigned"])],
                            className="small text-muted mt-2") if result["unassigned"] else None)
     if not result["trades"] and not result["no_trade"]:
@@ -106,7 +112,10 @@ def body(horizon, stake, min_conf, _marker):
         cases = idea["cases"]
         exp = t["expected"]
         move = (fc["pred_close"] / fc["last_close"] - 1) * 100
-        v = queries.verdict(fc, _rec(fc["model"]))
+        rec = _rec(fc["symbol"], fc["model"])
+        v = queries.verdict(fc, rec, config.CHAMPION_STOCK_MIN_SAMPLE)
+        evidence = f"{v['label'].split(': ')[-1]} ({rec['n_trades']} trades)"
+        entry = queries.price_text(idea["entry"], sym["currency"], fc["issued_at"][:10])
         cards.append(dbc.Card(dbc.CardBody([
             html.Div([html.Span([html.Strong(sym["ticker"]),
                                  html.Span(f" {sym['exchange']}", className="text-muted small ms-1"),
@@ -114,12 +123,12 @@ def body(horizon, stake, min_conf, _marker):
                                            className="ms-2")]),
                       html.Span(components.money(exp), className="fc-big "
                                 + ("text-success" if (exp or 0) > 0 else "text-danger"))], className="fc-head"),
-            html.Div(f"{idea['action'].capitalize()} at {idea['entry']:,.2f} {sym['currency']}, "
+            html.Div(f"{idea['action'].capitalize()} at {entry}, "
                      f"sell by {_when(queries.to_local(fc['target_ts'], sym['tz']), daily)} ({fc['model']})"),
             html.Div(f"{components.pct(idea['p_win'], 0)} chance of gain, expected move {move:+.2f}%"
                      + (f", {components.money(cases[2]['pnl'])} to {components.money(cases[0]['pnl'])}"
                         if len(cases) == 3 else ""), className="small text-muted"),
-            html.Div([dbc.Badge(v["label"].split(": ")[-1] if ": " in v["label"] else v["label"], color=v["colour"]),
+            html.Div([dbc.Badge(evidence, color=v["colour"]),
                       dcc.Link("Details ›", href=f"/decide?symbol={sym['yahoo']}&horizon={horizon}",
                                className="small")], className="fc-foot"),
         ]), className="mb-2 fc-card"))
@@ -128,14 +137,14 @@ def body(horizon, stake, min_conf, _marker):
             html.Td([html.Strong(sym["ticker"]), html.Span(f" {sym['exchange']}", className="text-muted small")]),
             html.Td(fc["model"]),
             html.Td(dbc.Badge(idea["action"], color="success" if idea["sign"] == 1 else "danger")),
-            html.Td(f"{idea['entry']:,.2f} {sym['currency']}"),
+            html.Td(entry),
             html.Td(_when(queries.to_local(fc["target_ts"], sym["tz"]), daily)),
             html.Td(components.pct(idea["p_win"], 0)),
             html.Td(f"{move:+.2f}%"),
             html.Td(components.money(exp), className="text-success" if (exp or 0) > 0 else "text-danger"),
             html.Td(f"{components.money(cases[2]['pnl'])} to {components.money(cases[0]['pnl'])}"
                     if len(cases) == 3 else ""),
-            html.Td(dbc.Badge(v["label"].split(": ")[-1] if ": " in v["label"] else v["label"], color=v["colour"])),
+            html.Td(dbc.Badge(evidence, color=v["colour"])),
         ]))
     table = (html.Div([
         html.Div(cards, className="d-md-none"),  # phone: one card per idea
@@ -145,12 +154,15 @@ def body(horizon, stake, min_conf, _marker):
     skipped = len(result["trades"]) - len(trades)
     return html.Div([
         note,
+        coverage,
         html.H5(f"Upcoming trade ideas ({len(trades)})", className="mt-3"),
         components.info(
             "Each stock's latest forecast that has not reached its target time yet, as a trade: open at the price "
             "when it was issued, close by the date shown. Best expected profit first, after "
             f"{config.COST_BPS:g} bps cost. Chance of gain is the model's own probability, not a guarantee. "
-            "Evidence compares the assigned model's overall track record with the always-long baseline (see Models). "
+            "Evidence is the assigned model's record on that stock over the last "
+            f"{config.CHAMPION_STOCK_WINDOW_DAYS} days, and how many scored trades it rests on (see Models). "
+            "Prices are in pounds. "
             "Open Decide for one stock's chart and detail.", "How to read this"),
         table,
         html.Div(f"{skipped} idea(s) hidden by the confidence filter.", className="small text-muted")

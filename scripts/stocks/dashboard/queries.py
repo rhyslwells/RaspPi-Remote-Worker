@@ -63,6 +63,47 @@ def symbol_info(yahoo: str) -> dict:
     return dict(row) if row else {"yahoo": yahoo, "ticker": yahoo, "exchange": "", "currency": "", "tz": "UTC"}
 
 
+def gbp_rate(currency: str, day: str = None):
+    """Units of ``currency`` per 1 GBP on or before ``day`` (the newest rate when None), or None when
+    unknown. GBp (pence) is 100 per pound by definition; GBP is 1."""
+    if currency == "GBp":
+        return 100.0
+    if currency in ("GBP", "", None):
+        return 1.0
+    pair = config.FX_PAIRS.get(currency)
+    if not pair:
+        return None
+    try:
+        with _conn() as c:
+            row = (c.execute("SELECT close FROM fx_1d WHERE pair=? AND date<=? AND close IS NOT NULL "
+                             "ORDER BY date DESC LIMIT 1", (pair, day)).fetchone() if day else
+                   c.execute("SELECT close FROM fx_1d WHERE pair=? AND close IS NOT NULL "
+                             "ORDER BY date DESC LIMIT 1", (pair,)).fetchone())
+    except sqlite3.OperationalError:  # a database from before schema v5
+        return None
+    return row[0] if row else None
+
+
+def gbp_price(price, currency: str, day: str = None):
+    """A price in pounds, or None when the rate is unknown."""
+    rate = gbp_rate(currency, day)
+    return None if price is None or not rate else price / rate
+
+
+def price_text(price, currency: str, day: str = None) -> str:
+    """A share price for the page, in pounds ("£213.40") with the local price in brackets when it differs
+    ("£213.40 (USD 270.00)"). With no exchange rate stored it falls back to the local price alone."""
+    if price is None:
+        return "n/a"
+    gbp = gbp_price(price, currency, day)
+    local = f"{price:,.2f} {'pence' if currency == 'GBp' else currency}".strip()
+    if gbp is None:
+        return local
+    if currency in ("GBP", "", None):
+        return f"£{gbp:,.2f}"
+    return f"£{gbp:,.2f} ({local})"
+
+
 def models() -> list:
     """Model names that have issued at least one forecast; naive first."""
     with _conn() as c:
@@ -446,6 +487,23 @@ def recent_runs(limit: int = 30) -> list:
     return [dict(r) for r in rows]
 
 
+def last_runs() -> dict:
+    """The newest collector_runs row for each job, {job: row}, so the Status page can say when each last ran."""
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT r.job, r.started_at, r.success, r.rows_written, r.error FROM collector_runs r "
+            "WHERE r.id = (SELECT max(id) FROM collector_runs WHERE job = r.job)").fetchall()
+    return {r["job"]: dict(r) for r in rows}
+
+
+def latest_forecast_dates() -> dict:
+    """{yahoo symbol: date of its newest forecast}."""
+    with _conn() as c:
+        rows = c.execute("SELECT symbol, max(substr(issued_at, 1, 10)) AS d FROM forecasts "
+                         "WHERE bar_size='1d' GROUP BY symbol").fetchall()
+    return {r["symbol"]: r["d"] for r in rows}
+
+
 def model_versions() -> list:
     with _conn() as c:
         rows = c.execute(
@@ -570,7 +628,7 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
     return {"trades": trades, "no_trade": sorted(no_trade), "unassigned": sorted(unassigned)}
 
 
-def verdict(fc, rec: dict) -> dict:
+def verdict(fc, rec: dict, min_sample: int = None) -> dict:
     """
     One plain statement from the latest forecast and the model's track record.
     Returns text, a Bootstrap colour name and a one-line reason. It never says a trade
@@ -586,9 +644,10 @@ def verdict(fc, rec: dict) -> dict:
                 "why": f"Median move {move:+.2f}% is inside the {config.DIRECTION_THRESHOLD_BPS:g} bps threshold."}
     word = "Long (buy)" if direction == "long" else "Short (sell)"
     n, mean = rec["n_trades"], rec["mean_pnl"]
-    if n < config.MIN_SAMPLE:
+    min_sample = min_sample or config.MIN_SAMPLE
+    if n < min_sample:
         return {"label": f"{word}: unproven", "colour": "warning",
-                "why": f"Only {n} scored trades (need {config.MIN_SAMPLE}) so the track record cannot be trusted."}
+                "why": f"Only {n} scored trades (need {min_sample}) so the track record cannot be trusted."}
     beats_long = rec["mean_long"] is None or mean > rec["mean_long"]
     if mean is not None and mean > 0 and beats_long:
         return {"label": f"{word}: backed by track record", "colour": "success",

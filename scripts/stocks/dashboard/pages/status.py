@@ -4,6 +4,7 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, html
 
+from stocks.collector import config
 from stocks.dashboard import components, queries
 
 dash.register_page(__name__, path="/status", name="Status", order=4)
@@ -27,8 +28,26 @@ def body(_marker, _n):
         components.tile("Database", components.fmt(info["db_mb"], 1, " MB")),
         components.tile("Disk free", components.fmt(info["disk_free_pct"], 0, "%")),
     ]
-    cover = [[c["ticker"], c["exchange"], c["n"], (c["first_ts"] or "")[:16].replace("T", " "),
-              (c["last_ts"] or "")[:16].replace("T", " ")] for c in queries.bar_coverage()]
+    last = queries.last_runs()
+    fc_dates = queries.latest_forecast_dates()
+
+    def _when(job):
+        r = last.get(job)
+        return "never" if not r else r["started_at"].replace("T", " ")[:16] + ("" if r["success"] else " (failed)")
+
+    tiles += [components.tile("Last forecast run (UTC)", _when("forecast_run")),
+              components.tile("Last backtest (UTC)", _when("forecast_backtest")),
+              components.tile("Last fetch (UTC)", _when("fetch"))]
+
+    def _age(day):
+        """Calendar days since a date string, as text, flagged when past the forecaster's stale limit."""
+        if not day:
+            return "none"
+        days = (queries._utc_now().date() - queries.datetime.fromisoformat(day[:10]).date()).days
+        return f"{day[:10]} ({days} d ago)" + (" STALE" if days > config.STALE_BAR_DAYS else "")
+
+    cover = [[c["ticker"], c["exchange"], c["n"], (c["first_ts"] or "")[:10], _age(c["last_ts"]),
+              _age(fc_dates.get(c["yahoo"]))] for c in queries.bar_coverage()]
     runs = [[r["job"], r["started_at"].replace("T", " ")[:19], components.fmt(r["duration_s"], 1, " s"),
              dbc.Badge("ok", color="success") if r["success"] else dbc.Badge("failed", color="danger"),
              r["rows_written"], r["error"] or ""] for r in queries.recent_runs(20)]
@@ -37,7 +56,7 @@ def body(_marker, _n):
     return html.Div([
         dbc.Row(tiles),
         html.H5("Bars per stock"),
-        _t(["Ticker", "Exchange", "Daily bars", "First bar", "Last bar"], cover),
+        _t(["Ticker", "Exchange", "Daily bars", "First bar", "Newest bar", "Newest forecast"], cover),
         html.H5("Models and versions", className="mt-3"),
         _t(["Model", "Version", "Forecasts", "Last issued (UTC)"], versions) if versions
         else components.empty("No forecasts yet."),

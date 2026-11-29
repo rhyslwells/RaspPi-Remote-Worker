@@ -27,7 +27,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                 components.ticker_select(), components.model_select(auto=True), components.horizon_select(),
                 html.Div(
                     [html.Label("Stake (£)", className="small text-muted me-2 mb-0"),
-                     dbc.Input(id="dc-stake", type="number", min=1, step=1, value=100, debounce=True,
+                     dbc.Input(id="dc-stake", type="number", min=1, step=1, value=config.STAKE_GBP, debounce=True,
                                persistence=True, persistence_type="local", style={"width": "7rem"})],
                     className="ctl d-flex align-items-center mb-2 ms-md-4",
                 ),
@@ -174,19 +174,22 @@ def _trade_plan(fc, stake, info, horizon):
     close = "sell" if idea["sign"] == 1 else "buy back"
     conf = components.pct(idea["p_win"], 0)
     entry_when = "close on " + when_in if daily else f"{t_in:%H:%M} price"
-    sentence = (f"If you {verb} {info['ticker']} at {idea['entry']:,.2f} {cur} (the {entry_when}), the model "
+    day = fc["issued_at"][:10]
+    entry = queries.price_text(idea["entry"], cur, day)
+    sentence = (f"If you {verb} {info['ticker']} at {entry} (the {entry_when}), the model "
                 f"gives a {conf} chance you can {close} it for a gain by {when_out}, "
                 f"after holding for {queries.horizon_label(horizon)}.")
     rows = idea["cases"]
     head = html.Thead(html.Tr([html.Th(h) for h in
                                ("If it goes", f"Price at {when_out}", "Move", f"Profit on £{stake:g}")]))
     body = html.Tbody([
-        html.Tr([html.Td(r["case"]), html.Td(f"{r['price']:,.2f}"), html.Td(f"{r['move'] * 100:+.2f}%"),
+        html.Tr([html.Td(r["case"]), html.Td(queries.price_text(r["price"], cur, day)), html.Td(f"{r['move'] * 100:+.2f}%"),
                  html.Td(components.money(r["pnl"]), className="text-success" if r["pnl"] > 0 else "text-danger")])
         for r in rows
     ])
     steps = dbc.Row([
-        components.tile(f"1. {idea['action']} now", f"{idea['entry']:,.2f}", f"{when_in}{'' if daily else ' local'}, {cur}"),
+        components.tile(f"1. {idea['action']} now", queries.price_text(idea["entry"], cur, day),
+                        f"{when_in}{'' if daily else ' local'}"),
         components.tile(f"2. {close.capitalize()} by", when_out, f"hold {queries.horizon_label(horizon)}"),
         components.tile("Chance of a gain", conf, "price on the right side of entry"),
         components.tile("Expected profit", components.money(rows[1]["pnl"]) if len(rows) > 1 else "n/a",
@@ -286,10 +289,14 @@ def body(sym, model, horizon, stake, trend_days, _marker):
     if fc:
         move = (fc["pred_close"] / fc["last_close"] - 1) * 100
         tiles += [
-            components.tile("Last close", f"{fc['last_close']:,.2f}", info["currency"]),
-            components.tile(f"Median at +{queries.horizon_label(horizon)}", f"{fc['pred_close']:,.2f}", f"{move:+.2f}%"),
+            components.tile("Last close", queries.price_text(fc["last_close"], info["currency"], fc["issued_at"][:10])),
+            components.tile(f"Median at +{queries.horizon_label(horizon)}",
+                            queries.price_text(fc["pred_close"], info["currency"], fc["issued_at"][:10]), f"{move:+.2f}%"),
             components.tile("Band q10 to q90",
-                            f"{fc['q10']:,.2f} to {fc['q90']:,.2f}" if fc["q10"] is not None else "n/a"),
+                            f"{queries.gbp_price(fc['q10'], info['currency'], fc['issued_at'][:10]) or fc['q10']:,.2f} to "
+                            f"{queries.gbp_price(fc['q90'], info['currency'], fc['issued_at'][:10]) or fc['q90']:,.2f}"
+                            if fc["q10"] is not None else "n/a",
+                            "pounds" if queries.gbp_rate(info["currency"]) else info["currency"]),
             components.tile("Chance it rises", components.pct(fc["p_up"], 0)),
             components.tile("Issued (UTC)", fc["issued_at"].replace("T", " ")[:16], f"v: {fc['model_version'] or 'n/a'}"),
         ]

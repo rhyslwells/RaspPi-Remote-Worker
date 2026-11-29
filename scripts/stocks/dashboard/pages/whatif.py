@@ -36,7 +36,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                     components.model_select("w-model", auto=True),
                     components.horizon_select("w-horizon"),
                     _control("Stake per trade (£)", dbc.Input(id="w-stake", type="number", min=1, step=1,
-                                                              value=100, debounce=True, persistence=True,
+                                                              value=config.STAKE_GBP, debounce=True, persistence=True,
                                                               persistence_type="local", style={"width": "7rem"})),
                     _control("Time frame", dcc.Dropdown(id="w-frame", options=[{"label": l, "value": d}
                                                                               for l, d in FRAMES],

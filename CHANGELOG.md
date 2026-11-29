@@ -2,6 +2,25 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.21.0 - 2026-11-29
+
+Dashboard in pounds, honest evidence, a fuller Status page. **Schema change (v5)**: every checkout that reads `stocks.db` must be on 0.21.x before the file is opened by 0.21 code, because older code refuses a newer schema. After pulling, run `pi_sync` dependencies is not needed (no dependency change); restart the stocks dashboard service if it is installed. No timer change.
+
+- **Prices in GBP.** New table `fx_1d` (migration v5, append-only) holds daily GBP exchange rates (`GBPUSD=X`, `GBPEUR=X`, `GBPCAD=X` from Yahoo through yfinance, no new dependency). `fetch` and `backfill` update it, best effort (a failure logs a warning and never fails the run). Suggestions and Decide show entry, median and band prices in pounds with the local price in brackets, for example `£163.74 (195.64 EUR)` or `£36.43 (3,643.00 pence)`, converted at the rate on the day the forecast was issued. Pence need no rate. With no rate stored the local price is shown alone. Profit, cost and What-if were already in pounds. The forecast and its scoring are still in the local currency, so a pound investor in a dollar stock also carries the exchange-rate move; the page does not model that.
+- **Stake default is £10** (`STAKE_GBP`) on Suggestions, Decide and What if (the boxes defaulted to £100). Idea 10.
+- **Evidence on Suggestions** is now the assigned model's record on that stock over the 120-day assignment window, with the trade count in the badge (for example "unproven (38 trades)") and a line saying how many stocks have an assigned model; it needs 30 scored trades (`CHAMPION_STOCK_MIN_SAMPLE`) to read "backed", the same bar the assignment used. Before, it used the pooled all-history record, a different number from the one that chose the model. Ideas 6 and 37.
+- **Status page** shows when the last fetch, forecast run and backtest ran, and each stock's newest bar and newest forecast with their age and a STALE mark past `STALE_BAR_DAYS`. Idea 38.
+- Ideas 6, 10, 37, 38 and 41 in `debug/stocks/4-stocks-future-ideas.md` are done.
+- Checked on real data (scratch database, not `data/stocks.db`): real Yahoo bars and rates for AAPL, SHEL.L, SAP and CSU (GBPUSD 1.30 to 1.38, GBPEUR 1.13 to 1.20, GBPCAD 1.81 to 1.90), a 120-day backtest, then the Suggestions, Decide and Status pages rendered from it (SHEL 3,643 pence shows as £36.43, SAP 195.64 EUR as £163.74, CSU 3,070 CAD as £1,644.46). pytest 67 passed (6 new in `tests/test_stocks_gbp.py`), ruff clean on the changed files. Not checked: in a browser, on a phone, or on the Pi.
+
+## 0.20.3 - 2026-11-29
+
+Data-check fix found by running it on real Yahoo bars for the whole 21-ticker watchlist (scratch database, not `data/stocks.db`). **No schema, timer or dependency change.**
+
+- The 0.20.2 rule flagged every 20%+ day as a serious "jump", which on real data is almost entirely earnings (NFLX -35% on 2022-04-20 and -22% on 2022-01-21, DUOL's results days, CRM, INTU: 11 flags in all), so `check` failed on healthy data. Now a big move is **serious (`split`) only when its ratio is within 1.5% of a common split (1.5, 2, 3, 4, 5, 8, 10, 20 : 1)**; anything else is a minor `big_move` note. Pence-vs-pounds, restated, bad-OHLC are unchanged.
+- Real-data result: all 21 tickers pass, with no split, pence/pounds, bad-price or restated problems; 11 minor big-move notes (NFLX 2, CRM 1, DUOL 7, INTU 1). New thresholds `CHECK_SPLIT_FACTORS` and `CHECK_SPLIT_TOLERANCE` in `collector/config.py`.
+- Checked: pytest (61 passed), ruff on the changed files, `check` against live Yahoo bars for all 21 tickers.
+
 ## 0.20.2 - 2026-11-29
 
 Data checks on the stocks bars. **No schema, timer or dependency change**; nothing to install after pulling.

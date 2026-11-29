@@ -2,8 +2,10 @@
 Quality checks for daily bars. Pure functions on rows (dicts with symbol, date, open, high, low, close,
 volume, as ``fetch.rows_1d`` produces and ``bars_1d`` stores); no database or network access here.
 
-Serious flags (restated, jump, pence_pounds, bad_ohlc) point at data that could quietly ruin a backtest.
-Minor flags (zero_volume, gap) are worth a look but rarely wrong the numbers.
+Serious flags (restated, split, pence_pounds, bad_ohlc) point at data that could quietly ruin a backtest.
+Minor flags (big_move, zero_volume, gap) are worth a look but rarely wrong the numbers: on real data the
+20%+ days are almost all earnings moves (NFLX -35% in April 2022, DUOL's results days), so a big move is
+only serious when its ratio matches a stock split.
 """
 
 from collections import defaultdict
@@ -12,7 +14,7 @@ from typing import NamedTuple
 
 from stocks.collector import config
 
-SERIOUS = {"restated", "jump", "pence_pounds", "bad_ohlc"}
+SERIOUS = {"restated", "split", "pence_pounds", "bad_ohlc"}
 
 
 class Issue(NamedTuple):
@@ -27,6 +29,12 @@ class Issue(NamedTuple):
 
     def __str__(self) -> str:
         return f"{self.symbol} {self.date} {self.kind}: {self.detail}"
+
+
+def _is_split_ratio(r: float) -> bool:
+    """A close-to-close ratio within SPLIT_TOLERANCE of a common split (2:1, 3:2, 10:1 ...), either way."""
+    return any(abs(r / s - 1) <= config.CHECK_SPLIT_TOLERANCE for f in config.CHECK_SPLIT_FACTORS
+               for s in (f, 1 / f))
 
 
 def _ratio_is_unit_switch(r: float) -> bool:
@@ -59,8 +67,10 @@ def check_series(rows: list[dict]) -> list[Issue]:
                     issues.append(Issue("pence_pounds", sym, day,
                                         f"close {prev['close']:g} -> {c:g} (x{ratio:.3g}): pence vs pounds?"))
                 elif abs(ratio - 1) > config.CHECK_JUMP_PCT:
-                    issues.append(Issue("jump", sym, day,
-                                        f"close {prev['close']:g} -> {c:g} ({ratio - 1:+.0%}): split or bad data?"))
+                    kind, note = ("split", "looks like a split ratio") if _is_split_ratio(ratio) else (
+                        "big_move", "usually earnings or news")
+                    issues.append(Issue(kind, sym, day,
+                                        f"close {prev['close']:g} -> {c:g} ({ratio - 1:+.0%}): {note}"))
                 gap = (date.fromisoformat(day) - date.fromisoformat(prev["date"])).days
                 if gap > config.CHECK_GAP_DAYS:
                     issues.append(Issue("gap", sym, day, f"{gap} days since the bar on {prev['date']}"))

@@ -29,11 +29,24 @@ def test_clean_bars_have_no_flags():
     assert checks.check_series(_clean()) == []
 
 
-def test_big_jump_is_flagged_once():
+def _scale_from(rows, i, factor):
+    for r in rows[i:]:
+        for k in ("open", "high", "low", "close"):
+            r[k] *= factor
+
+
+def test_a_split_ratio_is_serious_and_flagged_once():
     rows = _clean()
-    rows[5]["close"] = rows[5]["open"] = rows[5]["high"] = rows[5]["low"] = 50.0  # about -50%
-    assert _kinds(checks.check_series(rows)) == ["jump", "jump"]  # down into it and back up out of it
-    assert all(i.serious for i in checks.check_series(rows))
+    _scale_from(rows, 5, 0.5)  # a 2-for-1 split that is not restated in the history
+    issues = checks.check_series(rows)
+    assert _kinds(issues) == ["split"] and issues[0].serious and issues[0].date == rows[5]["date"]
+
+
+def test_an_earnings_sized_move_is_only_a_minor_note():
+    rows = _clean()
+    _scale_from(rows, 5, 0.65)  # -35%, like NFLX in April 2022: not a split ratio
+    issues = checks.check_series(rows)
+    assert _kinds(issues) == ["big_move"] and not issues[0].serious
 
 
 def test_pence_pounds_switch_has_its_own_flag():
@@ -75,9 +88,9 @@ def test_restated_close_is_flagged_but_identical_overlap_is_not():
 
 def test_summary_caps_lines_and_puts_serious_first():
     issues = [checks.Issue("gap", "A", f"2026-01-{d:02d}", "x") for d in range(1, 15)] + [
-        checks.Issue("jump", "Z", "2026-02-01", "y")]
+        checks.Issue("split", "Z", "2026-02-01", "y")]
     lines = checks.summary(issues, limit=10)
-    assert len(lines) == 11 and "jump" in lines[0] and lines[-1] == "... and 5 more"
+    assert len(lines) == 11 and "split" in lines[0] and lines[-1] == "... and 5 more"
 
 
 @pytest.fixture
@@ -96,6 +109,14 @@ def _store(path, rows):
     conn.close()
 
 
+def test_check_job_passes_when_only_minor_notes(stocks_db):
+    rows = _clean("NFLX")
+    _scale_from(rows, 5, 0.65)
+    _store(stocks_db, rows)
+    ok, _, details = stocks_collect.main({"job": "check", "symbols": "NFLX"})
+    assert ok and "big_move" in details
+
+
 def _bars_dump(path):
     conn = db.connect(path)
     try:
@@ -110,11 +131,11 @@ def test_check_job_clean_and_dirty(stocks_db, monkeypatch, capsys):
     assert ok and message == "stocks check ok" and "AAPL: 10 bars" in details and "clean" in details
 
     bad = _clean("MSFT")
-    bad[4]["close"] = bad[4]["open"] = bad[4]["high"] = bad[4]["low"] = 400.0
+    _scale_from(bad, 4, 0.5)  # an unadjusted 2-for-1 split
     _store(stocks_db, bad)
     before = _bars_dump(stocks_db)
     ok, message, details = stocks_collect.main({"job": "check", "symbols": "MSFT"})
-    assert not ok and "serious data issue" in details and "jump" in details
+    assert not ok and "serious data issue" in details and "split" in details
     assert _bars_dump(stocks_db) == before  # the check never changes the bars
 
 

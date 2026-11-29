@@ -37,6 +37,10 @@ SESSIONS = {
     "LON": (8.0, 16.5), "ETR": (9.0, 17.5),
 }
 
+# GBP exchange rates, so suggestions can show prices in pounds. Yahoo quotes GBPUSD=X as dollars per pound.
+# Pence (GBp) needs no rate: divide by 100.
+FX_PAIRS = {"USD": "GBPUSD=X", "EUR": "GBPEUR=X", "CAD": "GBPCAD=X"}
+
 # Trade simulation shared by the evaluator and the dashboard.
 STAKE_GBP = 10.0
 COST_BPS = 10.0                 # assumed spread and fees per trade, basis points of the stake
@@ -56,7 +60,9 @@ BATCH_PAUSE_S = 2.0       # pause between batches (Yahoo's unofficial limits)
 RUN_HISTORY_DAYS = 90     # collector_runs
 BACKUPS_KEPT = 4          # weekly backups of stocks.db kept in data/backups/
 REBUILD_BACKUPS_KEPT = 3  # copies taken just before a forecast rebuild, kept in data/backups/
-CHECK_JUMP_PCT = 0.20     # data check: a close-to-close move bigger than this is flagged (split or bad data?)
+CHECK_JUMP_PCT = 0.20     # data check: a close-to-close move bigger than this is noted as a big move
+CHECK_SPLIT_FACTORS = (1.5, 2, 3, 4, 5, 8, 10, 20)  # ...and is serious only if its ratio matches one of these
+CHECK_SPLIT_TOLERANCE = 0.015  # how close to a split ratio counts (real earnings moves such as NFLX -35% stay clear)
 CHECK_RESTATED_PCT = 0.005  # data check: a re-downloaded close differing from the stored one by more is flagged
 CHECK_GAP_DAYS = 7        # data check: more calendar days than this between bars is flagged
 STALE_BAR_DAYS = 5        # forecast run skips a ticker whose newest daily bar is older than this (calendar days)

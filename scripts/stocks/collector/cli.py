@@ -92,13 +92,31 @@ def _audit(conn, rows: list[dict]) -> list[checks.Issue]:
     return issues
 
 
+def _fetch_fx(conn, entries: list[dict], days: int) -> int:
+    """Daily GBP exchange rates for the currencies of these stocks. Best effort: prices still work without
+    them (the dashboard then shows the local price), so a failure is logged and never fails the run."""
+    pairs = sorted({config.FX_PAIRS[e["currency"]] for e in entries if e["currency"] in config.FX_PAIRS})
+    if not pairs:
+        return 0
+    try:
+        df = fetch.get_bars(pairs, "1d", days)
+        rows = [{"pair": r["symbol"], "date": r["date"], "close": r["close"]}
+                for r in fetch.rows_1d(df, {}) if r["close"] is not None]
+        with conn:
+            return db.upsert(conn, "fx_1d", rows)
+    except Exception as exc:  # noqa: BLE001 - FX is a nicety
+        logger.warning("exchange rates not updated: %s", exc)
+        return 0
+
+
 def _run_fetch(conn, args) -> int:
     entries = select(args.symbol)
     symbols = [e["yahoo"] for e in entries]
     tz_by_symbol = {e["yahoo"]: e["tz"] for e in entries}
 
     # Daily bars only: the pipeline holds for days, so 5-minute bars are no longer fetched.
-    bars_1d = fetch.get_bars(symbols, "1d", daily_lookback(conn, symbols))
+    lookback = daily_lookback(conn, symbols)
+    bars_1d = fetch.get_bars(symbols, "1d", lookback)
 
     got_1d = set(bars_1d["symbol"])
     for sym in symbols:
@@ -114,6 +132,7 @@ def _run_fetch(conn, args) -> int:
             {k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")} for e in entries
         ])
         written = db.upsert(conn, "bars_1d", rows)
+    _fetch_fx(conn, entries, lookback)
     logger.info("fetch: %d/%d tickers with daily bars", len(got_1d), len(symbols))
     return written
 
@@ -133,7 +152,9 @@ def _run_backfill(conn, args) -> int:
     with conn:
         db.upsert(conn, "symbols", [{k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")}
                                     for e in entries])
-        return db.upsert(conn, "bars_1d", rows)
+        written = db.upsert(conn, "bars_1d", rows)
+    _fetch_fx(conn, entries, args.days)
+    return written
 
 
 def _dump(args) -> int:
