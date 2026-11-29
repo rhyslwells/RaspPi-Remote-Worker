@@ -15,7 +15,6 @@ in collector_runs.
 import argparse
 import logging
 import logging.handlers
-import sqlite3
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -135,16 +134,7 @@ def _run_prune(conn, args) -> int:
 
 def _run_backup(conn, args) -> int:
     """Copy stocks.db with SQLite's online backup (safe while it is being written)."""
-    backup_dir = db.DB_PATH.parent / "backups"
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    target = backup_dir / f"stocks-{datetime.now(timezone.utc):%Y%m%d}.db"
-    dest = sqlite3.connect(target)
-    try:
-        conn.backup(dest)
-    finally:
-        dest.close()
-    for old in sorted(backup_dir.glob("stocks-*.db"))[: -config.BACKUPS_KEPT]:
-        old.unlink()
+    target = db.backup(conn, "stocks", config.BACKUPS_KEPT, f"{datetime.now(timezone.utc):%Y%m%d}")
     logger.info("Backup written to %s", target)
     return 1
 

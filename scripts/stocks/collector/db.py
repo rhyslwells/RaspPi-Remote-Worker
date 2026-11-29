@@ -148,6 +148,24 @@ def connect_ro(path: Optional[Path] = None) -> sqlite3.Connection:
 
 record_run = base.record_run
 
+def backup(conn: sqlite3.Connection, prefix: str, kept: int, stamp: str) -> Path:
+    """Copy the database beside itself in backups/ as <prefix>-<stamp>.db (SQLite online backup, safe while
+    it is being written) and keep only the newest ``kept`` files with that prefix. Returns the new file."""
+    main_file = next(r[2] for r in conn.execute("PRAGMA database_list") if r[1] == "main")
+    backup_dir = Path(main_file).parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    target = backup_dir / f"{prefix}-{stamp}.db"
+    dest = sqlite3.connect(target)
+    try:
+        conn.backup(dest)
+    finally:
+        dest.close()
+    # "stocks-" must not match "stocks-pre-rebuild-..." copies, so match the stamp's first digit.
+    for old in sorted(backup_dir.glob(f"{prefix}-[0-9]*.db"))[:-kept]:
+        old.unlink()
+    return target
+
+
 
 if __name__ == "__main__":
     c = connect()

@@ -9,7 +9,7 @@ trading days, then evaluate"; the nightly run is the N = 1 case.
 
 import logging
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -129,9 +129,14 @@ def rebuild_clear(conn, symbols: list[str]) -> int:
                         args).rowcount
 
 
-def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False) -> dict:
-    """Issue forecasts on each of the last ``issue_days`` trading days of every symbol, then score what can be."""
-    out = {"issued": 0, "scored": 0, "cleared": 0, "short_history": []}
+def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_age_days: int | None = None,
+        today: date | None = None) -> dict:
+    """Issue forecasts on each of the last ``issue_days`` trading days of every symbol, then score what can be.
+
+    With ``max_age_days`` set (the nightly and on-demand run, not a backtest), a symbol whose newest bar is older
+    than that is not forecast, because it would look current but rest on old prices; it is listed in ``stale``."""
+    out = {"issued": 0, "scored": 0, "cleared": 0, "short_history": [], "stale": []}
+    today = today or datetime.now(timezone.utc).date()
     with conn:
         if rebuild:
             out["cleared"] = rebuild_clear(conn, [e["yahoo"] for e in entries])
@@ -139,6 +144,11 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False) -> di
             bars = load_closes(conn, e["yahoo"])
             if len(bars) < models.WARMUP + 1:
                 out["short_history"].append(e["yahoo"])
+                continue
+            newest = bars["date"].iloc[-1]
+            if max_age_days is not None and (today - date.fromisoformat(newest)).days > max_age_days:
+                out["stale"].append(f"{e['yahoo']} (newest bar {newest})")
+                out["scored"] += evaluate(conn, e, bars)  # old forecasts can still mature
                 continue
             for i in range(max(0, len(bars) - issue_days), len(bars)):
                 out["issued"] += issue(conn, e, bars, i)

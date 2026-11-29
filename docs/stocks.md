@@ -104,7 +104,9 @@ Logs: `journalctl -u 'stocks-collector@*'` and `logs/stocks_collector.log`.
 
 ### Running it by hand
 
-Nothing is scheduled while the Pi may be off overnight. From the control panel's Stocks tab: `stocks_collect` with **fetch** and the tickers you want brings them up to date (it only asks for what is missing), then `stocks_forecast` with **run** issues new forecasts and scores what has matured; **backtest** replays recent history; `stocks_collect` **backfill** loads a new ticker's history once. The same commands work over SSH or locally (see Commands). A nightly timer for `forecast.py run` can be added later; it is a systemd unit and install-script change.
+Nothing is scheduled while the Pi may be off overnight. From the control panel's Stocks tab: `stocks_collect` with **fetch** and the tickers you want brings them up to date (it only asks for what is missing), then `stocks_forecast` with **run** issues new forecasts and scores what has matured (or use `stocks_update`, which does both in that order and stops if the fetch fails); **backtest** replays recent history; `stocks_collect` **backfill** loads a new ticker's history once. The same commands work over SSH or locally (see Commands). A nightly timer for `forecast.py run` can be added later; it is a systemd unit and install-script change.
+
+**Safety checks on a forecast run.** `run` skips any ticker whose newest daily bar is more than 5 days old (`STALE_BAR_DAYS`), names it in the output, and fails if every ticker is stale; its older forecasts are still scored. A backtest never does this. `--rebuild` (the "Replace old rows" choice) first copies the database to `data/backups/pre-rebuild-<date>-<time>.db` (newest 3 kept, separate from the weekly `stocks-<date>.db` copies) and does not delete anything if that copy fails.
 
 ### Forecaster and baseline models
 

@@ -55,6 +55,8 @@ BATCH_PAUSE_S = 2.0       # pause between batches (Yahoo's unofficial limits)
 
 RUN_HISTORY_DAYS = 90     # collector_runs
 BACKUPS_KEPT = 4          # weekly backups of stocks.db kept in data/backups/
+REBUILD_BACKUPS_KEPT = 3  # copies taken just before a forecast rebuild, kept in data/backups/
+STALE_BAR_DAYS = 5        # forecast run skips a ticker whose newest daily bar is older than this (calendar days)
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 DB_PATH = Path(os.environ.get("STOCKS_DB") or DATA_DIR / "stocks.db")

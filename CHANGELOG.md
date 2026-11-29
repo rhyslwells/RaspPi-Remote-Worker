@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.20.1 - 2026-11-29
+
+Forecast-run safety and a one-tap update. **No schema, timer or dependency change**; after pulling there is nothing to install or restart (the new task appears on the Stocks tab).
+
+- **Stale-bar guard** (`forecast.py run`, the nightly timer and `stocks_forecast` run): a ticker whose newest daily bar is more than 5 calendar days old (`STALE_BAR_DAYS`) is no longer forecast; it is named in the output. If every ticker is stale the run fails. Older forecasts still get scored. Backtests are unaffected.
+- **Backup before a rebuild**: `--rebuild` (and "Replace old rows = yes") copies `stocks.db` to `data/backups/pre-rebuild-<stamp>.db` first (newest 3 kept) and aborts without deleting if the copy fails. The weekly backup job now shares the same helper (`db.backup`) and is unchanged in behaviour.
+- **`stocks_update` task** (Stocks tab): fetch then forecast run for the tickers you list, in the right order; a failed fetch stops before the forecast.
+- Ideas 21, 22 and 23 in `debug/stocks/4-stocks-future-ideas.md` are done. Checked: pytest (49 passed, 9 new in `tests/test_stocks_safety.py`), ruff on the changed files. Not checked: a real `stocks_update` run (needs the network and the Pi).
+
 ## 0.20.0 - 2026-11-29
 
 The Google Sheet is gone, and `test_connection` is now a Pi health check. **Dependencies change** (`gspread`, `oauth2client` removed; `uv.lock` updated, 12 packages fewer): after pulling, run `pi_sync` dependencies, then restart `remote-worker-web.service` (the `restart_pi` script, web). An older `pulse-sample.timer` that still passes `--no-sheet` keeps working (the flag is ignored); nothing needs re-installing.
