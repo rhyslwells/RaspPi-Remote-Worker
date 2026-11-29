@@ -145,10 +145,12 @@ def model_note(model, is_auto: bool, horizon: str, symbol=None):
     return html.Div(bits, className="small text-muted mb-2")
 
 
-def horizon_select(component_id: str = "horizon"):
+def horizon_select(component_id: str = "horizon", default=None, persistence=True):
     hs = queries.horizons()
     options = [{"label": queries.horizon_label(h), "value": h} for h in hs]
-    return _select(component_id, "Hold for", options, default_horizon(), "mb-2", placeholder="No forecasts yet")
+    value = default if default in hs else default_horizon()
+    return _select(component_id, "Hold for", options, value, "mb-2", persistence=persistence,
+                   placeholder="No forecasts yet")
 
 
 def tile(label: str, value: str, sub: str = "", colour: str = "") -> dbc.Col:

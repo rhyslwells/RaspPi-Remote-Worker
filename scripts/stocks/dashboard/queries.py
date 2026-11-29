@@ -641,7 +641,7 @@ def verdict(fc, rec: dict, min_sample: int = None) -> dict:
     move = (fc["pred_close"] / fc["last_close"] - 1) * 100
     if direction == "no_trade":
         return {"label": "No trade", "colour": "secondary",
-                "why": f"Median move {move:+.2f}% is inside the {config.DIRECTION_THRESHOLD_BPS:g} bps threshold."}
+                "why": f"Median move {move:+.2f}% is inside the {config.DIRECTION_THRESHOLD_BPS / 100:g}% threshold."}
     word = "Long (buy)" if direction == "long" else "Short (sell)"
     n, mean = rec["n_trades"], rec["mean_pnl"]
     min_sample = min_sample or config.MIN_SAMPLE
@@ -652,5 +652,9 @@ def verdict(fc, rec: dict, min_sample: int = None) -> dict:
     if mean is not None and mean > 0 and beats_long:
         return {"label": f"{word}: backed by track record", "colour": "success",
                 "why": f"Averaged £{mean:+.3f} per trade after costs over {n} trades, ahead of always-long."}
+    if mean is not None and mean > 0:
+        return {"label": f"{word}: profitable, but no better than always-long", "colour": "warning",
+                "why": f"Averaged £{mean:+.3f} per trade after costs over {n} trades, but simply buying and holding "
+                       f"averaged £{rec['mean_long']:+.3f}."}
     return {"label": f"{word}: track record not positive", "colour": "danger",
             "why": f"Averaged £{(mean or 0):+.3f} per trade after costs over {n} trades."}

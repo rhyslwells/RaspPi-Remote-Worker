@@ -66,6 +66,9 @@ body { background: #f6f7f9; }
 
 /* one forecast per card on a phone (Decide history, Suggestions) */
 .fc-card .fc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.fc-card .fc-lines { margin: 0.35rem 0; line-height: 1.5; }
+.fc-card .fc-lines > div:first-child { font-weight: 600; }
+.fc-card .fc-lines > div:not(:first-child) { color: var(--bs-secondary-color); }
 .fc-card .fc-big { font-weight: 700; font-size: 1.1rem; white-space: nowrap; }
 .fc-card .fc-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 0.4rem; gap: 0.5rem; }
 

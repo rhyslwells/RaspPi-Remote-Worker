@@ -167,18 +167,12 @@ def _trade_plan(fc, stake, info, horizon):
             stale,
             dbc.Alert([html.H5("No trade suggested", className="alert-heading mb-1"),
                        html.Div(f"The median move to {when_out} is {move:+.2f}%, inside the "
-                                f"{config.DIRECTION_THRESHOLD_BPS:g} bps threshold, so the model sees nothing worth "
-                                f"the {config.COST_BPS:g} bps cost of trading.")], color="secondary"),
+                                f"{config.DIRECTION_THRESHOLD_BPS / 100:g}% threshold, so the model sees nothing "
+                                f"worth the {config.COST_BPS / 100:g}% cost of trading.")], color="secondary"),
         ])
-    verb = "buy" if idea["sign"] == 1 else "sell short"
     close = "sell" if idea["sign"] == 1 else "buy back"
     conf = components.pct(idea["p_win"], 0)
-    entry_when = "close on " + when_in if daily else f"{t_in:%H:%M} price"
     day = fc["issued_at"][:10]
-    entry = queries.price_text(idea["entry"], cur, day)
-    sentence = (f"If you {verb} {info['ticker']} at {entry} (the {entry_when}), the model "
-                f"gives a {conf} chance you can {close} it for a gain by {when_out}, "
-                f"after holding for {queries.horizon_label(horizon)}.")
     rows = idea["cases"]
     head = html.Thead(html.Tr([html.Th(h) for h in
                                ("If it goes", f"Price at {when_out}", "Move", f"Profit on £{stake:g}")]))
@@ -197,7 +191,6 @@ def _trade_plan(fc, stake, info, horizon):
     ])
     return html.Div([
         stale,
-        html.P(sentence, className="lead"),
         steps,
         dbc.Table([head, body], size="sm", className="mb-1"),
     ])
@@ -285,21 +278,10 @@ def body(sym, model, horizon, stake, trend_days, _marker):
                   className="small mt-2")],
         color=v["colour"],
     )
-    tiles = []
-    if fc:
-        move = (fc["pred_close"] / fc["last_close"] - 1) * 100
-        tiles += [
-            components.tile("Last close", queries.price_text(fc["last_close"], info["currency"], fc["issued_at"][:10])),
-            components.tile(f"Median at +{queries.horizon_label(horizon)}",
-                            queries.price_text(fc["pred_close"], info["currency"], fc["issued_at"][:10]), f"{move:+.2f}%"),
-            components.tile("Band q10 to q90",
-                            f"{queries.gbp_price(fc['q10'], info['currency'], fc['issued_at'][:10]) or fc['q10']:,.2f} to "
-                            f"{queries.gbp_price(fc['q90'], info['currency'], fc['issued_at'][:10]) or fc['q90']:,.2f}"
-                            if fc["q10"] is not None else "n/a",
-                            "pounds" if queries.gbp_rate(info["currency"]) else info["currency"]),
-            components.tile("Chance it rises", components.pct(fc["p_up"], 0)),
-            components.tile("Issued (UTC)", fc["issued_at"].replace("T", " ")[:16], f"v: {fc['model_version'] or 'n/a'}"),
-        ]
+    # The entry price, median, band and chance of a gain are all in the trade idea above, so the only
+    # thing left to say about the forecast itself is when it was issued and by which model version.
+    issued = (html.Div(f"Forecast issued {fc['issued_at'].replace('T', ' ')[:16]} UTC · model version "
+                       f"{fc['model_version'] or 'n/a'}", className="small text-muted mb-2") if fc else None)
 
     daily = queries.is_daily(horizon)
     chart = [
@@ -319,14 +301,13 @@ def body(sym, model, horizon, stake, trend_days, _marker):
             html.H5(f"Trade idea for £{stake:g}") if fc else None,
             components.info(
                 f"A buy (or short sale) at the price when the forecast was issued, closed at the target time. "
-                f"Profits are net of an assumed {config.COST_BPS:g} bps trading cost. The chance of a gain is the "
+                f"Profits are net of an assumed {config.COST_BPS / 100:g}% trading cost. The chance of a gain is the "
                 "model's own probability, not a guarantee, and it is only as good as the track record on Models. "
-                "The cases come from the model's median and its 10th to 90th percentile band.",
+                "The cases come from the model's median and its 10th to 90th percentile band. See the FAQ for terms.",
                 "About this idea") if fc else None,
             _trade_plan(fc, stake, info, horizon) if fc else None,
-            # Then the evidence: the forecast numbers, the chart and the longer trend.
-            html.H5("Forecast details", className="mt-4") if tiles else None,
-            dbc.Row(tiles) if tiles else None,
+            issued,
+            # Then the evidence: the chart and the longer trend.
             *(_trend_section(sym, trend_days, fc) if daily else chart + _trend_section(sym, trend_days)),
             html.H5("Recent forecasts", className="mt-3"),
             _history_table(queries.recent_forecasts(sym, model, horizon, 20)),

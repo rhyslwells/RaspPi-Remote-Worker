@@ -49,13 +49,25 @@ def test_best_qualifying_model_is_assigned_and_logged(tmp_path):
     assert [(h["model"], h["previous_model"]) for h in hist] == [("momentum_20", None)]
 
 
-def test_too_few_trades_or_not_beating_naive_or_always_long_gets_nothing(tmp_path):
+def test_too_few_trades_or_losing_after_costs_gets_nothing(tmp_path):
     conn = _conn(tmp_path)
     _trades(conn, "AAPL", "momentum_20", [0.10] * 5)                  # too few trades
+    _trades(conn, "MSFT", "drift_60", [-0.05] * 40)                   # loses after costs
+    assert champions.assign(conn, NOW) == {"changed": 0, "assigned": 0}
+
+
+def test_profitable_model_is_a_fallback_when_none_beats_naive_or_always_long(tmp_path):
+    conn = _conn(tmp_path)
     _trades(conn, "MSFT", "naive", [0.10] * 40)
     _trades(conn, "MSFT", "drift_60", [0.05] * 40)                    # worse than naive
     _trades(conn, "V", "momentum_20", [0.05] * 40, long_pnl=0.20)     # worse than always-long
-    assert champions.assign(conn, NOW) == {"changed": 0, "assigned": 0}
+    assert champions.assign(conn, NOW) == {"changed": 2, "assigned": 2}
+    assert _held(conn, "MSFT") == "drift_60"
+    # A model that does beat them takes precedence over a better-paying one that does not.
+    assert [n for n, _ in champions.qualifying({
+        "naive": {"n": 40, "mean": 0.01, "long": 0.0},
+        "a": {"n": 40, "mean": 0.20, "long": 0.30},
+        "b": {"n": 40, "mean": 0.05, "long": 0.0}})] == ["b"]
 
 
 def test_incumbent_keeps_title_unless_beaten_by_the_margin(tmp_path):
@@ -79,8 +91,8 @@ def test_title_is_vacated_when_nobody_qualifies_any_more(tmp_path):
     _trades(conn, "AAPL", "momentum_20", [0.10] * 40, days_ago=10)
     champions.assign(conn, NOW)
     assert _held(conn) == "momentum_20"
-    # Four months later those trades have left the window and nothing newer exists.
-    later = NOW + timedelta(days=200)
+    # Ten months later those trades have left the window and nothing newer exists.
+    later = NOW + timedelta(days=300)
     assert champions.assign(conn, later)["changed"] == 1
     assert _held(conn) is None
     last = conn.execute("SELECT model, previous_model FROM champion_history ORDER BY id DESC").fetchone()

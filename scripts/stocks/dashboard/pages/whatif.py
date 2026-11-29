@@ -73,7 +73,7 @@ def body(sym, model, horizon, stake, frame, _marker):
     colour = "var(--bs-success)" if net > 0 else "var(--bs-danger)" if net < 0 else ""
     wins, n = sim["wins"], sim["n_trades"]
     tiles = [
-        components.tile("Net result", components.money(net), f"after {config.COST_BPS:g} bps cost", colour),
+        components.tile("Net result", components.money(net), f"after {config.COST_BPS / 100:g}% cost", colour),
         components.tile("Return on staked", components.pct(net / staked, 2) if staked else "n/a",
                         f"£{staked:,.0f} staked in total"),
         components.tile("Trades", str(n), f"{sim['n_no_trade']} no-trade calls skipped"),
@@ -110,7 +110,7 @@ def body(sym, model, horizon, stake, frame, _marker):
             components.info(
                 f"Replays {sim['n_scored']} scored forecasts with targets from {first} to {last} (UTC), each as a "
                 f"separate £{stake:,.0f} trade held to its target time, long or short as the model called it, "
-                f"net of {config.COST_BPS:g} bps cost. No-trade calls stake nothing. Results scale in direct "
+                f"net of {config.COST_BPS / 100:g}% cost. No-trade calls stake nothing. Results scale in direct "
                 "proportion to the stake. " + components.OVERLAP_NOTE + " If forecasts overlap, several trades "
                 "are open at once, so the money tied up at any moment can exceed one stake. This is a "
                 "simulation of the past, not a prediction.",
