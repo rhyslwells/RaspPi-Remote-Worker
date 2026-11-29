@@ -19,7 +19,7 @@ It does the job the Config sheet used to do:
 | Log tab | Run history, with the output of each run |
 | (none) | Stop button, live output |
 
-The Sheet runner (`runner.py`, the `Config` tab and `remote-worker.service`) is retired and its code is deleted. The Sheet only receives copies of results now (see below).
+The Sheet runner (`runner.py`, the `Config` tab and `remote-worker.service`) is retired and its code is deleted, and so is the Sheet copy of results.
 
 ## How it fits together
 
@@ -29,12 +29,10 @@ flowchart LR
     W -->|subprocess| R[scripts/run_script.py]
     R -->|main params| S[scripts/*.py]
     R --> D[(data/script.db runs table)]
-    W -.->|best effort| L[Sheet Log tab]
 ```
 
 - The web app starts each script as its own process, so it can be stopped and its output read as it is produced. (built)
 - Runs are recorded in the script's `runs` table in `data/`.
-- Web runs also append a row to the Sheet's Log tab. This is best effort: if the Sheet is unreachable the run and the page are unaffected. (built, not yet checked against the live Sheet)
 
 ## What exists now (built)
 
@@ -79,11 +77,11 @@ The top of the page shows the Pi's current state and a graph, with no Sheet invo
 - **Sampling badge:** "sampling" when `pulse-sample.timer` is running, "not sampling" when it is not. The timer takes a sample every 5 minutes from boot, installed by `install_web.sh`, and survives reboots. Pulse Monitor is not on the page; the timer runs it with `--sample --no-sheet`.
 - **Graph:** the samples stored in `data/pulse_monitor.db` by the timer, for the last 1 hour, 6 hours, 24 hours or 7 days, one of CPU temperature, load, or memory and disk. It fills in as samples are collected.
 
-It replaces the System Health tab and chart in the Sheet. The background timer never writes to the Sheet; only `pulse_monitor.py --sample` run without `--no-sheet` still does.
+It replaces the System Health tab and chart the Sheet used to have.
 
 ## Behaviour (built)
 
-- **Script list:** every `scripts/*.py` that defines `main`, except `run_script` and `pulse_monitor` (which runs from the timer, not the page; the list is `NOT_TASK_SCRIPTS` in `utils/params.py`). The files are read, not imported, so `PARAMS` and `TIMEOUT_S` must be plain literal values. The page has four tabs, General, Pi, Grid and Stocks. A script picks its tab with a literal `SECTION = "general" | "pi" | "grid" | "stocks"` (default `general`); the Pi tab also shows the health card. Pi: `git_pull_update`, `pi_sync`, `restart_pi`. General: `db_report`, `prime_hunter`, `test_connection`. Grid: `grid_collect` (choose a collector job). A script can also set a literal `DASHBOARD = "/status"`: a path on its tab's dashboard, shown as a "View result" link on its card, and the Grid and Stocks tabs show an "Open dashboard" button. The address is this host (the one you opened the panel at) on port 8050 (grid) or 8052 (stocks), using https when the panel itself is served over https; `GRID_DASHBOARD_URL` / `STOCKS_DASHBOARD_URL` in the service environment override it. Links only go from the panel to the dashboards, never back. Stocks: `stocks_collect` (choose a job: fetch for the tickers you list, backfill for a one-off history load, backup, prune) and `stocks_forecast` (run the baseline models: run or backtest, for the tickers you list).
+- **Script list:** every `scripts/*.py` that defines `main`, except `run_script` and `pulse_monitor` (which runs from the timer, not the page; the list is `NOT_TASK_SCRIPTS` in `utils/params.py`). The files are read, not imported, so `PARAMS` and `TIMEOUT_S` must be plain literal values. The page has four tabs, General, Pi, Grid and Stocks. A script picks its tab with a literal `SECTION = "general" | "pi" | "grid" | "stocks"` (default `general`); the Pi tab also shows the health card. Pi: `git_pull_update`, `pi_sync`, `restart_pi`, `test_connection` (is the Pi working correctly). General: `db_report`, `prime_hunter`. Grid: `grid_collect` (choose a collector job). A script can also set a literal `DASHBOARD = "/status"`: a path on its tab's dashboard, shown as a "View result" link on its card, and the Grid and Stocks tabs show an "Open dashboard" button. The address is this host (the one you opened the panel at) on port 8050 (grid) or 8052 (stocks), using https when the panel itself is served over https; `GRID_DASHBOARD_URL` / `STOCKS_DASHBOARD_URL` in the service environment override it. Links only go from the panel to the dashboards, never back. Stocks: `stocks_collect` (choose a job: fetch for the tickers you list, backfill for a one-off history load, backup, prune) and `stocks_forecast` (run the baseline models: run or backtest, for the tickers you list).
 - **Run:** one tap, no confirmation box. The values used are remembered per script.
 - **Stop:** ends the script and its child processes and records the run as failed ("Stopped by user"). The state shows as "stopped".
 - **Output:** shown inside each script's own card, live while running (the page polls), kept per run. Tapping a run in Recent runs opens it in that script's card. The last 20 runs and logs per script are kept.
@@ -109,15 +107,14 @@ The commands are in [setup.md](setup.md#8-web-ui-service). Restart it later from
 
 ```
 python tools/dev.py control              # http://127.0.0.1:8051
-python tools/dev.py control --sheet-log  # also write finished runs to the Sheet Log tab
 ```
 
 It serves `http://127.0.0.1:8051` (localhost only) and reloads when `scripts/web/` changes, like `tools/dev.py grid` does for the grid dashboard. There is no demo mode: it runs the real scripts on the laptop and records into the real `data/` folder, as the Pi does. On a laptop:
 
 - `restart_pi` does nothing (it only works on Linux).
-- `git_pull_update` really runs `git pull --ff-only` in this repository, after the "Are you sure?" box.
+- `git_pull_update` really runs `git pull --ff-only` in this repository, (no confirmation box).
 - `pulse_monitor` samples the laptop; most readings show n/a on Windows.
-- Nothing is written to the Google Sheet unless `--sheet-log` is given. `test_connection` still signs in to the Sheet (read only), because that is what it tests.
+- `test_connection` checks the laptop, so off the Pi it reports that the system checks were skipped.
 
 ## Not part of this
 

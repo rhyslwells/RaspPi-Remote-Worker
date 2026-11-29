@@ -2,6 +2,25 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.20.0 - 2026-11-29
+
+The Google Sheet is gone, and `test_connection` is now a Pi health check. **Dependencies change** (`gspread`, `oauth2client` removed; `uv.lock` updated, 12 packages fewer): after pulling, run `pi_sync` dependencies, then restart `remote-worker-web.service` (the `restart_pi` script, web). An older `pulse-sample.timer` that still passes `--no-sheet` keeps working (the flag is ignored); nothing needs re-installing.
+
+- **Removed:** `scripts/utils/control_panel.py` (`ControlPanel`, `ScriptStatus`), the web engine's best-effort Sheet mirror and the `PI_CONTROL_SHEET_LOG` setting, the `System Health` / Log writes in `pulse_monitor.py`, and `--sheet-log` in `tools/dev.py`. `pulse_monitor.py --sample` now only stores the reading in `data/pulse_monitor.db`.
+- **`test_connection` now checks the Pi** (it moved to the Pi tab): CPU temperature, power (under-voltage and throttling), load, memory, free disk, that `data/` and `logs/` can be written, clock sync and the Europe/London timezone, internet reachability, and that `remote-worker-web.service` and `pulse-sample.timer` (plus any installed notebooks, grid or stocks units) are active. Each line is ok, warn or FAIL; any FAIL fails the run. Off the Pi it says the system checks were skipped.
+- Docs and the `.claude` guidance no longer describe the Sheet, `ControlPanel` or `credentials.json`; `docs/improvements.md` item 5 is marked done.
+- **Not touched** (sudo or Pi-side scripts, ask first): `raspi-helper.sh` and `setup_initial.sh` still mention copying `credentials.json`, and `install_web.sh --stop-sheet-runner` stays for a Pi that still has the retired runner service. `credentials.json` itself, if it exists locally or on the Pi, is no longer used and can be deleted.
+- Checked: pytest (40 passed), ruff on the changed files, `test_connection` and `pulse_monitor --sample --no-sheet` run locally on Windows. Not checked: `test_connection` on the Pi (the systemd and throttle checks only run there).
+
+## 0.19.1 - 2026-11-29
+
+A nightly forecaster timer. **Timer change**: after pulling, run `pi_sync` install_stocks (it installs `stocks-forecast.service` and `.timer` and re-installs the others); nothing else to restart.
+
+- **`stocks-forecast.timer`** runs `forecast.py run` Mon-Fri 22:45 UK, 30 minutes after the fetch, through the new `stocks-forecast.service` (oneshot, same sandbox as the collector). It issues the day's forecasts, scores what has matured and re-assigns each stock's model, so the dashboard stays current without opening the control panel. Persistent, so a night the Pi was off is caught up; the forecaster never issues the same forecast twice, so an extra run is harmless.
+- **`forecast.py run` without `--symbol`** now covers the whole watchlist (stocks without enough daily history are skipped and listed). `backtest` still needs `--symbol`.
+- `install_stocks.sh` installs and removes the new units; the `OnCalendar` check covers the new timer.
+- Checked: `bash -n` on the install script, `forecast.py run` over the whole watchlist locally (issued 0, 6 assignments kept, 18 stocks skipped for too little history), pytest. Not checked: the units on a real systemd (`systemd-analyze` and the install run only on the Pi).
+
 ## 0.19.0 - 2026-11-29
 
 Daily prices only, and one assigned model per stock. **Schema v4** and a **timer change**: after pulling, run `pi_sync` (dependencies is not needed; install_stocks re-installs the changed fetch timer), and update every checkout of the repo that reads `stocks.db` (older code refuses a v4 file with "schema v4, code only knows v3").

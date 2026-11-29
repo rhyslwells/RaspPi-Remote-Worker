@@ -17,9 +17,9 @@ Verify against the acceptance criteria. There are no committed tests, so verific
    - Import the module and call pure helper functions directly (for example `prime_hunter.find_primes(1, 30)`)
    - Edge inputs: empty/blank parameter, non-numeric string, start > end, very large range (does it finish in reasonable time on a Pi?)
    - Importing a script must not execute work or touch the network at import time
-3. **Live sheet** - only if the user asked
-   - Run from the repo root so `credentials.json` resolves
-   - `python scripts/test_connection.py`, or run the script from the web page with Sheet writes on and watch the `Log` tab
+3. **Pi** - only if the user asked
+   - Run from the repo root
+   - `python scripts/test_connection.py` (checks the machine it runs on), or run the script from the web page
    - Confirm the Log row content (status SUCCESS or FAILED, message, details)
 4. **Pi** - only if the user asked: pull, `uv sync --locked --extra grid --extra stocks --extra notebooks`, restart `remote-worker-web.service`, check `logs/web-service.log`
 
@@ -28,7 +28,7 @@ Verify against the acceptance criteria. There are no committed tests, so verific
 - Return type is exactly `(success, message, details)`
 - Failure cases return `False` with an informative message instead of raising
 - Missing / extra parameters handled
-- No secrets in `message` or `details` (they are written to a shared sheet)
+- No secrets in `message` or `details` (they are stored in the run history)
 
 ## Output
 
@@ -36,7 +36,7 @@ Verify against the acceptance criteria. There are no committed tests, so verific
 TEST COMPLETE
 Criterion 1: PASS / FAIL / NOT RUN (how)
 Criterion 2: ...
-Levels run: static | local | live sheet | Pi
+Levels run: static | local | Pi
 Not run: [and why]
 Result: PASS / FAIL
 ```

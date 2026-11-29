@@ -66,6 +66,6 @@ systemctl list-timers 'grid-*'
 journalctl -u 'grid-collector@*' -n 50
 ```
 
-The collector needs no extra packages (`requests` already comes with gspread); the dashboard needs `uv sync --extra grid`. Optional heartbeat: set `GRID_HEARTBEAT_URL=...` in `/etc/default/grid-collector`; the `elexon` job pings it after each success.
+The collector needs no extra packages (`requests` comes with the `grid` extra); the dashboard needs `uv sync --extra grid`. Optional heartbeat: set `GRID_HEARTBEAT_URL=...` in `/etc/default/grid-collector`; the `elexon` job pings it after each success.
 
 Collector changes take effect on the next timer run (each job is a one-shot process), so no service restart is needed. `git_pull_update.py` does not touch the timers. New or changed timer units (such as `grid-gsp` and `grid-prune` in 0.7.0) are only picked up by re-running `install_grid.sh` on the Pi.

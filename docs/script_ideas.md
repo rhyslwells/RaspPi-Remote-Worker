@@ -17,7 +17,6 @@ Constraints for all: ARM CPU, limited RAM, no GPU. Prefer the standard library; 
 |--------|--------------|------------|-------|
 | `network_check.py` | Ping gateway and a public host, report public IP and DNS result | hosts | Useful when the Pi drops off the network |
 | `log_cleanup.py` | Rotate or delete old files in `logs/` | days to keep | Keeps the SD card from filling; dry-run parameter first |
-| `sheet_backup.py` | Export Config and Log to CSV under `data/` | none | Cheap insurance against sheet edits |
 | `service_report.py` | `systemctl status` and last 20 lines of `logs/service.log` | lines | Reads state without SSH |
 
 ## Tier A: quick data and compute
@@ -49,7 +48,7 @@ Check API terms and rate limits before relying on any external source.
 
 1. A way to **schedule** a task script (most Tier B items): today that means writing a systemd timer.
 2. A longer **timeout** or a detached run (anything over 30 minutes).
-3. **Result files**: write bulky output to `data/` and put the path in the Log. Sheet cells cap at 50,000 characters.
+3. **Result files**: write bulky output to `data/` and put the path in the result.
 4. **Failure notification** so unattended jobs do not fail silently.
 
 ## Suggested order

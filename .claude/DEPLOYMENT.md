@@ -4,7 +4,7 @@ Setup steps, service commands, update flow and helper-script commands are in [do
 
 All Pi-facing actions are outward-facing and affect a live service. Run them only when the user asks.
 
-- Do not run `ssh`, `scp`, anything from `raspi-helper.sh`, `systemctl`, or the web service (`scripts/web/app.py`) against the live Sheet unprompted. Do not run anything that constructs `ControlPanel` against the live sheet unprompted.
+- Do not run `ssh`, `scp`, anything from `raspi-helper.sh`, `systemctl`, or the web service (`scripts/web/app.py`) against the live Pi unprompted.
 - `credentials.json`, `.raspi-config`, `.env*` and `docs/notes.md` are private. Do not read, print, copy or commit them. If a key is ever committed or pasted somewhere, tell the user to rotate it.
 - Do not put the Pi's IP, login name, passwords or Wi-Fi details in docs; use placeholders like `<pi-ip>`.
 - The web service runs from the repo root as `.venv/bin/python3 scripts/web/app.py` (`remote-worker-web.service`); the repo is at `~/Desktop/RaspPi-Remote-Worker` on the Pi.

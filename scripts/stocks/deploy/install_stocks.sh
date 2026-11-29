@@ -19,7 +19,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 RUN_USER="$(id -un)"
 UNIT_DIR=/etc/systemd/system
-TIMERS="stocks-fetch stocks-backup stocks-prune"
+TIMERS="stocks-fetch stocks-forecast stocks-backup stocks-prune"
 
 if [ "$EUID" -eq 0 ]; then
     echo -e "${YELLOW}Run as the normal user, not root (the script uses sudo itself).${NC}"
@@ -32,7 +32,7 @@ if [ "$1" = "--uninstall" ]; then
         sudo systemctl disable --now "$t.timer" 2>/dev/null || true
         sudo rm -f "$UNIT_DIR/$t.timer"
     done
-    sudo rm -f "$UNIT_DIR/stocks-collector@.service"
+    sudo rm -f "$UNIT_DIR/stocks-collector@.service" "$UNIT_DIR/stocks-forecast.service"
     sudo systemctl daemon-reload
     echo -e "${GREEN}Removed. data/stocks.db and logs are left in place.${NC}"
     exit 0
@@ -75,6 +75,7 @@ render() {  # render <file> -> stdout
 }
 
 render "stocks-collector@.service" | sudo tee "$UNIT_DIR/stocks-collector@.service" > /dev/null
+render "stocks-forecast.service" | sudo tee "$UNIT_DIR/stocks-forecast.service" > /dev/null
 for t in $TIMERS; do
     render "$t.timer" | sudo tee "$UNIT_DIR/$t.timer" > /dev/null
 done
@@ -90,4 +91,6 @@ systemctl list-timers 'stocks-*' --no-pager
 echo ""
 echo "Fetch once now (optional):"
 echo "  $REPO/.venv/bin/python3 scripts/stocks/collect.py fetch"
-echo "Logs: journalctl -u 'stocks-collector@*' -n 50   and   $REPO/logs/stocks_collector.log"
+echo "Forecast once now (optional):"
+echo "  $REPO/.venv/bin/python3 scripts/stocks/forecast.py run"
+echo "Logs: journalctl -u 'stocks-collector@*' -u stocks-forecast -n 50   and   $REPO/logs/stocks_collector.log"

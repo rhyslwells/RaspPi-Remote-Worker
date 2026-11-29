@@ -41,28 +41,15 @@ def main(params=None):
         return (False, "Error in my_task", f"{type(e).__name__}: {e}")
 ```
 
-Notes: run from the repo root; keep the script's own output small (a Sheets cell holds at most 50,000 characters, and the web UI trims what it mirrors to the Sheet Log tab to 40,000); a script that returns `None` fails with "Script returned invalid format".
+Notes: run from the repo root; keep the script's own output small (the page shows it all, but a long `details` is slow on a phone); a script that returns `None` fails with "Script returned invalid format".
 
-## The Google Sheet mirror
+## The Google Sheet (removed)
 
-The Sheet is no longer the way to start scripts: the Sheet runner (polling the `Config` tab) was retired. What is left is a one-way copy of results:
-
-- `web/engine.py` appends one row per finished run to the Sheet's `Log` tab (`Timestamp`, `Script Name`, `Status`, `Message`, `Details`). Best effort and never raises; `PI_CONTROL_SHEET_LOG=0` turns it off.
-- `pulse_monitor.py --sample` (without `--no-sheet`) appends a row to a `System Health` tab.
-
-Both go through `ControlPanel` in `scripts/utils/control_panel.py`, which authenticates with `credentials.json` (relative to the working directory) and opens the spreadsheet `RaspPI-Remote-Worker`:
-
-| Method | Purpose |
-|--------|---------|
-| `ControlPanel(spreadsheet_name, credentials_path="credentials.json", log_sheet_name="Log")` | Authenticate, open the workbook, get or create the `Log` tab |
-| `log_execution(name, status, message, details)` | Append a Log row (`ScriptStatus.SUCCESS` or `FAILED`) |
-| `_get_or_create_sheet(name, init_func)` | Get another tab, creating it (and calling `init_func(worksheet)`) if missing |
-
-The old `Config` tab and the `remote-worker.service` unit are not used by any code now. On a Pi that still has the service, stop it with `bash scripts/web/deploy/install_web.sh --stop-sheet-runner`, then it can be removed with `sudo systemctl disable remote-worker.service && sudo rm /etc/systemd/system/remote-worker.service`.
+Results used to be copied to a Google Sheet (`Log` and `System Health` tabs) through `ControlPanel`. That is gone: `utils/control_panel.py`, the `gspread` and `oauth2client` dependencies and `credentials.json` are no longer used. Results live in `data/<script>.db` and the web page. The retired `remote-worker.service` unit (the old Sheet runner) may still be on a Pi that had it: stop it with `bash scripts/web/deploy/install_web.sh --stop-sheet-runner`, then remove it with `sudo systemctl disable remote-worker.service && sudo rm /etc/systemd/system/remote-worker.service`.
 
 ## Included scripts
 
-**`test_connection.py`** - authenticates and opens the Sheet, returns SUCCESS or FAILED. Run directly with `python scripts/test_connection.py` from the repo root, or from the General tab.
+**`test_connection.py`** - checks that the Pi is working correctly (Pi tab). It reads CPU temperature, power (under-voltage or throttling), load, memory and free disk; checks `data/` and `logs/` can be written, the clock is in sync and the timezone is Europe/London, the internet is reachable, and that `remote-worker-web.service` and `pulse-sample.timer` (plus any notebooks, grid or stocks units that are installed) are active. Each check is marked ok, warn or FAIL; any FAIL makes the run fail, warnings do not. Changes nothing except a throwaway file in `data/` and `logs/`. Run directly with `python scripts/test_connection.py`; off the Pi it reports that the system checks were skipped.
 
 **`prime_hunter.py`** - finds primes between `start` and `end` (inclusive). Returns "Found N primes between A and B" with the list in `details`. Large ranges are slow (trial division) and can exceed the Sheet cell limit. Every prime found is also saved to the `primes` table in `data/prime_hunter.db` (duplicates ignored) and the message says how many were new, e.g. `(4 new stored)`.
 
@@ -76,7 +63,7 @@ The old `Config` tab and the `remote-worker.service` unit are not used by any co
 
 **`grid_collect.py`, `stocks_collect.py`, `stocks_forecast.py`** - run one collector or forecaster job on demand from the Grid and Stocks tabs. See [grid.md](grid.md) and [stocks.md](stocks.md).
 
-**`pulse_monitor.py`** - not listed on the page. One snapshot of the Pi's health (CPU temperature, 1-minute load, memory used %, disk used %, uptime and the `vcgencmd get_throttled` power flags), stored in the `health` table of `data/pulse_monitor.db`. The permanent `pulse-sample.timer` (installed by `install_web.sh`) runs `python scripts/pulse_monitor.py --sample --no-sheet` every few minutes; the web page's Pi health card reads the table. Run without `--no-sheet` it also appends a row to the `System Health` tab. A threshold breach (default CPU over 75 C, free disk under 10 %), or the Pi being under-voltage or throttled right now, is a "Health warning" (a failed run). The readings themselves are in `utils/health_metrics.py`, standard library only; metrics it cannot read show as `n/a`.
+**`pulse_monitor.py`** - not listed on the page. One snapshot of the Pi's health (CPU temperature, 1-minute load, memory used %, disk used %, uptime and the `vcgencmd get_throttled` power flags), stored in the `health` table of `data/pulse_monitor.db`. The permanent `pulse-sample.timer` (installed by `install_web.sh`) runs `python scripts/pulse_monitor.py --sample` every few minutes (an older timer that still passes `--no-sheet` keeps working: the flag is ignored); the web page's Pi health card reads the table. A threshold breach (default CPU over 75 C, free disk under 10 %), or the Pi being under-voltage or throttled right now, is a "Health warning" (a failed run). The readings themselves are in `utils/health_metrics.py`, standard library only; metrics it cannot read show as `n/a`.
 
 **`utils/script_db.py`** - not a task. After every run `run_script.py` writes one row to the `runs` table of `data/<script>.db` (start time, duration, success, parameters as JSON, message, details); the file is created on the first run. A script can keep its own data too: `with connect("my_task") as db: db.execute("CREATE TABLE IF NOT EXISTS ...")`. Recording never raises and never changes the script's result. The `data/` folder is gitignored, so it is not touched by `git pull`; it is not backed up either, so copy the `.db` files off the Pi if they matter.
 
@@ -114,4 +101,3 @@ Do not edit `version` by hand without running `uv lock`: `uv.lock` records the p
 
 - Web page: each script's last result, its output log, and the Pi health card.
 - Pi: `journalctl -u remote-worker-web.service -f`, and `logs/` for per-run logs.
-- Sheet: the `Log` tab keeps a copy of every finished run.

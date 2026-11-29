@@ -3,7 +3,6 @@
 Run one of the apps locally with hot reload, for trying changes on the laptop.
 
     python tools/dev.py control                 # web UI, http://127.0.0.1:8051
-    python tools/dev.py control --sheet-log     # ...also write finished runs to the Sheet Log tab
     python tools/dev.py grid                    # grid dashboard, http://127.0.0.1:8050
     python tools/dev.py stocks                  # stocks dashboard, http://127.0.0.1:8052
     python tools/dev.py notebooks               # marimo notebooks, http://127.0.0.1:2718/nb/<name>/
@@ -12,10 +11,9 @@ Run it from the repo root. Everything listens on localhost only.
 
 control: runs the real scripts in scripts/ on THIS machine and records into the real
     data/ folder, exactly as the Pi does. On a laptop restart_pi does nothing (Linux
-    only), git_pull_update really runs `git pull --ff-only` here (it asks first), and
-    most pulse_monitor readings show n/a on Windows. Nothing is written to the Google
-    Sheet unless you add --sheet-log; test_connection still signs in to the Sheet (read
-    only), because that is what it tests.
+    only), git_pull_update really runs `git pull --ff-only` here, and
+    most pulse_monitor readings show n/a on Windows. test_connection checks this machine,
+    so off the Pi it reports that the system checks were skipped.
 
 grid, stocks: use the real database in data/ (grid.db, stocks.db). There is no demo
     data; if the database is missing the dashboard says so. Fill the real databases with:
@@ -39,9 +37,7 @@ DASHBOARDS = {
 
 
 def run_control(args) -> int:
-    # "0" means: never contact the Sheet from the web UI or from pulse_monitor.
-    os.environ["PI_CONTROL_SHEET_LOG"] = "1" if args.sheet_log else "0"
-    print("Real scripts, real data/ folder. Sheet writes:", "ON" if args.sheet_log else "off")
+    print("Real scripts, real data/ folder.")
 
     import uvicorn
 
@@ -93,8 +89,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run an app locally with hot reload.")
     parser.add_argument("app", choices=["control", "notebooks", *DASHBOARDS])
     parser.add_argument("--port", type=int, help="override the default port")
-    parser.add_argument("--sheet-log", action="store_true",
-                        help="control only: write finished runs (and samples) to the Sheet")
     args = parser.parse_args()
     if args.app == "control":
         return run_control(args)

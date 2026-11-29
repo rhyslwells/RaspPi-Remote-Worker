@@ -43,7 +43,7 @@ The version was edited in `pyproject.toml` by hand and `uv.lock` was not regener
 
 ### Which files never sync through git?
 
-`credentials.json`, `.env`, `logs/`, `data/` (the per-script databases), `.raspi-config` (your Pi's IP for the helper script) and `docs/notes.md` are gitignored. Copy `credentials.json` with `scp` ([setup.md](setup.md#4-deploy-credentials)).
+`.env`, `logs/`, `data/` (the per-script databases), `.raspi-config` (your Pi's IP for the helper script) and `docs/notes.md` are gitignored. (`credentials.json` is also ignored, in case an old copy is lying around: it is no longer used.)
 
 ### Does a push to `main` deploy?
 
@@ -73,7 +73,7 @@ Yes, different scripts can run at the same time, each as its own process. The sa
 
 ### Is the Google Sheet still used?
 
-Only as a copy: every finished run is appended to the `Log` tab, best effort. The Sheet no longer starts anything. See [scripts.md](scripts.md#the-google-sheet-mirror).
+No. It used to start scripts, then only received a copy of each result; both are removed, along with `gspread`, `oauth2client` and `credentials.json`. See [scripts.md](scripts.md#the-google-sheet-removed).
 
 ## Stored data
 

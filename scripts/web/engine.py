@@ -8,8 +8,6 @@ scripts/run_script.py, so it can be stopped and its output read while it runs.
 Folders (optionally overridable with environment variables):
     PI_CONTROL_DATA         per-script databases + state    (default: data/)
     PI_CONTROL_LOGS         one log file per run            (default: logs/)
-    PI_CONTROL_SHEET_LOG    "1" (default) mirrors each finished run to the Sheet's
-                            Log tab, best effort; "0" never contacts the Sheet
 
 State lives in <data>/pi_control/ (a subfolder so db_report does not list it):
     state.db       saved parameter values and the history of web runs
@@ -91,8 +89,6 @@ class EngineError(Exception):
 
 _mutex = threading.RLock()
 _stop_requested: set = set()
-_panel = None
-_panel_lock = threading.Lock()
 
 
 def now() -> str:
@@ -310,7 +306,7 @@ def _running_row(con: sqlite3.Connection, name: str) -> Optional[sqlite3.Row]:
 
 
 def _last_script_run(name: str) -> Optional[sqlite3.Row]:
-    """Newest row of the script's own runs table (covers Sheet runs and web runs)."""
+    """Newest row of the script's own runs table (covers command-line runs and web runs)."""
     try:
         rows = script_db.get_runs(name, 1)
     except (FileNotFoundError, sqlite3.Error):
@@ -519,7 +515,7 @@ def _watch_orphan(run_id: int, name: str, pid: int) -> None:
 
 def _finalize(run_id: int, name: str, code: Optional[int], timed_out: bool,
               stopped: bool, timeout: int = DEFAULT_TIMEOUT_S) -> None:
-    """Record how a run ended, release the lock, tidy up, mirror to the Sheet."""
+    """Record how a run ended, release the lock, tidy up."""
     with db() as con:
         row = con.execute("SELECT * FROM web_runs WHERE id=?", (run_id,)).fetchone()
     if row is None:
@@ -566,9 +562,6 @@ def _finalize(run_id: int, name: str, code: Optional[int], timed_out: bool,
     _stop_requested.discard(run_id)
     _release_lock(name)
     _prune(name)
-    threading.Thread(
-        target=mirror_to_sheet, args=(name, success, message, details), daemon=True
-    ).start()
 
 
 def _prune(name: str) -> None:
@@ -586,28 +579,6 @@ def _prune(name: str) -> None:
             except OSError:
                 pass
             con.execute("DELETE FROM web_runs WHERE id=?", (r["id"],))
-
-
-def mirror_to_sheet(name: str, success: bool, message: str, details: str) -> None:
-    """Append the result to the Sheet's Log tab. Best effort: never raises."""
-    global _panel
-    if os.environ.get("PI_CONTROL_SHEET_LOG", "1") != "1":
-        return
-    try:
-        from utils.control_panel import ControlPanel, ScriptStatus
-
-        with _panel_lock:
-            if _panel is None:
-                _panel = ControlPanel(spreadsheet_name="RaspPI-Remote-Worker")
-            panel = _panel
-        panel.log_execution(
-            f"{name}.py",
-            ScriptStatus.SUCCESS if success else ScriptStatus.FAILED,
-            f"[Web UI] {message}",
-            (details or "")[:40000],
-        )
-    except Exception as e:  # noqa: BLE001 - the Sheet is a mirror, not a dependency
-        log.warning("Could not write %s to the Sheet Log tab: %s", name, e)
 
 
 def reconcile() -> None:

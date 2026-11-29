@@ -46,7 +46,7 @@ What was agreed while building this, so it does not have to be re-derived. Each 
 | Dashboard (Suggestions, Decide, What if, Models, Status) | built, run locally only, on real data (AAPL, MSFT, SHEL.L); not served on the Pi; not yet reviewed in a browser |
 | Forecaster and evaluator (`forecast.py`, baseline models) | **built, run locally** on AAPL, MSFT and SHEL.L real daily bars (0.13.0). No timer yet; not on the Pi |
 | Trained models (AutoGluon), training scripts | **not built**; the Pi memory and time check comes first |
-| Nightly timers for the daily-only pipeline, dashboard service | fetch timer is now once a night (22:15 UK); a forecaster timer is not set up; nothing re-installed on the Pi yet |
+| Nightly timers for the daily-only pipeline, dashboard service | fetch timer once a night (22:15 UK) and a forecast timer (22:45 UK) written; nothing re-installed on the Pi yet |
 
 Two exploration notebooks sit beside the dashboard (Marimo tab, [docs/notebooks.md](notebooks.md)): `stocks_predictability` asks whether the daily closes hold any signal worth forecasting, and `stocks_sample_size` shows how many independent trades it takes to tell an edge from luck. Run them before building trained models.
 
@@ -73,7 +73,7 @@ python scripts/stocks/collect.py prune                    # trim run history
 
 `stocks.db` (WAL, schema v4): `bars_5m` (UTC bar start; no longer filled), `bars_1d` (exchange-local trading day), `symbols` (ticker, exchange, currency; feeds the dashboard ticker picker), `collector_runs`, and the two tables the forecaster and evaluator will fill: `forecasts` (append-only; one row per stock, model, issue time and horizon, with `bar_size` `5m` or `1d`, median, q10, q90, chance of a rise and a long, short or no-trade call) and `forecast_evals` (one scored simulated trade per forecast once its target has passed). History is loaded once per ticker with `collect.py backfill`; after that each `fetch` only asks for daily bars back to that ticker's newest stored bar (at least 10 days, at most 1500), so missed nights fill themselves in. Yahoo only keeps about 60 days of 5m history, so the history builds up over time; each run re-fetches the last 5 days. Daily bars are what the multi-day models need, and the install-day order matters: every night the timers are not running is a day of history lost.
 
-Timers: `stocks-fetch` Mon-Fri 22:15 UK (daily bars only; one run fills every day missed since the newest stored bar), `stocks-backup` Sundays 04:00 (newest 4 kept), `stocks-prune` Sundays 04:30.
+Timers: `stocks-fetch` Mon-Fri 22:15 UK (daily bars only; one run fills every day missed since the newest stored bar), `stocks-forecast` Mon-Fri 22:45 UK (`forecast.py run` for the whole watchlist: issue, score, re-assign models; idempotent), `stocks-backup` Sundays 04:00 (newest 4 kept), `stocks-prune` Sundays 04:30.
 
 ## Local dashboard
 

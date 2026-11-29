@@ -1,6 +1,6 @@
 ---
 name: scope
-description: Lock the scope of a change to the Pi remote worker (new task script, fix, web engine or Sheet change) before implementing. Use at the start of any non-trivial change.
+description: Lock the scope of a change to the Pi remote worker (new task script, fix or web engine change) before implementing. Use at the start of any non-trivial change.
 ---
 
 # Scope
@@ -12,15 +12,15 @@ Define one change precisely so implementation stays small. Max a few minutes.
 1. **Goal** - one or two sentences. If it needs more, split it.
 2. **Classify the change**, because the class sets the risk:
    - Task script (new or edited) in `scripts/` - low risk
-   - `ControlPanel` / `utils` - medium (every script depends on it)
-   - `web/engine.py`, `run_script.py`, Log layout, `ScriptStatus`, script contract, systemd units, `setup_initial.sh`, `install_*.sh` - high, "ask before changing" (see CLAUDE.md)
+   - `utils` - medium (every script depends on it)
+   - `web/engine.py`, `run_script.py`, script contract, systemd units, `setup_initial.sh`, `install_*.sh` - high, "ask before changing" (see CLAUDE.md)
    - Docs only
 3. **Contract**
    - Inputs: which `PARAMS` fields, their meaning and validation
    - Result: the `(success, message, details)` for the success and each failure case
-   - Side effects: sheet writes, files, network, anything on the Pi
+   - Side effects: files, network, anything on the Pi
 4. **Acceptance criteria** - 3 to 5 testable statements, e.g. "returns `(False, 'Missing parameters', ...)` when fewer than 2 parameters are set".
-5. **Constraints** - new dependencies? runtime length (30 minute default timeout)? needs live sheet or Pi to verify?
+5. **Constraints** - new dependencies? runtime length (30 minute default timeout)? needs the Pi to verify?
 6. **Effort** - tiny / small / medium / large (split if large).
 
 ## Output
@@ -35,7 +35,7 @@ Acceptance criteria:
   2.
   3.
 Constraints:
-Verification plan: [what can be checked locally vs needs live sheet / Pi]
+Verification plan: [what can be checked locally vs needs the Pi]
 Effort:
 ```
 

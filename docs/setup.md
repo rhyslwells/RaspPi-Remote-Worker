@@ -2,17 +2,9 @@
 
 Placeholders: `<pi-user>` is the Pi login name, `<pi-ip>` its address. The repo lives at `~/Desktop/RaspPi-Remote-Worker` on the Pi (this is the path the service files are written for).
 
-## 1. Google Cloud and the sheet (optional mirror)
+## 1. Google Cloud and the sheet (removed)
 
-The Sheet is only a copy of finished runs now (the `Log` tab) and of Pi health (the `System Health` tab). Skip this section if you do not want the copy: set `PI_CONTROL_SHEET_LOG=0` for the web service.
-
-
-1. In Google Cloud Console enable the **Google Sheets API** and **Google Drive API**.
-2. Create a **service account** and download its key as `credentials.json`.
-3. Create the spreadsheet `RaspPI-Remote-Worker` and share it with the service account's email (Editor).
-4. The `Log` tab is created with headers on first run if missing. What is written: [scripts.md](scripts.md#the-google-sheet-mirror).
-
-`credentials.json` is gitignored. Never commit or paste it.
+Nothing to do: the Google Sheet copy of results was removed, so no Google Cloud project, service account or `credentials.json` is needed.
 
 ## 2. Flash and connect to the Pi
 
@@ -40,13 +32,9 @@ Run both as the normal user (not root); they ask for `sudo` when needed.
 
 Manual dependency install, if you skip the script: `uv venv .venv && source .venv/bin/activate && uv sync --extra grid --extra stocks --extra notebooks`.
 
-## 4. Deploy credentials
+## 4. Deploy credentials (removed)
 
-From your main machine:
-
-```bash
-scp credentials.json <pi-user>@<pi-ip>:~/Desktop/RaspPi-Remote-Worker/
-```
+Nothing to deploy: the Pi needs no secrets for the web UI, the grid or the stocks collectors.
 
 ## 5. Run and manage the service
 
@@ -99,8 +87,7 @@ save_raspi_config <pi-ip>     # once; stored in .raspi-config (gitignored)
 | Command | Purpose |
 |---------|---------|
 | `connect_raspi` | SSH into the Pi |
-| `test_raspi_connection` | Ping, SSH, repo, credentials and service checks |
-| `copy_credentials_to_raspi <file>` | Deploy `credentials.json` |
+| `test_raspi_connection` | Ping, SSH, repo and service checks |
 | `start_raspi_service`, `stop_raspi_service`, `restart_raspi_service`, `get_raspi_service_status` | Service control |
 | `watch_raspi_logs` | Live journal (Ctrl+C to exit) |
 | `get_raspi_logs [dir]` | Download `logs/` |
@@ -137,8 +124,6 @@ The control panel can show marimo notebooks in a Marimo tab ([notebooks.md](note
 | Symptom | Check |
 |---------|-------|
 | Web service will not start | `journalctl -u remote-worker-web.service -n 50`; paths in the unit match the real location |
-| `Credentials file not found` | Only matters for the Sheet mirror: the service must run from the repo root with `credentials.json` there |
-| `Could not find spreadsheet` | Name must match `RaspPI-Remote-Worker`; sheet must be shared with the service account |
 | Service restarts repeatedly | Look for missing dependencies in `logs/web-service.log` (`uv sync --locked --extra grid --extra stocks --extra notebooks`) |
 | A run shows failed after a reboot | The reboot ended it; run it again |
 | `Please don't run this script as root` | Run the setup scripts without `sudo` |

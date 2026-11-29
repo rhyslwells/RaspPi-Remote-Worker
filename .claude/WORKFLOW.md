@@ -7,19 +7,19 @@
    - Pure logic (e.g. `find_primes` in `prime_hunter.py`): import and call the function directly
    - Syntax / lint: `python -m py_compile scripts/<file>.py`, `ruff check scripts/`
    - Offline tests: `uv run pytest` (see `tests/`)
-   - Run a task script the way the web UI does, with a scratch data folder: `PI_CONTROL_DATA=<temp dir> python scripts/run_script.py prime_hunter --params '{"start": 1, "end": 30}'`. Never run `pulse_monitor`, `test_connection` or anything that constructs `ControlPanel` that way unless `PI_CONTROL_SHEET_LOG=0` or the user asked: it talks to the live Google Sheet and needs `credentials.json`
-3. **Verify against the Sheet or in the browser when asked.** `python tools/dev.py control` runs the web UI on localhost (Sheet writes off unless `--sheet-log`). `python scripts/test_connection.py` checks Sheet access.
+   - Run a task script the way the web UI does, with a scratch data folder: `PI_CONTROL_DATA=<temp dir> python scripts/run_script.py prime_hunter --params '{"start": 1, "end": 30}'`. `pulse_monitor` and `test_connection` read the local machine and are safe to run, but their readings are only meaningful on the Pi
+3. **Verify in the browser when asked.** `python tools/dev.py control` runs the web UI on localhost. `python scripts/test_connection.py` checks the machine it runs on.
 4. **Deploy when asked.** Commit, push, then update the Pi (see [DEPLOYMENT.md](DEPLOYMENT.md)).
 
 ## There is no automated test suite
 
-`tests/` holds a small offline pytest suite (`uv run pytest`) for the pure pieces: parameter parsing, script discovery, health thresholds and the shared collector code. Add to it when you change that logic; do not add network or Sheet tests. Verification means: `uv run pytest`, `py_compile`/ruff, unit-calling pure functions, and when authorised, running against the Sheet or the Pi. State clearly which of these you did and which you could not do.
+`tests/` holds a small offline pytest suite (`uv run pytest`) for the pure pieces: parameter parsing, script discovery, health thresholds and the shared collector code. Add to it when you change that logic; do not add network tests. Verification means: `uv run pytest`, `py_compile`/ruff, unit-calling pure functions, and when authorised, running against the Pi. State clearly which of these you did and which you could not do.
 
 ## Changing scope
 
-- Prefer adding a script over modifying the web engine, `run_script.py` or `ControlPanel`.
+- Prefer adding a script over modifying the web engine, or `run_script.py`.
 - Changes to the items under "Ask before changing" in [CLAUDE.md](CLAUDE.md) get a short proposal first.
-- A change that touches the Sheet's Log layout, `ScriptStatus` or the script contract also affects the live Sheet and every script: list what else must change.
+- A change to the script contract affects every script: list what else must change.
 
 ## Versioning
 

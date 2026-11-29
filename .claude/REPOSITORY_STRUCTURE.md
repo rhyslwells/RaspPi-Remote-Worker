@@ -5,11 +5,11 @@ RaspPi-Remote-Worker/
 ├── scripts/
 │   ├── run_script.py          # Runs one task script as its own process (used by the web UI)
 │   ├── web/                   # Web UI: engine.py, app.py, health.py, docs.py (Docs tab), notebooks.py (notebook list + server), static/index.html, deploy/ (units, timer, install_web.sh, install_notebooks.sh)
-│   ├── test_connection.py     # Sheet connectivity check
+│   ├── test_connection.py     # Pi health check (temperature, power, folders, clock, network, services)
 │   ├── prime_hunter.py        # Example parameterised task
 │   ├── restart_pi.py          # Schedules a web-service restart or Pi reboot via sudo + systemd
 │   ├── db_report.py           # Reports contents of data/*.db (task + CLI)
-│   ├── git_pull_update.py     # Pi self-update (pull, uv sync, restart-needed report); no ControlPanel
+│   ├── git_pull_update.py     # Pi self-update (pull, uv sync, restart-needed report)
 │   ├── pi_sync.py             # Installs packages and grid/stocks timers (Pi tab)
 │   ├── pulse_monitor.py       # Pi health sampler, run by pulse-sample.timer (not a page task)
 │   ├── grid_collect.py, stocks_collect.py, stocks_forecast.py   # Run collector jobs from the page
@@ -28,7 +28,6 @@ RaspPi-Remote-Worker/
 │   │   └── deploy/            # systemd timers, dashboard unit, install scripts
 │   ├── other-ideas.py         # Notes for future scripts (not runnable)
 │   └── utils/
-│       ├── control_panel.py   # ControlPanel + ScriptStatus (Sheet login, Log and System Health writes)
 │       ├── script_db.py       # Per-script SQLite DBs (stdlib); run_script.py records each run here
 │       ├── params.py          # PARAMS validation, NOT_TASK_SCRIPTS
 │       ├── collector_base.py  # Code shared by the grid and stocks collectors
@@ -37,7 +36,7 @@ RaspPi-Remote-Worker/
 ├── tests/                     # Offline pytest suite (uv run pytest)
 ├── docs/
 │   ├── setup.md               # Setup, service, helper script, troubleshooting
-│   ├── scripts.md             # How scripts run, writing scripts, Sheet mirror, included scripts
+│   ├── scripts.md             # How scripts run, writing scripts, included scripts
 │   ├── web-ui.md, notebooks.md, grid.md, stocks.md
 │   ├── script_ideas.md        # Script backlog (ideas)
 │   ├── improvements.md        # Open improvements (proposed)
@@ -73,7 +72,7 @@ RaspPi-Remote-Worker/
 
 ## Surface area policy
 
-- Keep the web engine and `ControlPanel` small; new behavior belongs in scripts first.
+- Keep the web engine small; new behavior belongs in scripts first.
 - Do not create new top-level directories or CI config unless requested (`tools/` and `tests/` exist).
 - Do not create supplementary examples or scaffolding unrequested.
 - Scripts put `scripts/` on `sys.path` with `sys.path.insert(0, str(Path(__file__).parent))` and import `from utils...`. Keep that pattern.

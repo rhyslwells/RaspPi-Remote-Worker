@@ -12,7 +12,7 @@ Check the current diff (`git diff`, `git status`) against project standards.
 **Safety and secrets (highest priority)**
 - [ ] No `credentials.json`, key material, Pi IP or `.raspi-config` content in the diff, docs or log messages
 - [ ] Nothing untracked and sensitive about to be staged
-- [ ] No command injection: web request values (script name, parameters) are untrusted input. Script names must not be used to build paths or shell commands without validation; no `shell=True` with sheet data
+- [ ] No command injection: web request values (script name, parameters) are untrusted input. Script names must not be used to build paths or shell commands without validation; no `shell=True` with request data
 - [ ] No destructive operations added to `*.sh` without a prompt
 
 **Contract**
@@ -20,7 +20,7 @@ Check the current diff (`git diff`, `git status`) against project standards.
 - [ ] Status enum, Log columns, web engine run model and systemd units unchanged, or the change was approved and its knock-on effects listed
 
 **Fit**
-- [ ] Follows existing patterns (`sys.path.insert`, `ControlPanel` for all Sheets I/O, logging style)
+- [ ] Follows existing patterns (`sys.path.insert`, logging style)
 - [ ] Style per `.claude/CODING_STANDARDS.md`; no emojis in new docs/comments/commit text; no debug leftovers
 - [ ] No unrequested dependencies, scaffolding or refactors
 - [ ] Shell scripts still LF endings and executable

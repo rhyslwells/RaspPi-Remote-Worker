@@ -1,0 +1,17 @@
+[Unit]
+Description=Stocks forecaster: issue today's forecasts, score what has matured, re-assign models
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__REPO__
+# No --symbol means the whole watchlist; a stock without enough daily history is skipped.
+ExecStart=__REPO__/.venv/bin/python3 scripts/stocks/forecast.py run
+TimeoutStartSec=900
+# It only reads and writes data/stocks.db (and logs/).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=__REPO__/data __REPO__/logs

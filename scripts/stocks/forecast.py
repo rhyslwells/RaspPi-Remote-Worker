@@ -4,6 +4,7 @@ Daily forecaster and evaluator for the stocks dashboard (baseline models, no ext
 
     python scripts/stocks/forecast.py backtest --symbol AAPL MSFT SHEL.L [--holdout-days 120] [--rebuild]
     python scripts/stocks/forecast.py run      --symbol AAPL MSFT SHEL.L     # one new issue date, then score
+    python scripts/stocks/forecast.py run                                    # the whole watchlist (what the nightly timer does)
 
 backtest issues forecasts on each of the last N trading days (each using only the closes up to its
 own date) and scores those whose target day has a bar: the out-of-sample record. run does the same
@@ -29,7 +30,8 @@ def main(argv=None) -> int:
     for name, text in (("backtest", "issue on each of the last N trading days and score them"),
                        ("run", "issue on the latest close and score what has matured")):
         s = sub.add_parser(name, help=text)
-        s.add_argument("--symbol", nargs="+", required=True, help="tickers or Yahoo symbols (must be in the watchlist)")
+        s.add_argument("--symbol", nargs="+", required=name == "backtest",
+                       help="tickers or Yahoo symbols (must be in the watchlist); run without it covers the whole watchlist")
         s.add_argument("--rebuild", action="store_true", help="delete this forecaster's rows for these symbols first")
         if name == "backtest":
             s.add_argument("--holdout-days", type=int, default=120, help="trading days to issue over (default 120)")
