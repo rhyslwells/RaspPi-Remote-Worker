@@ -68,6 +68,17 @@ CHECK_GAP_DAYS = 7        # data check: more calendar days than this between bar
 STALE_BAR_DAYS = 5        # forecast run skips a ticker whose newest daily bar is older than this (calendar days)
 CATCHUP_MAX_DAYS = 30     # a forecast run fills in at most this many trading days missed since the last run
 
+# AutoGluon models (optional extra `autogluon`; every AutoGluon job is skipped when it is not installed).
+# AutoGluon's fitted model name -> the name stored in forecasts. Tabular models are LightGBM trained across
+# every stock at once; WeightedEnsemble is AutoGluon's own blend of them.
+AG_MODEL_NAMES = {"DirectTabular": "ag_direct", "RecursiveTabular": "ag_recursive",
+                  "WeightedEnsemble": "ag_ensemble"}
+AG_HYPERPARAMETERS = {"DirectTabular": {}, "RecursiveTabular": {}}
+AG_REFIT_DAYS = 21        # walk-forward: refit every this many issue dates (about a month)
+AG_TRAIN_DAYS = 750       # business days of history each fit sees (about three years)
+AG_CONTEXT_DAYS = 300     # business days of history each forecast is made from
+AG_TIME_LIMIT_S = 300     # cap on one fit
+
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 DB_PATH = Path(os.environ.get("STOCKS_DB") or DATA_DIR / "stocks.db")
 LOG_DIR = Path(__file__).resolve().parents[3] / "logs"

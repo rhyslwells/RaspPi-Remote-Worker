@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Stocks Forecast Script
-Runs the stocks forecaster and evaluator on demand from the web UI (no timer yet: the Pi may be off overnight).
+Runs the stocks forecaster and evaluator on demand from the web UI (the nightly timer runs the same thing).
 """
 
 import contextlib
@@ -13,15 +13,17 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 SECTION = "stocks"  # tab on the web page: general, pi, grid or stocks
 DASHBOARD = "/"  # page on the stocks dashboard that shows the result (Suggestions)
-TIMEOUT_S = 600
+TIMEOUT_S = 3600  # an AutoGluon backtest refits once a month of history
 DESCRIPTION = (
     "Runs the stocks forecasting models on the daily bars already stored (fetch first with stocks_collect). "
     "Run issues new forecasts at the latest close for the tickers you list and scores any whose target "
     "day has arrived. Backtest replays the last N trading days as if the models had been running, "
-    "which rebuilds the record the dashboard ranks them on. It does not download anything."
+    "which rebuilds the record the dashboard ranks them on. ag_run and ag_backtest do the same with the "
+    "AutoGluon models (needs pi_sync install_autogluon; an AutoGluon backtest is slow, start with 60 days). "
+    "It does not download anything."
 )
 PARAMS = [
-    {"name": "job", "label": "Job", "type": "choice", "options": ["run", "backtest"],
+    {"name": "job", "label": "Job", "type": "choice", "options": ["run", "backtest", "ag_run", "ag_backtest"],
      "default": "run", "required": True,
      "help": "Run: forecast from the latest close and score what has matured. Backtest: replay history."},
     {"name": "symbols", "label": "Tickers", "type": "str", "default": "AAPL MSFT SHEL.L", "required": True,
@@ -39,13 +41,13 @@ def main(params=None):
 
     params = params or {}
     job = params.get("job") or "run"
-    if job not in ("run", "backtest"):
-        return False, "stocks forecast failed", f"Unknown job {job!r}; use run or backtest."
+    if job not in ("run", "backtest", "ag_run", "ag_backtest"):
+        return False, "stocks forecast failed", f"Unknown job {job!r}; use run, backtest, ag_run or ag_backtest."
     symbols = (params.get("symbols") or "").split()
     if not symbols:
         return False, "stocks forecast failed", "Give at least one ticker, for example AAPL MSFT."
-    argv = [job, "--symbol", *symbols]
-    if job == "backtest":
+    argv = [job.replace("_", "-"), "--symbol", *symbols]
+    if job.endswith("backtest"):
         try:
             days = int(params.get("holdout_days") or 120)
         except (TypeError, ValueError):

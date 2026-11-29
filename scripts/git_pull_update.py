@@ -32,6 +32,22 @@ DEPENDENCY_FILES = ("pyproject.toml", "uv.lock")
 # uv sync removes packages that are not selected, so a plain sync would strip the
 # grid dashboard and stocks collector packages. Keep these in step with pyproject.toml.
 SYNC_EXTRAS = ("grid", "stocks", "notebooks")
+# Opt-in extras: installed only by pi_sync action install_autogluon, then kept by every later sync.
+OPTIONAL_EXTRAS = {"autogluon": "autogluon.timeseries"}  # extra -> module that shows it is installed
+
+
+def sync_extras(add: tuple = ()) -> tuple:
+    """SYNC_EXTRAS, plus any opt-in extra already installed in this venv (so a sync never strips it), plus ``add``."""
+    import importlib.util
+
+    kept = []
+    for extra, module in OPTIONAL_EXTRAS.items():
+        try:
+            if importlib.util.find_spec(module) is not None:
+                kept.append(extra)
+        except ModuleNotFoundError:  # the parent package is missing
+            pass
+    return tuple(dict.fromkeys((*SYNC_EXTRAS, *kept, *add)))
 # The web UI (remote-worker-web.service) loads scripts/web/ once at start. It also
 # imports scripts/utils/ and pulse_monitor.py, so those restart it too.
 WEB_RESTART_PREFIXES = ("scripts/web/", "scripts/utils/", "scripts/pulse_monitor.py")
@@ -113,7 +129,8 @@ def main():
                 return (False, "Pulled, but uv not found", "Run `uv sync` manually")
             # --locked never rewrites uv.lock, so a stale lock fails loudly
             # instead of dirtying the checkout and breaking the next pull
-            extras = [arg for name in SYNC_EXTRAS for arg in ("--extra", name)]
+            names = sync_extras()
+            extras = [arg for name in names for arg in ("--extra", name)]
             sync = _run([uv, "sync", "--locked", *extras], timeout=600)
             if sync.returncode != 0:
                 return (
@@ -121,7 +138,7 @@ def main():
                     "Pulled, but uv sync failed (run `uv lock` and push?)",
                     sync.stderr.strip()[-1500:],
                 )
-            notes.append("Dependencies synced (extras: " + ", ".join(SYNC_EXTRAS) + ")")
+            notes.append("Dependencies synced (extras: " + ", ".join(names) + ")")
 
         for prefix, action in TIMER_DIRS.items():
             if any(f.startswith(prefix) for f in changed):

@@ -34,6 +34,9 @@ notebooks = [
 ]
 autogluon = [
     "autogluon-timeseries>=1.4",
+    # 2.0.3 is the first statsforecast with prebuilt wheels for Python 3.13 (Windows and the Pi's aarch64);
+    # older ones compile from source and need a C++ compiler.
+    "statsforecast>=2.0.3",
 ]
 
 [tool.uv]

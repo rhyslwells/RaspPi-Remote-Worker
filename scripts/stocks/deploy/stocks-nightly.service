@@ -9,10 +9,14 @@ User=__USER__
 WorkingDirectory=__REPO__
 # The steps run in order and a failed fetch stops the forecast, so a forecast never rests on bars
 # that were not refreshed. No --symbol means the whole watchlist. The fetch fills every day missed
-# since the newest stored bar; the forecast run fills every day missed since its last run.
+# since the newest stored bar; the forecast runs fill every day missed since their last run.
+# ag-run (AutoGluon) is best effort ("-"): without the autogluon extra it says so and exits 0, and
+# if it fails the main forecast still runs. It runs before `run` so that run scores its forecasts,
+# re-assigns models with them and records them in the paper-trade ledger.
 ExecStart=__REPO__/.venv/bin/python3 scripts/stocks/collect.py fetch
+ExecStart=-__REPO__/.venv/bin/python3 scripts/stocks/forecast.py ag-run
 ExecStart=__REPO__/.venv/bin/python3 scripts/stocks/forecast.py run
-TimeoutStartSec=1800
+TimeoutStartSec=3600
 # It only reads and writes data/stocks.db (and logs/).
 NoNewPrivileges=true
 PrivateTmp=true

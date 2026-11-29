@@ -12,10 +12,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from git_pull_update import REPO_ROOT, SYNC_EXTRAS, _find_uv, _run  # noqa: E402
+from git_pull_update import REPO_ROOT, _find_uv, _run, sync_extras  # noqa: E402
 
 SECTION = "pi"  # tab on the web page: general, pi, grid or stocks
-TIMEOUT_S = 900
+TIMEOUT_S = 2400  # install_autogluon downloads torch
 DESCRIPTION = (
     "The steps you would otherwise do over SSH after a git pull. Status lists the grid and "
     "stocks timers and when each runs next. Dependencies runs uv sync for the grid and "
@@ -25,12 +25,15 @@ DESCRIPTION = (
     "Install stocks dashboard sets up the stocks dashboard as a service on the Pi and "
     "publishes it to your tailnet (the control panel's Open dashboard button goes there). "
     "Install notebooks does the same for the Marimo tab's notebook server, and starts it at boot. "
+    "Install autogluon adds the AutoGluon forecasting models (a large download, about 2 GB with torch); "
+    "once installed, later syncs keep it and the nightly stocks run uses it. "
     "Needs passwordless sudo and the Pi's timezone set to Europe/London. Nothing is "
     "removed; uninstalling stays an SSH job."
 )
 PARAMS = [
     {"name": "action", "label": "Action", "type": "choice", "required": True,
-     "options": ["status", "dependencies", "install_stocks", "install_grid", "install_stocks_dashboard", "install_notebooks"],
+     "options": ["status", "dependencies", "install_stocks", "install_grid", "install_stocks_dashboard",
+                 "install_notebooks", "install_autogluon"],
      "default": "status",
      "help": "Run dependencies first if a pull added packages; install_stocks checks for them."},
 ]
@@ -96,7 +99,7 @@ def install(action: str):
 def main(params=None):
     """Returns (success: bool, message: str, details: str)."""
     action = ((params or {}).get("action") or "status").strip()
-    if action not in ("status", "dependencies", *INSTALLERS):
+    if action not in ("status", "dependencies", "install_autogluon", *INSTALLERS):
         return (False, "Invalid action", f"Unknown action: {action!r}")
     if not sys.platform.startswith("linux"):
         return (False, "Not running on Linux", f"Platform is {sys.platform}; nothing done")
@@ -105,6 +108,8 @@ def main(params=None):
             return status()
         if action == "dependencies":
             return dependencies()
+        if action == "install_autogluon":
+            return dependencies(add=("autogluon",))
         return install(action)
     except subprocess.TimeoutExpired as e:
         return (False, "Command timed out", f"{e.cmd} after {e.timeout}s")

@@ -57,30 +57,41 @@ def load_closes(conn, symbol: str) -> pd.DataFrame:
     return pd.DataFrame([dict(r) for r in rows], columns=["date", "close"])
 
 
+def insert_forecast(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model: str, version: str,
+                    median: float, q10: float, q90: float, p_up: float) -> int:
+    """Write one daily forecast issued at the close of bars row ``i`` for ``h`` trading days ahead (prices, not
+    returns). The call (long, short or no trade) comes from the median move and DIRECTION_THRESHOLD_BPS. Every
+    forecaster writes through here, so all models' rows mean the same thing. Returns 1 if new, 0 if it existed."""
+    date = bars["date"].iloc[i]
+    j = i + h
+    target = close_ts(bars["date"].iloc[j] if j < len(bars) else add_weekdays(date, h), entry)
+    last_close = float(bars["close"].iloc[i])
+    ret = median / last_close - 1
+    thr = config.DIRECTION_THRESHOLD_BPS / 10_000
+    direction = "long" if ret > thr else "short" if ret < -thr else "no_trade"
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO forecasts (symbol, model, model_version, issued_at, horizon_bars, bar_size, "
+        "target_ts, last_close, pred_close, q10, q90, p_up, direction) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (entry["yahoo"], model, version, close_ts(date, entry), h, "1d", target, last_close, median, q10, q90,
+         p_up, direction))
+    return cur.rowcount
+
+
 def issue(conn, entry: dict, bars: pd.DataFrame, i: int) -> int:
     """Forecasts issued at the close of bars row ``i`` (only rows <= i are used). Returns rows inserted."""
     if i + 1 < models.WARMUP:
         return 0
     closes = bars["close"].to_numpy()[: i + 1]
-    last_close, date = float(closes[-1]), bars["date"].iloc[i]
-    issued = close_ts(date, entry)
-    thr = config.DIRECTION_THRESHOLD_BPS / 10_000
+    last_close = float(closes[-1])
     preds = models.forecast_all(closes, config.DAILY_HORIZONS)  # each model fitted once for all horizons
     n = 0
     for h in config.DAILY_HORIZONS:
-        j = i + h
-        target = close_ts(bars["date"].iloc[j] if j < len(bars) else add_weekdays(date, h), entry)
         sig = models.sigma(closes, h)
         for name, (by_h, version) in preds.items():
             ret = by_h[h]
-            direction = "long" if ret > thr else "short" if ret < -thr else "no_trade"
-            cur = conn.execute(
-                "INSERT OR IGNORE INTO forecasts (symbol, model, model_version, issued_at, horizon_bars, bar_size, "
-                "target_ts, last_close, pred_close, q10, q90, p_up, direction) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (entry["yahoo"], name, version, issued, h, "1d", target, last_close, last_close * (1 + ret),
-                 last_close * (1 + ret - Z90 * sig), last_close * (1 + ret + Z90 * sig),
-                 phi(ret / sig) if sig else 0.5, direction))
-            n += cur.rowcount
+            n += insert_forecast(conn, entry, bars, i, h, name, version, last_close * (1 + ret),
+                                 last_close * (1 + ret - Z90 * sig), last_close * (1 + ret + Z90 * sig),
+                                 phi(ret / sig) if sig else 0.5)
     return n
 
 
@@ -118,11 +129,12 @@ def evaluate(conn, entry: dict, bars: pd.DataFrame) -> int:
     return n
 
 
-def rebuild_clear(conn, symbols: list[str]) -> int:
-    """Delete this forecaster's own daily rows for these symbols so a run starts clean. Forecasts in the
-    paper-trade ledger are kept: they are the live record, and a backtest re-issues the same rows anyway."""
+def rebuild_clear(conn, symbols: list[str], names: list[str] | None = None) -> int:
+    """Delete these models' daily rows (default: this forecaster's) for these symbols so a run starts clean.
+    Forecasts in the paper-trade ledger are kept: they are the live record, and a backtest re-issues the
+    same rows anyway."""
     marks = ",".join("?" * len(symbols))
-    names = models.NAMES
+    names = names or models.NAMES
     nm = ",".join("?" * len(names))
     args = [*symbols, *names]
     picked = (f"SELECT id FROM forecasts WHERE bar_size='1d' AND symbol IN ({marks}) AND model IN ({nm}) "
@@ -131,12 +143,15 @@ def rebuild_clear(conn, symbols: list[str]) -> int:
     return conn.execute(f"DELETE FROM forecasts WHERE id IN ({picked})", args).rowcount
 
 
-def catch_up_from(conn, entry: dict, bars: pd.DataFrame) -> int:
-    """Index of the first bar a live run should forecast from: every close since the newest forecast already
-    issued for this symbol (so nights the Pi was off are filled in), at most CATCHUP_MAX_DAYS back. A symbol
-    with no forecasts yet starts at its newest close; a backtest is how its history is built."""
-    newest = conn.execute("SELECT max(issued_at) FROM forecasts WHERE symbol=? AND bar_size='1d'",
-                          (entry["yahoo"],)).fetchone()[0]
+def catch_up_from(conn, entry: dict, bars: pd.DataFrame, names: list[str] | None = None) -> int:
+    """Index of the first bar a live run should forecast from: every close since the newest forecast these
+    models (default: this forecaster's) already issued for this symbol, so nights the Pi was off are filled
+    in, at most CATCHUP_MAX_DAYS back. A symbol with no forecasts yet starts at its newest close; a backtest
+    is how its history is built."""
+    names = names or models.NAMES
+    newest = conn.execute(
+        f"SELECT max(issued_at) FROM forecasts WHERE symbol=? AND bar_size='1d' AND model IN "
+        f"({','.join('?' * len(names))})", (entry["yahoo"], *names)).fetchone()[0]
     first = len(bars) - 1
     if newest:
         while first > 0 and close_ts(bars["date"].iloc[first - 1], entry) > newest:
