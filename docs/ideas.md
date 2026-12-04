@@ -1,8 +1,8 @@
 # Ideas
 
-Everything proposed and not built, in one place. It replaces `docs/improvements.md`, `docs/script_ideas.md` and the open part of the local stocks backlog (`debug/stocks/4-stocks-future-ideas.md`), merged on 2026-11-29.
+Everything proposed and not built, in one place. It replaces `docs/improvements.md`, `docs/script_ideas.md` and the open part of the local stocks backlog (`debug/stocks/ARCHIVE/4-stocks-future-ideas.md`), merged on 2026-11-29.
 
-**Status of everything here: idea, not implemented.** Nothing on this page is a plan. Before building one, scope it (`/scope`) and check it against the ask-first list in `.claude/CLAUDE.md` (schema, systemd, dependencies). When an idea is built, delete it here and document it where it belongs; [CHANGELOG.md](../CHANGELOG.md) keeps the history. Stocks ideas keep their old numbers (S2, S25, ...) so older notes still point at the right one.
+**Status of everything here: idea, not implemented.** Nothing on this page is a plan. Before building one, scope it (`/scope`) and check it against the ask-first list in `.claude/CLAUDE.md` (schema, systemd, dependencies). When an idea is built, delete it here and document it where it belongs; [CHANGELOG.md](../CHANGELOG.md) keeps the history. Stocks ideas keep their old numbers (S2, S25, ...) so older notes still point at the right one. Every stocks idea below that is still wanted has a local scope stub in `debug/stocks/future/` (one folder each, gitignored); stale ones are in `debug/stocks/ARCHIVE/`.
 
 Cost: **S** under an hour, **M** a session, **L** needs design first. **Ask** marks a change that needs agreement first (schema, systemd unit, dependency).
 

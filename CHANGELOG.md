@@ -2,6 +2,14 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.24.0 - 2026-12-04
+
+Six more stocks notebooks for reading the dashboard pages. **No schema, timer, dependency or code change** outside `scripts/marimo/`; they appear on the Marimo tab without a restart.
+
+- **Six notebooks** (read only, `data/stocks.db` or `STOCKS_DB`): `stocks_leaderboard` (the Models page: every model per hold with block-bootstrap ranges, and a model-by-stock heat map), `stocks_long_short` (each model's long and short calls split, idea S28), `stocks_what_if` (the What if page: stake replay and worst drop), `stocks_agreement` (how often models agree, whether agreement pays, a majority vote), `stocks_horizons` (1 to 21 day holds side by side, per day held, independent windows), `stocks_price_forecasts` (the Decide page: price with every model's forecast and band).
+- `docs/notebooks.md` table updated. `docs/ideas.md` points at the local `debug/stocks/future/` stubs. `scripts/marimo/html/` (static exports per run date) is gitignored.
+- Checked: all twelve stocks notebooks run and export to HTML against a scratch database (real Yahoo bars for AAPL and SHEL.L, 120-day backtest, a live run, a 10-day AutoGluon backtest), not `data/stocks.db`. Not yet seen in a browser. With two stocks and 120 days no model's net range excludes zero, so read nothing into the figures.
+
 ## 0.23.0 - 2026-11-29
 
 Notebooks, docs and repo hygiene. **No schema, timer or dependency change.** Covers the AutoGluon commit (`8204665`, which had no entry), `forecast.py status` and `docs/models.md`.

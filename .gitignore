@@ -27,3 +27,6 @@ notes.md
 .raspi-config
 # marimo session caches written by `marimo edit` (generated, per machine)
 __marimo__/
+
+# Exported notebook snapshots (generated, per run date)
+scripts/marimo/html/

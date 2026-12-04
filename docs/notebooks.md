@@ -11,6 +11,12 @@ The control panel has a **Marimo** tab. It shows whether the notebook server is 
 | `stocks_ranking.py` | `data/stocks.db` (scores, `champions`) | Why a stock has the model it has: each model against each assignment rule, the stickiness margin, whether the leader's lead is bigger than luck, and the pooled winner |
 | `stocks_ledger.py` | `data/stocks.db` (`paper_trades`, scores) | What the live ledger holds, live against backtest per model, and what it can and cannot tell you |
 | `stocks_backtest.py` | `data/stocks.db` (daily bars) | How the walk-forward backtest works, replayed in memory for one rule model and stock, then four ways it fools you: look-ahead, costs, overlapping trades, picking the best of many settings |
+| `stocks_leaderboard.py` | `data/stocks.db` (scored forecasts) | Every model side by side for a hold length (the Models page): trades, hit rate, net per forecast with a block-bootstrap range, against always-long; and a model-by-stock heat map |
+| `stocks_long_short.py` | `data/stocks.db` (scored forecasts) | Each model's trades split into long and short calls, by hold and stock, and which side its profit comes from |
+| `stocks_what_if.py` | `data/stocks.db` (scored forecasts) | The What if page: replay a stake on a model and stock against always-long and naive, with the worst drop from a peak |
+| `stocks_agreement.py` | `data/stocks.db` (scored forecasts) | How often models make the same call, whether strong agreement pays better, and the result of a simple majority vote |
+| `stocks_horizons.py` | `data/stocks.db` (scored forecasts) | The 1 to 21 day holds side by side: hit rate, net per forecast and per day held, no-trade share, noise, and independent windows |
+| `stocks_price_forecasts.py` | `data/stocks.db` (bars, latest forecasts) | The Decide page: one stock's price with every model's latest forecast and q10 to q90 band drawn after it |
 
 The stocks notebooks take their maths from `scripts/stocks/explore.py`, and the four explainers (suggestion, ranking, ledger, backtest) use the dashboard's own queries and the forecaster's rules, so their numbers match the dashboard. They need numpy and pandas (the `stocks` extra; installed on the Pi). On a laptop use `uv run --extra notebooks --extra stocks ...`. `STOCKS_DB` points them at another database.
 
