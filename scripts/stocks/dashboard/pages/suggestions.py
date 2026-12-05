@@ -93,15 +93,16 @@ def body(horizon, stake, min_conf, _marker):
     # Background on how models are chosen: closed by default, one tap to read.
     note = components.info(
         f"Each stock uses its own best model for a {queries.horizon_label(horizon)} hold, re-ranked after every "
-        "forecaster run (a stock with no assigned model uses the overall winner; with neither it is left out; "
-        "see Assignments on the Models page).\n\n"
+        "forecaster run (a stock with no assigned model uses the overall winner; with neither it shows naive, a hold, "
+        "labelled as the fallback; see Assignments on the Models page).\n\n"
         f"{assigned} of {len(queries.symbols())} stocks have an assigned model for this hold length. Evidence "
         f"counts each stock's scored trades over the last {config.CHAMPION_STOCK_WINDOW_DAYS} days (at least "
         f"{config.CHAMPION_STOCK_MIN_SAMPLE} to be proven). Prices are in pounds, converted at the exchange "
         "rate on the day the forecast was issued.", "How models are chosen")
     coverage = None
-    unassigned = (html.Div(["No model yet (nothing suggested): ", ", ".join(result["unassigned"])],
-                           className="small text-muted mt-2") if result["unassigned"] else None)
+    unassigned = (html.Div(["No model beat naive after costs, so naive (hold) is shown for: ",
+                            ", ".join(result["fallback"])], className="small text-muted mt-2")
+                  if result["fallback"] else None)
     if not result["trades"] and not result["no_trade"]:
         return html.Div([note, components.empty(
             "No upcoming forecasts from an assigned model for this hold length. A model has to earn the title on "

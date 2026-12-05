@@ -2,6 +2,19 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.31.0 - 2026-12-05
+
+Stocks: honest suggestions with stored reasons, hourly data for every model. **Schema v8** (new `suggestions` table; update every checkout before it reads `stocks.db`, older code rejects it). No dependency or systemd change.
+
+- **Walk-forward replay (`forecast.py replay [--symbol X] [--window-days N]`):** for every past issue day, the champion as it would have been that day, using only forecasts whose target had already arrived (the maturity lag) and the same rules as the live assignment (window, 30-trade minimum, 20% stickiness). The day's suggestion and its reason are stored with source `replay`; rows are regenerated each time. It prints how many days had a champion and the first champion day per stock. The backtest holdout (`--holdout-days`, default 120) is the setting for how far back it reaches.
+- **Stored suggestions (`suggestions`):** one row per stock, hold length, day and source (`live` from the nightly run, never changed; `replay`), with the action (buy, sell, hold), the model, a reason code (`champion`, `naive_fallback`, `champion_abstained`), the structured reason as JSON and a one-sentence reason. The nightly `run` writes the live suggestion after re-assigning models.
+- **Naive fallback:** the "least bad model" tier is removed. A model is champion only if it has enough trades, a positive average after costs, and leads always-long and naive. Otherwise the suggestion is naive (a hold), labelled "No model beat naive after costs". The Suggestions page and the phone digest say so.
+- **Holds:** scored as zero profit; what buying would have made is already recorded (`baseline_long_pnl_gbp`) and now shown beside each hold in the history ("buying would have made..." or "avoided a ... buy").
+- **Hourly for every model:** a day without hourly features gets no forecast from any model, so all models cover the same days. `ag_direct` also takes the hourly features as covariates and starts at the first hourly day. **Not run:** AutoGluon is not installed on the dev machine, so the covariate change is untested; its Pi time and memory are not yet measured. The existing forecast history was made on all days, so run `forecast.py wipe --yes` and a fresh backtest to make the record consistent (not done).
+- **Dashboard:** Decide shows "Suggestion history and reasons" (live rows win over replay rows; replay is marked "replayed"). Status adds "Ridge trained" and "Newest suggestion" per stock and warns when a stock's newest bar is older than the 30-day catch-up limit.
+- **Snapshot:** `tools/notebook_snapshot.py` and the `/notebook-snapshot` skill export every stocks notebook to `scripts/marimo/html/<date>/` with an index (a failed notebook is marked FAILED and the exit code is 1; the index shows row counts for the database).
+- Checked: `uv run pytest tests` (136 passed, including a replay look-ahead test, the maturity lag, a repeatable replay and the end-to-end command). Not checked: on the Pi, on a phone or in a browser, AutoGluon with hourly covariates.
+
 ## 0.30.1 - 2026-12-05
 
 - **Fixed `scripts/pi_sync.py`:** three string literals had real line breaks inside them (a syntax error), so the file would not import and `pi_sync` could not run. They are `

@@ -4,6 +4,7 @@ import sqlite3
 from datetime import date, timedelta
 
 import stocks_update
+from stocks_synth import add_hourly
 from stocks import forecast
 from stocks.collector import cli, db
 from stocks.forecaster import engine, models
@@ -27,6 +28,7 @@ def _bars(conn, symbol, last, n=None):
     with conn:
         for i, day in enumerate(sorted(days)):
             conn.execute("INSERT INTO bars_1d (symbol, date, close) VALUES (?,?,?)", (symbol, day, 100 + i * 0.1))
+    add_hourly(conn, sorted(days), symbol=symbol)  # every model forecasts only on days with hourly bars
 
 
 def _count(path, table="forecasts"):

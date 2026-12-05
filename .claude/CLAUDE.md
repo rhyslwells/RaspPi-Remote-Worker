@@ -21,7 +21,7 @@ Human-facing docs are the source of truth for behaviour and are not repeated her
 - [**DOCUMENTATION.md**](DOCUMENTATION.md) - What goes in `docs/` and what does not
 - [**RESPONSE_STYLE.md**](RESPONSE_STYLE.md) - How to propose changes, repository-first rule
 
-Skills (`.claude/skills/`): `/scope`, `/implement`, `/test`, `/review`, `/docs-capture`; plus `/grill-me` (stress-test a plan before scoping), `/improve-codebase-architecture` (periodic structure review, uses `codebase-design`), `/thermo-nuclear-code-quality-review` (strict maintainability review of a diff), `/interface-review` and the `better-*` UI skills (web UI and dashboards). When each applies: [WORKFLOW.md](WORKFLOW.md#skills-in-the-workflow).
+Skills (`.claude/skills/`): `/scope`, `/implement`, `/test`, `/review`, `/docs-capture`; plus `/notebook-snapshot` (export the stocks notebooks to static HTML for review), `/grill-me` (stress-test a plan before scoping), `/improve-codebase-architecture` (periodic structure review, uses `codebase-design`), `/thermo-nuclear-code-quality-review` (strict maintainability review of a diff), `/interface-review` and the `better-*` UI skills (web UI and dashboards). When each applies: [WORKFLOW.md](WORKFLOW.md#skills-in-the-workflow).
 
 ---
 

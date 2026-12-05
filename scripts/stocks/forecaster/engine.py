@@ -94,9 +94,12 @@ def insert_forecast(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model
 
 def issue(conn, entry: dict, bars: pd.DataFrame, i: int, book: models.RidgeBook | None = None) -> int:
     """Forecasts issued at the close of bars row ``i`` (only rows <= i are used). Without a ``book`` only the
-    baselines forecast. A feature model that abstains (no hourly features that day, too little training data)
-    writes no row. Returns rows inserted."""
+    baselines forecast. Every model uses hourly data: with a ``book``, a day without hourly features (too few
+    hourly bars) gets no forecast from any model, so all models cover the same days. A feature model that
+    also lacks training data writes no row. Returns rows inserted."""
     if i + 1 < models.WARMUP:
+        return 0
+    if book is not None and not book.has_features(entry["yahoo"], i):
         return 0
     closes = bars["close"].to_numpy()[: i + 1]
     last_close = float(closes[-1])

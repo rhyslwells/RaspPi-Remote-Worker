@@ -37,9 +37,20 @@ def available() -> bool:
 
 def business_days(bars: pd.DataFrame) -> pd.DataFrame:
     """One stock's closes on a Monday-to-Friday calendar (AutoGluon needs a regular frequency).
-    A holiday repeats the previous close, which reads as a day with no move."""
-    s = pd.Series(bars["close"].to_numpy(), index=pd.to_datetime(bars["date"])).asfreq("B").ffill()
-    return pd.DataFrame({"timestamp": s.index, "target": s.to_numpy()})
+    A holiday repeats the previous close, which reads as a day with no move. When ``bars`` carries the hourly
+    features (``rv``, ``late_mom``) they ride along as covariates and the series starts at the first day
+    that has them, so the model learns from the same hourly history as the ridge models."""
+    cov = [c for c in ("rv", "late_mom") if c in bars.columns]
+    if cov:
+        first = bars["rv"].first_valid_index()
+        if first is None:
+            return pd.DataFrame({"timestamp": pd.to_datetime([]), "target": [], **{c: [] for c in cov}})
+        bars = bars.loc[first:]
+    data = {"target": bars["close"].to_numpy(), **{c: bars[c].to_numpy() for c in cov}}
+    s = pd.DataFrame(data, index=pd.to_datetime(bars["date"])).asfreq("B").ffill()
+    if cov:
+        s[cov] = s[cov].fillna(0.0)
+    return s.rename_axis("timestamp").reset_index()
 
 
 def _p_up(median: float, q10: float, q90: float, last_close: float) -> float:
@@ -128,7 +139,7 @@ def run(conn, entries: list[dict], issue_days: int, live: bool = False, rebuild:
             out["cleared"] = engine.rebuild_clear(conn, [e["yahoo"] for e in entries], NAMES)
     bars, dates = {}, {}
     for e in entries:
-        b = engine.load_closes(conn, e["yahoo"])
+        b = engine.load_bars(conn, e)  # closes with each day's hourly features
         if len(b) < models.WARMUP + 1:
             out["short_history"].append(e["yahoo"])
             continue
@@ -137,7 +148,8 @@ def run(conn, entries: list[dict], issue_days: int, live: bool = False, rebuild:
             out["stale"].append(f"{e['yahoo']} (newest bar {b['date'].iloc[-1]})")
             continue
         first = engine.catch_up_from(conn, e, b, NAMES) if live else max(models.WARMUP, len(b) - issue_days)
-        dates[e["yahoo"]] = b["date"].iloc[first:].tolist()
+        tail = b.iloc[first:]  # only days with hourly features, like every other model
+        dates[e["yahoo"]] = tail.loc[tail["rv"].notna(), "date"].tolist()
     if dates:
         result = walk_forward(conn, entries, dates, bars)
         for key in ("issued", "fits", "failed_fits"):

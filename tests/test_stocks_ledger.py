@@ -26,6 +26,7 @@ def _db(tmp_path, days):
     conn.executemany("INSERT INTO bars_1d (symbol, date, close) VALUES ('AAPL', ?, ?)",
                      list(zip(days, closes.tolist(), strict=True)))
     conn.commit()
+    add_hourly(conn, days)  # every model needs hourly bars, so a day without them gets no forecast
     return conn
 
 
@@ -63,6 +64,7 @@ def test_live_run_catches_up_missed_days(tmp_path):
     engine.run(conn, [AAPL], 1, live=True)  # first live run: only the newest close
     conn.executemany("INSERT INTO bars_1d (symbol, date, close) VALUES ('AAPL', ?, 100)", [(d,) for d in days[-3:]])
     conn.commit()
+    add_hourly(conn, days[-3:])
     engine.run(conn, [AAPL], 1, live=True)  # the Pi was off for three nights
     issued = {r[0] for r in conn.execute("SELECT DISTINCT issued_at FROM forecasts")}
     assert {engine.close_ts(d, AAPL) for d in days[-4:]} <= issued

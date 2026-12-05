@@ -35,6 +35,7 @@ python scripts/stocks/collect.py check --symbol AAPL      # audit stored bars (r
 python scripts/stocks/forecast.py backtest --symbol AAPL MSFT --holdout-days 120 [--rebuild]
 python scripts/stocks/forecast.py run                     # closes since the last run, then score what matured
 python scripts/stocks/forecast.py ag-backtest --symbol AAPL --holdout-days 60   # the AutoGluon model (slow)
+python scripts/stocks/forecast.py replay [--symbol AAPL] [--window-days 250]   # rebuild the walk-forward suggestions
 python scripts/stocks/forecast.py wipe --yes              # delete all forecasts, scores, ledger rows and champions (bars kept, no backup)
 python scripts/stocks/forecast.py status                  # is every model writing? (read-only)
 python scripts/stocks/collect.py backup                   # copy stocks.db to data/backups/
@@ -45,7 +46,7 @@ The control panel jobs take the same choices: `stocks_collect` (fetch, backfill 
 
 ## Data
 
-`stocks.db` (SQLite, WAL, schema v7; migrations are append-only in `collector/db.py`):
+`stocks.db` (SQLite, WAL, schema v8; migrations are append-only in `collector/db.py`):
 
 | Table | Holds |
 |---|---|
@@ -56,6 +57,7 @@ The control panel jobs take the same choices: `stocks_collect` (fetch, backfill 
 | `fx_1d` | daily GBP exchange rates (`FX_PAIRS`), for showing prices in pounds |
 | `forecasts` | append-only: one row per stock, model, issue time and hold length, with the median, q10, q90, chance of a rise and the call (long, short or no trade) |
 | `forecast_evals` | one scored simulated trade per forecast once its target day has a bar |
+| `suggestions` | one row per stock, hold length, day and source (`live`: written by the nightly run; `replay`: the walk-forward replay): action (buy, sell, hold), model, reason code, the reason as JSON and as a sentence |
 | `champions`, `champion_history` | each stock's assigned model per hold length, and every change of it |
 | `paper_trades` | the ledger: forecasts recorded by live runs at the moment they were made |
 | `collector_runs` | run history (pruned after `RUN_HISTORY_DAYS`) |
@@ -65,7 +67,7 @@ History is loaded once per ticker with `backfill`; after that `fetch` asks only 
 
 ## Forecasts and scoring
 
-- **Models** are in `forecaster/models.py` (baselines, the two ridge models, an ensemble), `forecaster/features.py` (the hourly-bar features) and `forecaster/ag.py` (the optional AutoGluon model). Each one and when to trust it: [models.md](models.md). A ridge model abstains on a day without enough hourly bars.
+- **Models** are in `forecaster/models.py` (baselines, the two ridge models, an ensemble), `forecaster/features.py` (the hourly-bar features) and `forecaster/ag.py` (the optional AutoGluon model). Each one and when to trust it: [models.md](models.md). Every model uses hourly data: on a day without hourly features (too few hourly bars) no model forecasts, so all models cover the same days. A ridge model that has too little training data also abstains.
 - **Walk-forward.** A forecast issued on a day uses only the closes up to that day. A backtest is "issue on each of the last N trading days, then score"; the nightly run is the same with N covering the days since the last run (at most `CATCHUP_MAX_DAYS`). `tests/test_stocks_models.py` checks the models for look-ahead.
 - **Scoring.** Each forecast becomes a trade at `STAKE_GBP` (£10): long if the median move is above `DIRECTION_THRESHOLD_BPS` (0.15%), short if below minus that, otherwise no trade. It opens at the issue close and closes at the target close, net of `COST_BPS` (10 bps), and is compared with always-long over the same window. A target on an exchange holiday is scored `skipped_no_bar`.
 - **Overlap.** Forecasts issued on consecutive days for the same hold share most of their price path, so scored counts overstate the independent samples. The dashboard's evidence and the notebooks allow for this.
@@ -74,7 +76,11 @@ History is loaded once per ticker with `backfill`; after that `fetch` asks only 
 
 - **Per stock** (`forecaster/standing.py`, after every run): over the last `CHAMPION_STOCK_WINDOW_DAYS` (250), a real model (never a baseline) needs `CHAMPION_STOCK_MIN_SAMPLE` (30) scored trades on that stock, a positive average after costs, and a lead over always-long and naive. If none clears the last rule, the best model with enough trades and a positive average is used. The sitting model keeps the title unless a challenger beats it by `CHAMPION_MARGIN` (20%). Stored in `champions`, every change in `champion_history`.
 - **Pooled winner** (`queries.champion`, worked out on each page load): all stocks over the last `CHAMPION_WINDOW_DAYS` (60), at least `MIN_SAMPLE` (100) trades, positive and ahead of always-long and naive. Used for a stock with no model of its own; flagged "narrow" when the lead is under 20%.
-- With neither, the stock gets **no suggestion**: the pages never fall back to an unproven model. Picking a model by hand overrides all of this.
+- With neither, the suggestion is **naive** (a hold), labelled "No model beat naive after costs": the pages never fall back to an unproven model. There is no "least bad model" tier. Picking a model by hand overrides all of this.
+
+## Suggestions and the replay
+
+The suggestion for a stock and hold length on a day is stored in `suggestions` with its reason (structured fields and a sentence). The nightly `run` stores the live one. `forecast.py replay` rebuilds the past: on each issue day the champion is picked using only forecasts whose target had arrived by then and whose target fell in the last `--window-days` (default 250), with the live rules (30-trade minimum, 20% stickiness), and that day's suggestion is stored as source `replay`. The first days have no champion until 30 trades have matured (longer for long holds), so the replay prints how many days had one. The replay is a better record than a champion's own backtest score, but it is still backfilled, not live out-of-sample: only the ledger is that. The Decide page lists the history with each reason. A hold is scored as zero profit and shows what buying would have made.
 
 The *Stocks: why this model* notebook shows these rules applied to each stock.
 

@@ -244,6 +244,27 @@ def latest_forecast(symbol: str, model: str, horizon: str):
     return dict(row) if row else None
 
 
+def suggestion_history(symbol: str, horizon: str, limit: int = 30) -> list:
+    """The stored suggestions for a stock and hold length, newest first, with the reason given and the outcome
+    once scored (a live row wins over a replay row for the same day). ``buy_would_have`` is what buying would
+    have made net of cost, which for a hold is the profit missed or the loss avoided. Empty on a database from
+    before schema v8."""
+    size, n = parse_horizon(horizon)
+    try:
+        with _conn() as c:
+            rows = c.execute(
+                "SELECT s.issued_at, s.source, s.model, s.action, s.reason_code, s.reason_text, "
+                "e.status, e.pnl_gbp, e.actual_return, e.baseline_long_pnl_gbp AS buy_would_have "
+                "FROM suggestions s LEFT JOIN forecast_evals e ON e.forecast_id = s.forecast_id "
+                "WHERE s.symbol=? AND s.bar_size=? AND s.horizon_bars=? AND (s.source = 'live' OR NOT EXISTS ("
+                "SELECT 1 FROM suggestions l WHERE l.symbol = s.symbol AND l.bar_size = s.bar_size "
+                "AND l.horizon_bars = s.horizon_bars AND l.issued_at = s.issued_at AND l.source = 'live')) "
+                "ORDER BY s.issued_at DESC LIMIT ?", (symbol, size, n, limit)).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    return [dict(r) for r in rows]
+
+
 def recent_forecasts(symbol: str, model: str, horizon: str, limit: int = 20) -> list:
     """Newest first, with the score if there is one (pending forecasts have status None)."""
     size, n = parse_horizon(horizon)
@@ -407,9 +428,11 @@ def stock_champions(horizon: str) -> dict:
 
 
 def best_model(horizon: str, symbol=None):
-    """The model to use for a hold length: with a ``symbol`` its assigned one, else the pooled winner, else None."""
+    """The model to use for a hold length: with a ``symbol`` its assigned one, else the pooled winner, else
+    naive (the labelled fallback). Without a symbol the pooled winner, else None."""
     mine = stock_champions(horizon).get(symbol) if symbol else None
-    return standing.pick_model(mine, None if mine else champion(horizon))
+    pick = standing.pick_model(mine, None if mine else champion(horizon))
+    return pick or ("naive" if symbol else None)
 
 
 def resolve_model(value, horizon, symbol=None):
@@ -467,6 +490,22 @@ def hourly_coverage() -> dict:
     return {r["symbol"]: dict(r) for r in rows}
 
 
+def model_health() -> dict:
+    """{yahoo: {trained, suggested}}: when the stock's ridge model was last fitted (``model_params``, live
+    runs only) and the newest stored suggestion issue time. Missing keys mean never; empty before schema v8."""
+    out: dict = {}
+    for key, sql in (("trained", "SELECT symbol, max(fitted_at) AS t FROM model_params WHERE symbol != 'ALL' "
+                                 "GROUP BY symbol"),
+                     ("suggested", "SELECT symbol, max(issued_at) AS t FROM suggestions GROUP BY symbol")):
+        try:
+            with _conn() as c:
+                for r in c.execute(sql).fetchall():
+                    out.setdefault(r["symbol"], {})[key] = r["t"]
+        except sqlite3.OperationalError:
+            continue
+    return out
+
+
 def recent_runs(limit: int = 30) -> list:
     with _conn() as c:
         rows = c.execute(
@@ -514,10 +553,10 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
     """
     Upcoming trade ideas across every stock: each stock's latest forecast, if it has not been scored
     yet and its target time is still ahead. With a ``model`` every stock uses that model; with None
-    each stock uses its own assigned model (falling back to the pooled winner), and a stock with
-    neither is left out and listed under "unassigned". Returns {"trades": [...best expected profit
-    first], "no_trade": [tickers], "unassigned": [tickers]}; each trade row carries the forecast,
-    the stock's details and its trade idea.
+    each stock uses its own assigned model (falling back to the pooled winner, then to naive, whose
+    tickers are listed under "fallback": no model beat naive there). Returns {"trades": [...best
+    expected profit first], "no_trade": [tickers], "unassigned": [], "fallback": [tickers]}; each
+    trade row carries the forecast, the stock's details and its trade idea.
     """
     size, n = parse_horizon(horizon)
     now = _utc_now().strftime(FMT)
@@ -531,16 +570,15 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
             (model, model, size, n, now),
         ).fetchall()
     info = {s["yahoo"]: s for s in symbols()}
-    want, unassigned = {}, []
+    want, unassigned, fallback = {}, [], []
     if model is None:
         pooled = champion(horizon)
         mine = stock_champions(horizon)
         for yahoo, s in info.items():
             m = standing.pick_model(mine.get(yahoo), pooled)
-            if m:
-                want[yahoo] = m
-            else:
-                unassigned.append(s["ticker"])
+            want[yahoo] = m or "naive"
+            if not m:
+                fallback.append(s["ticker"])
     trades, no_trade = [], []
     for r in rows:
         fc = dict(r)
@@ -555,7 +593,10 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
         expected = idea["cases"][1]["pnl"] if len(idea["cases"]) > 1 else None
         trades.append({"fc": fc, "sym": sym, "idea": idea, "expected": expected})
     trades.sort(key=lambda t: (t["expected"] is None, -(t["expected"] or 0)))
-    return {"trades": trades, "no_trade": sorted(no_trade), "unassigned": sorted(unassigned)}
+    has_naive = {r["symbol"] for r in rows if r["model"] == "naive"}  # a fallback needs naive's forecast to show
+    fallback = [t for t in fallback if next(y for y, s in info.items() if s["ticker"] == t) in has_naive]
+    return {"trades": trades, "no_trade": sorted(no_trade), "unassigned": sorted(unassigned),
+            "fallback": sorted(fallback)}
 
 
 # --- paper-trade ledger (schema v6) ------------------------------------------------

@@ -155,9 +155,10 @@ def test_suggestions_use_each_stocks_assigned_model_and_list_the_rest(stocks_db)
     _upcoming(stocks_db, "AAPL", "momentum_20", 110.0)  # not AAPL's model: ignored
     _upcoming(stocks_db, "NFLX", "ets", 100.05)  # inside the threshold: no trade
     _upcoming(stocks_db, "MSFT", "drift_60", 103.0)  # MSFT has no model and there is no pooled winner
+    _upcoming(stocks_db, "MSFT", "naive", 100.0)  # so naive's forecast is shown, labelled the fallback
     out = queries.suggestions(None, "1d:5")
     assert [(t["sym"]["ticker"], t["fc"]["model"]) for t in out["trades"]] == [("AAPL", "drift_60")]
-    assert out["no_trade"] == ["NFLX"] and out["unassigned"] == ["MSFT"]
+    assert out["no_trade"] == ["MSFT", "NFLX"] and out["fallback"] == ["MSFT"]
     expected = config.STAKE_GBP * 0.02 - config.STAKE_GBP * config.COST_BPS / 10_000
     assert out["trades"][0]["expected"] == pytest.approx(expected)
 
@@ -176,7 +177,7 @@ def test_notify_text_lists_each_hold_length_for_the_champion_model(stocks_db, mo
     _upcoming(stocks_db, "AAPL", "drift_60", 102.0)
     title, message, n = digest.build("AAPL")
     assert title == "AAPL suggestions" and n == 1
-    assert "AAPL (drift_60)" in message and "5d: Buy +2.0%" in message and "1d: no champion yet" in message
+    assert "AAPL (drift_60)" in message and "5d: Buy +2.0%" in message and "1d: no forecast" in message
     assert "MSFT" not in message
     assert digest.build()[2] == 1
     with pytest.raises(ValueError):
@@ -269,3 +270,30 @@ def test_wipe_needs_yes_and_clears_only_the_forecast_tables(stocks_db, capsys):
         assert stocks_db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0, table
     assert stocks_db.execute("SELECT count(*) FROM bars_1d").fetchone()[0] == 320
     assert stocks_db.execute("SELECT count(*) FROM bars_1h").fetchone()[0] == 320 * 7
+
+
+# --- stored suggestions: replay command and dashboard history ----------------------------------------
+
+
+def test_replay_command_writes_suggestions_the_dashboard_reads(stocks_db, capsys):
+    days = _weekdays(date.today(), 320)
+    _bars(stocks_db, days)
+    add_hourly(stocks_db, days)
+    assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "40"]) == 0
+    assert forecast.main(["replay", "--symbol", "AAPL"]) == 0
+    assert "replay: wrote" in capsys.readouterr().out
+    rows = queries.suggestion_history("AAPL", "1d:5", 100)
+    assert rows and {r["action"] for r in rows} <= {"buy", "sell", "hold"}
+    assert all(r["reason_text"] for r in rows) and rows == sorted(rows, key=lambda r: r["issued_at"], reverse=True)
+    assert queries.suggestion_history("MSFT", "1d:5") == []
+
+
+def test_model_health_reports_trained_and_suggested_per_stock(stocks_db):
+    assert queries.model_health() == {}
+    with stocks_db:
+        stocks_db.execute("INSERT INTO model_params VALUES ('ridge_stock', 'AAPL', 5, '2026-12-01T22:15:00Z', 200, '{}')")
+        stocks_db.execute("INSERT INTO model_params VALUES ('ridge_pooled', 'ALL', 5, '2026-12-02T22:15:00Z', 900, '{}')")
+        stocks_db.execute("INSERT INTO suggestions (symbol, horizon_bars, issued_at, source, model, action, reason_code, "
+                          "reason_json, reason_text, created_at) VALUES ('AAPL', 5, '2026-12-01T21:00:00Z', 'live', "
+                          "'naive', 'hold', 'naive_fallback', '{}', 'x', '2026-12-01T22:15:00Z')")
+    assert queries.model_health() == {"AAPL": {"trained": "2026-12-01T22:15:00Z", "suggested": "2026-12-01T21:00:00Z"}}

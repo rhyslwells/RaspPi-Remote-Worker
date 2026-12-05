@@ -43,8 +43,8 @@ def build(symbol: str = None) -> tuple:
             if yahoo in trades:
                 n_trades += 1
                 per_stock[yahoo].append((_short_horizon(n), _line(trades[yahoo]), trades[yahoo]["fc"]["model"]))
-            elif s["ticker"] in result["unassigned"]:
-                per_stock[yahoo].append((_short_horizon(n), "no champion yet", None))
+            elif s["ticker"] in result["fallback"]:
+                per_stock[yahoo].append((_short_horizon(n), "hold (no model beat naive)", None))
             elif s["ticker"] in result["no_trade"]:
                 per_stock[yahoo].append((_short_horizon(n), "no trade", None))
             else:

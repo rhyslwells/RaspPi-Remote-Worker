@@ -1,7 +1,10 @@
 """Hourly bars: migration v7, rows_1h, hourly checks and the hourly fetch, on synthetic data (no network)."""
 
+from datetime import date, timedelta
+
 import pandas as pd
 from stocks.collector import checks, cli, db, fetch
+from stocks_synth import add_hourly
 
 NY = ("America/New_York", 9.5, 16.0)
 
@@ -81,3 +84,28 @@ def test_hourly_lookback_and_fetch_write(tmp_path, monkeypatch):
     assert conn.execute("SELECT count(*) FROM bars_1h").fetchone()[0] == 7
     # Stored hourly bars are 2026-11-02, long ago: the lookback widens but never passes the cap.
     assert cli.config.HOURLY_LOOKBACK_DAYS < cli.hourly_lookback(conn, ["AAPL"]) <= 700
+
+
+def test_baselines_forecast_only_on_days_with_hourly_bars(tmp_path):
+    """Every model uses hourly data: a day without hourly features gets no forecast from any model."""
+    import numpy as np
+
+    from stocks.collector import config, db
+    from stocks.forecaster import engine, models
+
+    conn = db.connect(tmp_path / "stocks.db")
+    days, d = [], date(2025, 1, 1)
+    while len(days) < 200:
+        if d.weekday() < 5:
+            days.append(d.isoformat())
+        d += timedelta(days=1)
+    closes = 100 * np.exp(np.cumsum(np.random.default_rng(3).normal(0.0005, 0.01, len(days))))
+    with conn:
+        conn.executemany("INSERT INTO bars_1d (symbol, date, close) VALUES ('AAPL', ?, ?)",
+                         list(zip(days, closes.tolist(), strict=True)))
+    add_hourly(conn, days[100:])  # hourly bars only for the second half
+    entry = next(e for e in config.watchlist() if e["yahoo"] == "AAPL")
+    out = engine.run(conn, [entry], 190)
+    assert out["issued"] > 0
+    issued = {r[0][:10] for r in conn.execute("SELECT DISTINCT issued_at FROM forecasts WHERE model='naive'")}
+    assert issued and min(issued) >= days[100] and models.WARMUP < 100

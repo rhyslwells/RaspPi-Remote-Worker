@@ -7,6 +7,7 @@ Daily forecaster and evaluator for the stocks dashboard.
     python scripts/stocks/forecast.py run                                    # the whole watchlist (what the nightly timer does)
     python scripts/stocks/forecast.py ag-backtest --symbol AAPL MSFT SHEL.L [--holdout-days 60] [--rebuild]
     python scripts/stocks/forecast.py ag-run                                 # the AutoGluon model (extra `autogluon`)
+    python scripts/stocks/forecast.py replay [--symbol AAPL] [--window-days 250]   # rebuild the walk-forward suggestions
     python scripts/stocks/forecast.py wipe --yes                             # delete every forecast, score, ledger row and champion
     python scripts/stocks/forecast.py status                                 # is every model writing? (read-only)
     python scripts/stocks/forecast.py notify [--symbol AAPL]                 # phone notification of the champion models' suggestions
@@ -30,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from stocks.collector import config, db  # noqa: E402
 from stocks.collector.cli import select  # noqa: E402
-from stocks.forecaster import ag, engine, models, standing  # noqa: E402
+from stocks.forecaster import ag, engine, models, standing, suggest  # noqa: E402
 from utils.notify import notify  # noqa: E402
 
 
@@ -50,6 +51,10 @@ def main(argv=None) -> int:
                            help="trading days to issue over (default 120, AutoGluon 60)")
     w = sub.add_parser("wipe", help="delete all forecasts, scores, paper trades and champions (bars are kept)")
     w.add_argument("--yes", action="store_true", help="required: this cannot be undone")
+    r = sub.add_parser("replay", help="rebuild the walk-forward suggestions (champion as it was on each past day)")
+    r.add_argument("--symbol", nargs="+", help="tickers or Yahoo symbols; without it every stock with forecasts")
+    r.add_argument("--window-days", type=int, default=config.CHAMPION_STOCK_WINDOW_DAYS,
+                   help=f"days of matured trades the champion is picked from (default {config.CHAMPION_STOCK_WINDOW_DAYS})")
     sub.add_parser("status", help="is every model writing forecasts, scores and ledger rows? (read-only)")
     n = sub.add_parser("notify", help="send the champion models' latest suggestions to the phone (ntfy)")
     n.add_argument("--symbol", help="one ticker or Yahoo symbol; without it every stock")
@@ -60,6 +65,8 @@ def main(argv=None) -> int:
         return status()
     if args.job == "wipe":
         return wipe(args.yes)
+    if args.job == "replay":
+        return replay(args.symbol, args.window_days)
     if args.job == "notify":
         return notify_suggestions(args.symbol)
 
@@ -89,6 +96,7 @@ def main(argv=None) -> int:
             out["champions"] = standing.assign(conn)  # re-rank each stock's model on the new scores
             # after re-ranking, so the mark matches the suggestion; ag-run's forecasts are recorded by the run after it
             out["ledger"] = engine.record_paper_trades(conn, out.get("live_ids", []))
+            out["suggested"] = suggest.record_live(conn, out.get("live_ids", []))
         except Exception as exc:  # recorded in collector_runs like the collector's jobs
             error = f"{type(exc).__name__}: {exc}"
             logging.error("forecast %s failed: %s", args.job, error)
@@ -138,7 +146,21 @@ def notify_suggestions(symbol=None) -> int:
     return 0 if sent else 1
 
 
-WIPE_TABLES = ("forecast_evals", "paper_trades", "champion_history", "champions", "forecasts")  # children first
+def replay(symbols, window_days) -> int:
+    """Rebuild the 'replay' suggestions: for each past issue day, the champion using only calls matured by then."""
+    conn = db.connect()
+    try:
+        yahoo = [e["yahoo"] for e in select(symbols)] if symbols else None
+        out = suggest.replay(conn, yahoo, window_days)
+    finally:
+        conn.close()
+    firsts = ", ".join(f"{s} {d[:10]}" for s, d in sorted(out["first_champion"].items())) or "none yet"
+    print(f"replay: wrote {out['written']} suggestions ({out['champion_days']} from a champion, "
+          f"{out['fallback_days']} naive fallback); window {window_days} days; first champion day per stock: {firsts}")
+    return 0
+
+
+WIPE_TABLES = ("suggestions", "forecast_evals", "paper_trades", "champion_history", "champions", "forecasts")  # children first
 
 
 def wipe(confirmed: bool) -> int:

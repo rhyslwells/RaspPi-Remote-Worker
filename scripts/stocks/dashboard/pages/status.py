@@ -47,9 +47,17 @@ def body(_marker, _n):
         return f"{day[:10]} ({days} d ago)" + (" STALE" if days > config.STALE_BAR_DAYS else "")
 
     hourly = queries.hourly_coverage()
+    health = queries.model_health()
+    coverage = queries.bar_coverage()
     cover = [[c["ticker"], c["exchange"], c["n"], (c["first_ts"] or "")[:10], _age(c["last_ts"]),
               hourly.get(c["yahoo"], {}).get("n", 0), _age((hourly.get(c["yahoo"], {}).get("last_ts") or "")[:10]),
-              _age(fc_dates.get(c["yahoo"]))] for c in queries.bar_coverage()]
+              _age((health.get(c["yahoo"], {}).get("trained") or "")[:10]),
+              _age(fc_dates.get(c["yahoo"])), _age((health.get(c["yahoo"], {}).get("suggested") or "")[:10])]
+             for c in coverage]
+    gaps = [c["ticker"] for c in coverage if c["last_ts"] and queries.days_since(c["last_ts"]) > config.CATCHUP_MAX_DAYS]
+    gap_note = (html.Div(f"Older than the {config.CATCHUP_MAX_DAYS}-day catch-up limit, so the nightly run cannot fill "
+                         f"the gap on its own (run a backtest): {', '.join(gaps)}", className="text-danger small mb-2")
+                if gaps else None)
     runs = [[r["job"], r["started_at"].replace("T", " ")[:19], components.fmt(r["duration_s"], 1, " s"),
              dbc.Badge("ok", color="success") if r["success"] else dbc.Badge("failed", color="danger"),
              r["rows_written"], r["error"] or ""] for r in queries.recent_runs(20)]
@@ -57,9 +65,10 @@ def body(_marker, _n):
                 for v in queries.model_versions()]
     return html.Div([
         dbc.Row(tiles),
-        html.H5("Bars per stock"),
+        html.H5("Bars, models and suggestions per stock"),
+        gap_note,
         _t(["Ticker", "Exchange", "Daily bars", "First bar", "Newest bar", "Hourly bars", "Newest hourly",
-            "Newest forecast"], cover),
+            "Ridge trained", "Newest forecast", "Newest suggestion"], cover),
         html.H5("Models and versions", className="mt-3"),
         _t(["Model", "Version", "Forecasts", "Last issued (UTC)"], versions) if versions
         else components.empty("No forecasts yet."),

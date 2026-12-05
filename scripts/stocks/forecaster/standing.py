@@ -11,10 +11,9 @@ The assigned model: one per stock and hold length, refreshed after every forecas
 For each (stock, daily horizon) the scored forecasts whose target fell in the last
 CHAMPION_STOCK_WINDOW_DAYS days are ranked by net profit per trade. A real model (not a baseline:
 naive, seasonal_naive) qualifies with at least CHAMPION_STOCK_MIN_SAMPLE scored trades, a positive average after costs, and
-a lead over both always-long and naive on the same stock; when none does, any real model with enough
-trades and a positive average after costs will do. The sitting champion keeps the title
+a lead over both always-long and naive on the same stock. The sitting champion keeps the title
 unless a challenger beats its average by CHAMPION_MARGIN, so the assignment does not flip on noise.
-Nobody qualifying clears the assignment (the dashboard then falls back to the pooled winner).
+Nobody qualifying clears the assignment (the suggestion is then naive's, labelled the fallback).
 Every change is appended to champion_history. Reads forecasts and forecast_evals, writes only
 champions and champion_history.
 """
@@ -90,22 +89,21 @@ def _stats(conn, since: str) -> dict:
 
 def qualifying(models: dict) -> list:
     """
-    [(model, stats)] best first. Strict: real models that beat zero, always-long and naive with enough
-    trades. If none does, fall back to the real models that merely average a profit after costs with
-    enough trades, so a stock is not left bare just because always-long or naive happened to do better.
+    [(model, stats)] best first: real models (not baselines) with enough trades whose average is positive after
+    costs and ahead of both always-long and naive on the same stock. Empty when none does; the suggestion is
+    then naive's, labelled as the fallback (``suggest``), never the least bad model.
     """
     naive = models.get("naive")
-    strict, relaxed = [], []
+    out = []
     for name, s in models.items():
         if name in BASELINES or s["n"] < config.CHAMPION_STOCK_MIN_SAMPLE or s["mean"] is None or s["mean"] <= 0:
             continue
-        relaxed.append((name, s))
         if s["long"] is not None and s["mean"] <= s["long"]:
             continue
         if naive and naive["mean"] is not None and s["mean"] <= naive["mean"]:
             continue
-        strict.append((name, s))
-    return sorted(strict or relaxed, key=lambda x: -x[1]["mean"])
+        out.append((name, s))
+    return sorted(out, key=lambda x: -x[1]["mean"])
 
 
 def choose(ranked: list, incumbent):

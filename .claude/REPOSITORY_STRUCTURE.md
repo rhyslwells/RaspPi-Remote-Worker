@@ -28,6 +28,7 @@ RaspPi-Remote-Worker/
 │       ├── collector_base.py  # Code shared by the stocks collector
 │       └── health_metrics.py  # Pi health readings (sampler and page)
 ├── tools/dev.py               # Run the web UI, a dashboard or the notebooks locally with hot reload
+├── tools/notebook_snapshot.py # One-off: export every stocks notebook to dated static HTML (the /notebook-snapshot skill)
 ├── tests/                     # Offline pytest suite (uv run pytest)
 ├── docs/
 │   ├── setup.md               # Setup, service, helper script, troubleshooting

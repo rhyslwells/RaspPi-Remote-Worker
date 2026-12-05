@@ -171,6 +171,30 @@ MIGRATIONS = [
         PRIMARY KEY (model, symbol, horizon_bars)
     ) WITHOUT ROWID;
     """,
+    # 8: the suggestion made for a stock and hold length on a day, with the reason it was made. One row per
+    # (stock, hold, issue day, source). source 'live' is written by the nightly run when it makes the
+    # suggestion and is never changed; 'replay' is the walk-forward replay of past days (the champion as it
+    # would have been on that day, using only calls that had matured by then) and may be regenerated.
+    # reason_json holds the structured fields, reason_text the sentence shown to people.
+    """
+    CREATE TABLE suggestions (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        symbol       TEXT NOT NULL,
+        bar_size     TEXT NOT NULL DEFAULT '1d',
+        horizon_bars INTEGER NOT NULL,
+        issued_at    TEXT NOT NULL,      -- UTC close of the day the suggestion was made
+        source       TEXT NOT NULL,      -- 'live' | 'replay'
+        model        TEXT NOT NULL,      -- the model whose forecast is the suggestion ('naive' = the fallback)
+        forecast_id  INTEGER REFERENCES forecasts(id),
+        action       TEXT NOT NULL,      -- 'buy' | 'sell' | 'hold'
+        reason_code  TEXT NOT NULL,      -- champion | naive_fallback | champion_abstained
+        reason_json  TEXT NOT NULL,
+        reason_text  TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        UNIQUE (symbol, bar_size, horizon_bars, issued_at, source)
+    );
+    CREATE INDEX idx_suggestions_lookup ON suggestions (symbol, horizon_bars, issued_at);
+    """,
 ]
 
 

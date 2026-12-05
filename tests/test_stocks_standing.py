@@ -56,14 +56,14 @@ def test_too_few_trades_or_losing_after_costs_gets_nothing(tmp_path):
     assert standing.assign(conn, NOW) == {"changed": 0, "assigned": 0}
 
 
-def test_profitable_model_is_a_fallback_when_none_beats_naive_or_always_long(tmp_path):
+def test_profitable_model_that_does_not_beat_naive_or_always_long_gets_nothing(tmp_path):
+    """No "least bad model": the suggestion is naive's, labelled as the fallback (forecaster/suggest.py)."""
     conn = _conn(tmp_path)
     _trades(conn, "MSFT", "naive", [0.10] * 40)
     _trades(conn, "MSFT", "drift_60", [0.05] * 40)                    # worse than naive
     _trades(conn, "V", "momentum_20", [0.05] * 40, long_pnl=0.20)     # worse than always-long
-    assert standing.assign(conn, NOW) == {"changed": 2, "assigned": 2}
-    assert _held(conn, "MSFT") == "drift_60"
-    # A model that does beat them takes precedence over a better-paying one that does not.
+    assert standing.assign(conn, NOW) == {"changed": 0, "assigned": 0}
+    # A model that does beat them is still picked over a better-paying one that does not.
     assert [n for n, _ in standing.qualifying({
         "naive": {"n": 40, "mean": 0.01, "long": 0.0},
         "a": {"n": 40, "mean": 0.20, "long": 0.30},

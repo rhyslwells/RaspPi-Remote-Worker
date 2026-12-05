@@ -159,3 +159,8 @@ The one AutoGluon model, `ag_direct`, is optional (extra `autogluon`, about 2 GB
 **Weaknesses.** Each horizon is learned from the same limited data, so it can be noisy.
 
 **Key parameters.** AutoGluon defaults (`AG_HYPERPARAMETERS`), plus the refit settings above.
+
+
+## Which days a model forecasts
+
+Every model, baselines and `ag_direct` included, forecasts only on days that have hourly features (at least 4 hourly bars), so every model has the same days and the same history (about 700 days at most). `ag_direct` also receives the day's realized volatility and late-session momentum as covariates. Naive and seasonal naive still predict from the close, which is the last hourly price of the day, so their numbers do not change; only the days do.

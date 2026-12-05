@@ -231,6 +231,39 @@ def _history_table(rows):
     ])
 
 
+def _outcome(r):
+    """What happened to a suggestion: the trade's net profit, or for a hold what buying would have made."""
+    if r["status"] is None:
+        return html.Span("pending", className="text-muted")
+    if r["status"] == "skipped_no_bar":
+        return html.Span("skipped", className="text-muted")
+    if r["action"] == "hold":
+        w = r["buy_would_have"]
+        if w is None:
+            return ""
+        return html.Span(f"buying would have made {components.money(w)}" if w > 0 else
+                         f"avoided a {components.money(w)} buy", className="text-muted")
+    pnl = r["pnl_gbp"]
+    return html.Span(components.money(pnl), className="text-success-emphasis" if pnl > 0 else "text-danger-emphasis")
+
+
+def _suggestion_history(rows):
+    """Each day's suggestion with the reason it was given. Replay rows are marked: the champion as it would
+    have been that day from calls that had matured by then, not a live call."""
+    if not rows:
+        return components.empty("No stored suggestions yet. Run forecast.py replay, or the nightly run.")
+    items = []
+    for r in rows:
+        tag = "live" if r["source"] == "live" else "replayed"
+        items.append(dbc.Card(dbc.CardBody([
+            html.Div([html.Span([html.Strong(r["action"].capitalize()), f" · {r['model']}"]),
+                      html.Span(r["issued_at"][:10] + f" · {tag}", className="small text-muted")], className="fc-head"),
+            html.Div(r["reason_text"], className="small"),
+            html.Div(_outcome(r), className="small fw-bold mt-1"),
+        ], className="py-2"), className="mb-2 fc-card"))
+    return html.Div(items)
+
+
 @dash.callback(
     Output("sym", "value"), Output("model", "value"),
     Output("horizon", "value"),
@@ -312,5 +345,7 @@ def body(sym, model, horizon, stake, trend_days, _marker):
             *(_trend_section(sym, trend_days, fc) if daily else chart + _trend_section(sym, trend_days)),
             html.H5("Recent forecasts", className="mt-3"),
             _history_table(queries.recent_forecasts(sym, model, horizon, 20)),
+            html.H5("Suggestion history and reasons", className="mt-3"),
+            _suggestion_history(queries.suggestion_history(sym, horizon)),
         ]
     )

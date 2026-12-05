@@ -161,6 +161,12 @@ class RidgeBook:
         self.panel[symbol] = {"dates": bars["date"].to_numpy(dtype=str), "closes": bars["close"].to_numpy(dtype=float),
                               "X": X, "scale": scale, "ewma": ew}
 
+    def has_features(self, symbol: str, i: int) -> bool:
+        """True when the issue day at row ``i`` has hourly features, i.e. enough hourly bars. Every model
+        forecasts only on such days, so all of them share the same days and the same history."""
+        p = self.panel.get(symbol)
+        return p is not None and bool(np.isfinite(p["X"][i]).all())
+
     def ewma(self, symbol: str, i: int) -> float:
         p = self.panel.get(symbol)
         return float(p["ewma"][i]) if p is not None else float("nan")
