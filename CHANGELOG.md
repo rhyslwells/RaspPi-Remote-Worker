@@ -2,6 +2,14 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.29.0 - 2026-12-05
+
+Phone notifications through ntfy, first step. **No new dependency, schema or systemd change.**
+
+- **`utils/notify.py`:** `notify(title, message, priority, tags)` posts to ntfy with the standard library and never raises. Reads `NTFY_TOPIC` (and optional `NTFY_SERVER`) from the environment or the gitignored `.env` in the repo root.
+- **`notify_test.py` (Pi tab):** waits `delay_seconds` (default 60), then sends a test notification.
+- Not yet wired into the stocks jobs. Pi setup: install the ntfy Android app, subscribe to a long random topic, add `NTFY_TOPIC=<topic>` to `.env` on the Pi, restart the web service.
+
 ## 0.28.1 - 2026-12-05
 
 Stocks notebooks updated for the hourly bars. **No schema, timer, dependency or code change** outside `scripts/marimo/`; they appear on the Marimo tab without a restart.
