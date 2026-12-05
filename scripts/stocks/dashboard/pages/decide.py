@@ -194,6 +194,22 @@ def _trade_plan(fc, stake, info, horizon):
     ])
 
 
+def _reason(r):
+    """The stored reason for a forecast that was a suggestion, as a closed detail; for a hold, also what buying
+    would have made. None when the forecast was never the suggestion."""
+    if not r.get("reason_text"):
+        return None
+    bits = [html.Div(r["reason_text"])]
+    if r["action"] == "hold" and r["status"] == "no_trade" and r.get("buy_would_have") is not None:
+        w = r["buy_would_have"]
+        bits.append(html.Div(f"Buying would have made {components.money(w)}." if w > 0
+                             else f"A buy would have lost {components.money(-w)}, so holding avoided it.",
+                             className="fw-bold mt-1"))
+    tag = "replayed (champion as it would have been that day)" if r.get("source") == "replay" else "live"
+    return html.Details([html.Summary(f"Why {r['action']}"), *bits, html.Div(tag, className="text-muted")],
+                        className="small mt-1")
+
+
 def _history_table(rows):
     if not rows:
         return components.empty("No forecasts yet.")
@@ -215,53 +231,23 @@ def _history_table(rows):
         cards.append(dbc.Card(dbc.CardBody([
             html.Div([html.Span(r["issued_at"].replace("T", " ")[:16] + " UTC", className="small text-muted"),
                       html.Span(result)], className="fc-head"),
-            html.Div([html.Strong(r["direction"].capitalize()),
+            html.Div([html.Strong(r["direction"].capitalize()), html.Span(f" · {r['model']}", className="text-muted"),
                       html.Span(f" predicted {r['pred_close']:,.2f}"
                                 + ("" if actual == "pending" else f", actual {actual}"))]),
             html.Div(f"band {band}", className="small text-muted") if band else None,
             html.Div(pnl, className="fw-bold " + ("text-success-emphasis" if r.get("pnl_gbp") and r["pnl_gbp"] > 0
                                                   else "text-danger-emphasis")) if pnl else None,
+            _reason(r),
         ], className="py-2"), className="mb-2 fc-card"))
-        body.append(html.Tr([html.Td(r["issued_at"].replace("T", " ")[:16]), html.Td(r["direction"]),
+        body.append(html.Tr([html.Td(r["issued_at"].replace("T", " ")[:16]),
+                             html.Td([f"{r['direction']} ", html.Span(r["model"], className="text-muted small"),
+                                      _reason(r)]),
                              html.Td(f"{r['pred_close']:,.2f}"), html.Td(band), html.Td(actual),
                              html.Td(result), html.Td(pnl)]))
     return html.Div([
         html.Div(cards, className="d-md-none"),
         html.Div(dbc.Table([head, html.Tbody(body)], size="sm", responsive=True), className="d-none d-md-block"),
     ])
-
-
-def _outcome(r):
-    """What happened to a suggestion: the trade's net profit, or for a hold what buying would have made."""
-    if r["status"] is None:
-        return html.Span("pending", className="text-muted")
-    if r["status"] == "skipped_no_bar":
-        return html.Span("skipped", className="text-muted")
-    if r["action"] == "hold":
-        w = r["buy_would_have"]
-        if w is None:
-            return ""
-        return html.Span(f"buying would have made {components.money(w)}" if w > 0 else
-                         f"avoided a {components.money(w)} buy", className="text-muted")
-    pnl = r["pnl_gbp"]
-    return html.Span(components.money(pnl), className="text-success-emphasis" if pnl > 0 else "text-danger-emphasis")
-
-
-def _suggestion_history(rows):
-    """Each day's suggestion with the reason it was given. Replay rows are marked: the champion as it would
-    have been that day from calls that had matured by then, not a live call."""
-    if not rows:
-        return components.empty("No stored suggestions yet. Run forecast.py replay, or the nightly run.")
-    items = []
-    for r in rows:
-        tag = "live" if r["source"] == "live" else "replayed"
-        items.append(dbc.Card(dbc.CardBody([
-            html.Div([html.Span([html.Strong(r["action"].capitalize()), f" · {r['model']}"]),
-                      html.Span(r["issued_at"][:10] + f" · {tag}", className="small text-muted")], className="fc-head"),
-            html.Div(r["reason_text"], className="small"),
-            html.Div(_outcome(r), className="small fw-bold mt-1"),
-        ], className="py-2"), className="mb-2 fc-card"))
-    return html.Div(items)
 
 
 @dash.callback(
@@ -344,8 +330,6 @@ def body(sym, model, horizon, stake, trend_days, _marker):
             # Then the evidence: the chart and the longer trend.
             *(_trend_section(sym, trend_days, fc) if daily else chart + _trend_section(sym, trend_days)),
             html.H5("Recent forecasts", className="mt-3"),
-            _history_table(queries.recent_forecasts(sym, model, horizon, 20)),
-            html.H5("Suggestion history and reasons", className="mt-3"),
-            _suggestion_history(queries.suggestion_history(sym, horizon)),
+            _history_table(queries.recent_forecasts(sym, model, horizon, 20, auto=auto)),
         ]
     )

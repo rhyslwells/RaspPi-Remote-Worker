@@ -38,10 +38,8 @@ TERMS = [
     ("Median",
      "The middle outcome: the model thinks the price is equally likely to end above or below it."),
     ("Model",
-     "A method of forecasting. naive assumes no change (so it never trades and serves as the yardstick); "
-     "seasonal_naive repeats last week's price. ridge_stock and ridge_pooled learn from hourly price "
-     "moves (how choppy each day was and how it ended) to forecast the next days, one fit per stock or one "
-     "across all stocks; ensemble averages the two. They skip a day when the hourly data is missing."),
+     "A method of forecasting. The next section describes each one. Every model uses hourly data, so none "
+     "forecasts on a day without enough hourly bars."),
     ("Assigned model",
      "Each stock uses whichever model has done best on that stock recently, for that hold length. It is "
      "re-ranked after every forecaster run, and the sitting model keeps its place unless beaten by a clear "
@@ -60,11 +58,48 @@ TERMS = [
 ]
 
 
+MODELS = [
+    ("naive",
+     "**The yardstick.** Predicts no change: the price in h days equals today's close. That is inside the "
+     f"{config.DIRECTION_THRESHOLD_BPS / 100:g}% no-trade zone, so it is always a hold and earns exactly £0. For "
+     "daily prices it is famously hard to beat, so every other model is judged against it. It is never picked as "
+     "a stock's model, but it is what the app shows when no model beats it (the labelled fallback)."),
+    ("seasonal_naive",
+     "**A weak trading rule used as a second yardstick.** Predicts the price returns to where it was one "
+     "'week' of sessions earlier (5 sessions, adjusted by hold length). In practice a bet that the last few days "
+     "reverse. At 5 and 10 days it is identical to naive. Never picked as a stock's model."),
+    ("ridge_stock",
+     "**A small linear model per stock and hold length.** It learns from the stock's hourly bars: how choppy "
+     "the day was, how it ended (late-session momentum) and the last 1, 5 and 21 daily returns, all scaled by "
+     "recent volatility. Few parameters, so it cannot overfit as much as a flexible model. It tends to predict "
+     "small moves, so many calls are holds, especially at 1 day. About 700 days of hourly history means a few "
+     "hundred training rows per stock."),
+    ("ridge_pooled",
+     "**The same ridge model fitted once on every stock together.** Because the inputs are volatility-scaled, "
+     "stocks can share one fit, giving about 20 times the training rows. Steadier on a stock with little history; "
+     "assumes all stocks react alike."),
+    ("ensemble",
+     "**The plain average of ridge_stock and ridge_pooled.** Averaging a per-stock and a pooled fit trades off "
+     "their errors. If either ridge has no forecast that day, neither does the ensemble."),
+    ("ag_direct",
+     "**A machine-learned model (AutoGluon, LightGBM) fitted across all stocks.** It reads each stock's recent "
+     "history plus the day's hourly volatility and momentum and predicts every day ahead directly. It can find "
+     "patterns a fixed formula cannot, but it is a black box, slow, refitted only about monthly, and with this "
+     "little data overfitting is a real risk. Optional: it only exists where the autogluon extra is installed."),
+]
+
+
 def layout(**_query):
     items = [dbc.AccordionItem(dcc.Markdown(text), title=term) for term, text in TERMS]
+    model_items = [dbc.AccordionItem(dcc.Markdown(text), title=name) for name, text in MODELS]
     return html.Div([
-        html.H5("Common terms"),
-        html.P("Plain-English meanings of the words used across the dashboard. None of this is financial "
-               "advice: the forecasts are statistical guesses.", className="small text-muted"),
+        html.H5("The models"),
+        html.P("What each model does and when it is worth trusting. Longer write-ups with worked examples are in "
+               "the Stocks notebooks. A model only becomes a stock's suggestion by beating naive and always-long "
+               "after costs on that stock. None of this is financial advice: the forecasts are statistical guesses.",
+               className="small text-muted"),
+        dbc.Accordion(model_items, start_collapsed=True, always_open=True),
+        html.H5("Common terms", className="mt-4"),
+        html.P("Plain-English meanings of the words used across the dashboard.", className="small text-muted"),
         dbc.Accordion(items, start_collapsed=True, always_open=True),
     ])

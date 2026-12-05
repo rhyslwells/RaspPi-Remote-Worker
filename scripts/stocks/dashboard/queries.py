@@ -244,39 +244,63 @@ def latest_forecast(symbol: str, model: str, horizon: str):
     return dict(row) if row else None
 
 
-def suggestion_history(symbol: str, horizon: str, limit: int = 30) -> list:
-    """The stored suggestions for a stock and hold length, newest first, with the reason given and the outcome
-    once scored (a live row wins over a replay row for the same day). ``buy_would_have`` is what buying would
-    have made net of cost, which for a hold is the profit missed or the loss avoided. Empty on a database from
-    before schema v8."""
+def latest_reasons(horizon: str) -> dict:
+    """{yahoo symbol: reason sentence} of each stock's newest stored suggestion for a hold length (a live row
+    wins over a replay row for the same day). Empty before schema v8 or before anything is stored."""
     size, n = parse_horizon(horizon)
     try:
         with _conn() as c:
             rows = c.execute(
-                "SELECT s.issued_at, s.source, s.model, s.action, s.reason_code, s.reason_text, "
-                "e.status, e.pnl_gbp, e.actual_return, e.baseline_long_pnl_gbp AS buy_would_have "
-                "FROM suggestions s LEFT JOIN forecast_evals e ON e.forecast_id = s.forecast_id "
-                "WHERE s.symbol=? AND s.bar_size=? AND s.horizon_bars=? AND (s.source = 'live' OR NOT EXISTS ("
-                "SELECT 1 FROM suggestions l WHERE l.symbol = s.symbol AND l.bar_size = s.bar_size "
-                "AND l.horizon_bars = s.horizon_bars AND l.issued_at = s.issued_at AND l.source = 'live')) "
-                "ORDER BY s.issued_at DESC LIMIT ?", (symbol, size, n, limit)).fetchall()
+                "SELECT s.symbol, s.reason_text FROM suggestions s WHERE s.bar_size=? AND s.horizon_bars=? "
+                "AND s.issued_at = (SELECT max(x.issued_at) FROM suggestions x WHERE x.symbol = s.symbol "
+                "AND x.bar_size = s.bar_size AND x.horizon_bars = s.horizon_bars) ORDER BY s.source",
+                (size, n)).fetchall()
     except sqlite3.OperationalError:
-        return []
-    return [dict(r) for r in rows]
+        return {}
+    out: dict = {}
+    for r in rows:
+        out.setdefault(r["symbol"], r["reason_text"])  # 'live' sorts before 'replay'
+    return out
 
 
-def recent_forecasts(symbol: str, model: str, horizon: str, limit: int = 20) -> list:
-    """Newest first, with the score if there is one (pending forecasts have status None)."""
+def recent_forecasts(symbol: str, model: str, horizon: str, limit: int = 20, auto: bool = False) -> list:
+    """Newest first, with the score if there is one (pending forecasts have status None) and, where the forecast
+    was the stock's suggestion, the stored reason (``reason_text``, ``action``). With ``auto`` (the Winner
+    choice) the rows are each day's suggestion instead: the forecast of whichever model was suggested that
+    day (a live row wins over a replay row), so a champion change shows. Falls back to the one model's
+    forecasts when nothing is stored."""
     size, n = parse_horizon(horizon)
+    cols = ("f.model, f.issued_at, f.target_ts, f.last_close, f.pred_close, f.q10, f.q90, f.p_up, f.direction, "
+            "e.actual_close, e.actual_return, e.direction_hit, e.pnl_gbp, e.status, "
+            "e.baseline_long_pnl_gbp AS buy_would_have")
     with _conn() as c:
-        rows = c.execute(
-            "SELECT f.issued_at, f.target_ts, f.last_close, f.pred_close, f.q10, f.q90, f.p_up, "
-            "f.direction, e.actual_close, e.actual_return, e.direction_hit, e.pnl_gbp, e.status "
-            "FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
-            "WHERE f.symbol=? AND f.model=? AND f.bar_size=? AND f.horizon_bars=? "
-            "ORDER BY f.issued_at DESC LIMIT ?",
-            (symbol, model, size, n, limit),
-        ).fetchall()
+        rows = []
+        if auto:
+            try:
+                rows = c.execute(
+                    f"SELECT {cols}, s.reason_text, s.action, s.source FROM suggestions s "
+                    "JOIN forecasts f ON f.id = s.forecast_id LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
+                    "WHERE s.symbol=? AND s.bar_size=? AND s.horizon_bars=? AND (s.source = 'live' OR NOT EXISTS ("
+                    "SELECT 1 FROM suggestions l WHERE l.symbol = s.symbol AND l.bar_size = s.bar_size "
+                    "AND l.horizon_bars = s.horizon_bars AND l.issued_at = s.issued_at AND l.source = 'live')) "
+                    "ORDER BY s.issued_at DESC LIMIT ?", (symbol, size, n, limit)).fetchall()
+            except sqlite3.OperationalError:  # a database from before schema v8
+                rows = []
+        if not rows:
+            try:
+                rows = c.execute(
+                    f"SELECT {cols}, (SELECT x.reason_text FROM suggestions x WHERE x.forecast_id = f.id "
+                    "ORDER BY x.source LIMIT 1) AS reason_text, (SELECT x.action FROM suggestions x "
+                    "WHERE x.forecast_id = f.id ORDER BY x.source LIMIT 1) AS action, NULL AS source "
+                    "FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
+                    "WHERE f.symbol=? AND f.model=? AND f.bar_size=? AND f.horizon_bars=? "
+                    "ORDER BY f.issued_at DESC LIMIT ?", (symbol, model, size, n, limit)).fetchall()
+            except sqlite3.OperationalError:
+                rows = c.execute(
+                    f"SELECT {cols}, NULL AS reason_text, NULL AS action, NULL AS source "
+                    "FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
+                    "WHERE f.symbol=? AND f.model=? AND f.bar_size=? AND f.horizon_bars=? "
+                    "ORDER BY f.issued_at DESC LIMIT ?", (symbol, model, size, n, limit)).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -428,11 +452,12 @@ def stock_champions(horizon: str) -> dict:
 
 
 def best_model(horizon: str, symbol=None):
-    """The model to use for a hold length: with a ``symbol`` its assigned one, else the pooled winner, else
-    naive (the labelled fallback). Without a symbol the pooled winner, else None."""
-    mine = stock_champions(horizon).get(symbol) if symbol else None
-    pick = standing.pick_model(mine, None if mine else champion(horizon))
-    return pick or ("naive" if symbol else None)
+    """The model to use for a hold length. With a ``symbol``: its assigned model, else naive (the labelled
+    fallback: no model beat naive after costs on that stock). Without one: the pooled winner, else None."""
+    if symbol:
+        mine = stock_champions(horizon).get(symbol)
+        return standing.pick_model(mine, None) or "naive"
+    return standing.pick_model(None, champion(horizon))
 
 
 def resolve_model(value, horizon, symbol=None):
@@ -553,7 +578,7 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
     """
     Upcoming trade ideas across every stock: each stock's latest forecast, if it has not been scored
     yet and its target time is still ahead. With a ``model`` every stock uses that model; with None
-    each stock uses its own assigned model (falling back to the pooled winner, then to naive, whose
+    each stock uses its own assigned model (falling back to naive, whose
     tickers are listed under "fallback": no model beat naive there). Returns {"trades": [...best
     expected profit first], "no_trade": [tickers], "unassigned": [], "fallback": [tickers]}; each
     trade row carries the forecast, the stock's details and its trade idea.
@@ -572,10 +597,9 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
     info = {s["yahoo"]: s for s in symbols()}
     want, unassigned, fallback = {}, [], []
     if model is None:
-        pooled = champion(horizon)
         mine = stock_champions(horizon)
         for yahoo, s in info.items():
-            m = standing.pick_model(mine.get(yahoo), pooled)
+            m = standing.pick_model(mine.get(yahoo), None)
             want[yahoo] = m or "naive"
             if not m:
                 fallback.append(s["ticker"])

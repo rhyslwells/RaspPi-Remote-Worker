@@ -120,14 +120,14 @@ def test_no_champion_when_nobody_beats_always_long(stocks_db):
     assert queries.best_model("1d:5") is None
 
 
-def test_model_for_a_stock_prefers_its_assignment_then_the_pooled_winner(stocks_db):
+def test_model_for_a_stock_is_its_assignment_else_naive_and_never_the_pooled_winner(stocks_db):
     _scored(stocks_db, "drift_60", 120, 0.05, 0.01)  # pooled winner
     with stocks_db:
         stamp = datetime.now(timezone.utc).strftime(FMT)
         stocks_db.execute("INSERT INTO champions VALUES ('AAPL', '1d', 5, 'ets', ?, ?, 0.01, 40)", (stamp, stamp))
     assert queries.best_model("1d:5", "AAPL") == "ets"  # assigned beats pooled
-    assert queries.best_model("1d:5", "MSFT") == "drift_60"  # no assignment: pooled winner
-    assert queries.best_model("1d:5") == "drift_60"
+    assert queries.best_model("1d:5", "MSFT") == "naive"  # no assignment: the labelled fallback
+    assert queries.best_model("1d:5") == "drift_60"  # no stock: the pooled winner (Models page)
     assert queries.resolve_model(queries.AUTO_MODEL, "1d:5", "AAPL") == ("ets", True)
     assert queries.resolve_model(queries.AUTO_MODEL, None) == (None, True)
     assert queries.resolve_model("momentum_20", "1d:5", "AAPL") == ("momentum_20", False)
@@ -282,10 +282,12 @@ def test_replay_command_writes_suggestions_the_dashboard_reads(stocks_db, capsys
     assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "40"]) == 0
     assert forecast.main(["replay", "--symbol", "AAPL"]) == 0
     assert "replay: wrote" in capsys.readouterr().out
-    rows = queries.suggestion_history("AAPL", "1d:5", 100)
+    rows = queries.recent_forecasts("AAPL", "naive", "1d:5", 100, auto=True)  # each day's suggested forecast
     assert rows and {r["action"] for r in rows} <= {"buy", "sell", "hold"}
     assert all(r["reason_text"] for r in rows) and rows == sorted(rows, key=lambda r: r["issued_at"], reverse=True)
-    assert queries.suggestion_history("MSFT", "1d:5") == []
+    one = queries.recent_forecasts("AAPL", "naive", "1d:5", 100)  # a chosen model: reason only where it was suggested
+    assert one and {r["model"] for r in one} == {"naive"}
+    assert queries.recent_forecasts("MSFT", "naive", "1d:5", auto=True) == []
 
 
 def test_model_health_reports_trained_and_suggested_per_stock(stocks_db):
@@ -297,3 +299,34 @@ def test_model_health_reports_trained_and_suggested_per_stock(stocks_db):
                           "reason_json, reason_text, created_at) VALUES ('AAPL', 5, '2026-12-01T21:00:00Z', 'live', "
                           "'naive', 'hold', 'naive_fallback', '{}', 'x', '2026-12-01T22:15:00Z')")
     assert queries.model_health() == {"AAPL": {"trained": "2026-12-01T22:15:00Z", "suggested": "2026-12-01T21:00:00Z"}}
+
+
+def test_every_dashboard_page_and_the_app_import(stocks_db):
+    """The page modules are not otherwise imported by the tests, so a typo in one would only show in a browser."""
+    import importlib
+
+    app_module = importlib.import_module("stocks.dashboard.app")
+    assert app_module.app is not None or hasattr(app_module, "server")
+
+
+def test_suggestions_and_faq_pages_render_with_stored_reasons(stocks_db):
+    import importlib
+
+    importlib.import_module("stocks.dashboard.app")
+    from stocks.dashboard.pages import faq, suggestions
+
+    days = _weekdays(date.today(), 320)
+    _bars(stocks_db, days)
+    add_hourly(stocks_db, days)
+    with stocks_db:
+        stocks_db.execute("INSERT INTO symbols VALUES ('AAPL', 'AAPL', 'NASDAQ', 'USD', 'America/New_York')")
+    assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "40"]) == 0
+    assert forecast.main(["replay", "--symbol", "AAPL"]) == 0
+    assert queries.latest_reasons("1d:5").get("AAPL")
+    for h in queries.horizons():
+        assert suggestions.body(h, 10, 0, None) is not None
+    text = str(faq.layout())
+    assert "ridge_stock" in text and text.index("The models") < text.index("Common terms")
+    from stocks.dashboard.pages import decide
+
+    assert "Why " in str(decide._history_table(queries.recent_forecasts("AAPL", "naive", "1d:5", 5, auto=True)))

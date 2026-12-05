@@ -2,6 +2,17 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.31.1 - 2026-12-05
+
+Stocks dashboard fixes from first look at 0.31.0. No schema, dependency or systemd change.
+
+- **No more "100 trades over 60 days" gate on a stock's page.** Decide, What if and Suggestions now use the stock's own assigned model (30+ trades over 250 days), else naive with a plain note ("No model beat naive after costs on this stock..."). The pooled winner (100 trades, 60 days) only remains on the Models page.
+- **Suggestions page:** an empty hold length now says why ("every stock is a hold; a model's expected move has to be bigger than 0.15%") and a closed "Why these are holds" box lists each stock's stored reason. It no longer says "no suggestions meet that confidence level" when the filter is Any.
+- **FAQ:** a section at the top describing every model (naive, seasonal_naive, ridge_stock, ridge_pooled, ensemble, ag_direct).
+- **Decide:** the reason is no longer a separate list. Each recent forecast that was a suggestion has a closed "Why buy / sell / hold" detail (for a hold, what buying would have made). With Winner selected the list is each day's suggested forecast with its model, so champion changes show.
+- `docs/models.md`: `ag_direct` reads the hourly covariates (it said daily closes only).
+- Tests: every dashboard page imports, and the Suggestions and FAQ pages render on a synthetic database (138 passed).
+
 ## 0.31.0 - 2026-12-05
 
 Stocks: honest suggestions with stored reasons, hourly data for every model. **Schema v8** (new `suggestions` table; update every checkout before it reads `stocks.db`, older code rejects it). No dependency or systemd change.
@@ -10,10 +21,10 @@ Stocks: honest suggestions with stored reasons, hourly data for every model. **S
 - **Stored suggestions (`suggestions`):** one row per stock, hold length, day and source (`live` from the nightly run, never changed; `replay`), with the action (buy, sell, hold), the model, a reason code (`champion`, `naive_fallback`, `champion_abstained`), the structured reason as JSON and a one-sentence reason. The nightly `run` writes the live suggestion after re-assigning models.
 - **Naive fallback:** the "least bad model" tier is removed. A model is champion only if it has enough trades, a positive average after costs, and leads always-long and naive. Otherwise the suggestion is naive (a hold), labelled "No model beat naive after costs". The Suggestions page and the phone digest say so.
 - **Holds:** scored as zero profit; what buying would have made is already recorded (`baseline_long_pnl_gbp`) and now shown beside each hold in the history ("buying would have made..." or "avoided a ... buy").
-- **Hourly for every model:** a day without hourly features gets no forecast from any model, so all models cover the same days. `ag_direct` also takes the hourly features as covariates and starts at the first hourly day. **Not run:** AutoGluon is not installed on the dev machine, so the covariate change is untested; its Pi time and memory are not yet measured. The existing forecast history was made on all days, so run `forecast.py wipe --yes` and a fresh backtest to make the record consistent (not done).
+- **Hourly for every model:** a day without hourly features gets no forecast from any model, so all models cover the same days. `ag_direct` also takes the hourly features as covariates and starts at the first hourly day. Run locally on AAPL and SHEL.L (120-day backtest, 6 fits, about a minute); its Pi time and memory are not yet measured. The existing forecast history was made on all days, so run `forecast.py wipe --yes` and a fresh backtest to make the record consistent (not done).
 - **Dashboard:** Decide shows "Suggestion history and reasons" (live rows win over replay rows; replay is marked "replayed"). Status adds "Ridge trained" and "Newest suggestion" per stock and warns when a stock's newest bar is older than the 30-day catch-up limit.
 - **Snapshot:** `tools/notebook_snapshot.py` and the `/notebook-snapshot` skill export every stocks notebook to `scripts/marimo/html/<date>/` with an index (a failed notebook is marked FAILED and the exit code is 1; the index shows row counts for the database).
-- Checked: `uv run pytest tests` (136 passed, including a replay look-ahead test, the maturity lag, a repeatable replay and the end-to-end command). Not checked: on the Pi, on a phone or in a browser, AutoGluon with hourly covariates.
+- Checked: `uv run pytest tests` (136 passed, including a replay look-ahead test, the maturity lag, a repeatable replay and the end-to-end command). Not checked: on the Pi, on a phone or in a browser.
 
 ## 0.30.1 - 2026-12-05
 

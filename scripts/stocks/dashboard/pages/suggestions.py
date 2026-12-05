@@ -69,6 +69,17 @@ def from_link(search):
     return link["horizon"] if link.get("horizon") in queries.horizons() else dash.no_update
 
 
+def _hold_reasons(result: dict, horizon: str):
+    """Why each hold is a hold, from the stored suggestion (closed by default)."""
+    holds = {*result["no_trade"], *result["fallback"]}
+    if not holds:
+        return None
+    reasons = queries.latest_reasons(horizon)
+    names = {s["ticker"]: s["yahoo"] for s in queries.symbols()}
+    lines = [f"- **{t}**: {reasons[names[t]]}" for t in sorted(holds) if names.get(t) in reasons]
+    return components.info("\n".join(lines), "Why these are holds") if lines else None
+
+
 @dash.callback(
     Output("s-body", "children"),
     Input("s-horizon", "value"), Input("s-stake", "value"),
@@ -159,7 +170,10 @@ def body(horizon, stake, min_conf, _marker):
         html.Div(cards, className="d-md-none"),  # phone: one card per idea
         html.Div(dbc.Table([head, html.Tbody(body_rows)], size="sm", responsive=True, hover=True),
                  className="d-none d-md-block"),
-    ]) if body_rows else components.empty("No suggestions meet that confidence level."))
+    ]) if body_rows else components.empty(
+        "No suggestions meet that confidence level." if result["trades"] else
+        f"No trades at this hold length: every stock is a hold. A model's expected move has to be bigger than "
+        f"{config.DIRECTION_THRESHOLD_BPS / 100:g}% before a trade could cover its costs."))
     skipped = len(result["trades"]) - len(trades)
     return html.Div([
         note,
@@ -182,5 +196,6 @@ def body(horizon, stake, min_conf, _marker):
         if skipped else None,
         html.Div(["No trade suggested: ", ", ".join(result["no_trade"])], className="small text-muted mt-2")
         if result["no_trade"] else None,
+        _hold_reasons(result, horizon),
         unassigned,
     ])

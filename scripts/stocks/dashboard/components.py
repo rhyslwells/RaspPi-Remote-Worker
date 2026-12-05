@@ -125,6 +125,12 @@ def model_note(model, is_auto: bool, horizon: str, symbol=None):
                          f"{mine['n_trades']} trades in the last {config.CHAMPION_STOCK_WINDOW_DAYS} days, holding the "
                          f"title since {mine['since'][:10]}. ", dcc.Link("Compare models", href="/models")],
                         className="small text-muted mb-2")
+    if is_auto and horizon and symbol:
+        return html.Div(["No model beat naive after costs on this stock for ", queries.horizon_label(horizon),
+                         f" (a model needs {config.CHAMPION_STOCK_MIN_SAMPLE}+ trades in the last "
+                         f"{config.CHAMPION_STOCK_WINDOW_DAYS} days, a positive average, and a lead over always-long "
+                         "and naive), so naive (a hold) is shown. Pick a model to see its forecasts anyway. ",
+                         dcc.Link("Compare models", href="/models")], className="small text-muted mb-2")
     c = queries.champion(horizon) if is_auto and horizon else None
     if not is_auto:
         return html.Div([html.Strong(model), " (chosen by you). ", dcc.Link("Compare models", href="/models"), "."],
