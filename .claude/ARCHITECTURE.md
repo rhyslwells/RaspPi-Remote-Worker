@@ -14,14 +14,14 @@ The Sheet-polling runner (`runner.py`, the `Config` tab, `remote-worker.service`
 - **Result as a return tuple** `(success, message, details)`. Exceptions are still caught and reported as FAILED.
 - **Parameters are declared in the script** (`PARAMS`) and validated by `utils/params.py`; the page builds its form from them.
 - **One list of non-task scripts**: `NOT_TASK_SCRIPTS` in `utils/params.py` (`run_script`, `pulse_monitor`), used by both the web app and `run_script.py`.
-- **systemd owns persistence**: `remote-worker-web.service` (`Restart=always`), `pulse-sample.timer`, and the grid and stocks timers.
+- **systemd owns persistence**: `remote-worker-web.service` (`Restart=always`), `pulse-sample.timer`, and the stocks timers.
 - **Run history lives in SQLite, one file per script** (`data/<script>.db`, stdlib `sqlite3` via `scripts/utils/script_db.py`). `run_script.py` records every run; scripts add their own tables with `connect()`. Recording is best effort: a database error is logged and never changes the script's result. The web app's own state is in `data/pi_control/state.db`.
 - **A script cannot restart its own service inline.** `restart_pi.py` schedules the restart (`systemd-run --on-active` or `shutdown -r +1`) and returns first, so the result is recorded. Do the same for any script that stops or restarts the service.
-- **Repeating work uses a systemd timer, not a loop in a script.** `pulse-sample.timer` runs `pulse_monitor.py --sample`; the grid and stocks collectors have their own timers.
-- **The grid and stocks collectors share one module**, `utils/collector_base.py` (timestamp format, SQLite connect/upsert/run recording, `JobLock`, logging). Each keeps its own schema, config, fetchers and dashboard. Do not copy that code back into either package.
+- **Repeating work uses a systemd timer, not a loop in a script.** `pulse-sample.timer` runs `pulse_monitor.py --sample`; the stocks collector has its own timers.
+- **The stocks collector keeps its shared code in one module**, `utils/collector_base.py` (timestamp format, SQLite connect/upsert/run recording, `JobLock`, logging). Do not copy that code back into the stocks package.
 - **Pi health readings live in `utils/health_metrics.py`**, used by the sampler and by the page's health card.
 
 ## Consequences to keep in mind
 
 - `scripts/web/` and `scripts/utils/` are loaded once at service start; a pull does not take effect until `remote-worker-web.service` restarts (task scripts are read on every run).
-- The `runs` schema in `script_db.py`, and the `grid.db` and `stocks.db` schemas, do not migrate old files on the Pi (grid and stocks have an append-only `MIGRATIONS` list).
+- The `runs` schema in `script_db.py`, and the `stocks.db` schema, do not migrate old files on the Pi (stocks has an append-only `MIGRATIONS` list).

@@ -54,9 +54,9 @@ DEFAULT_TIMEOUT_S = 1800  # a script can override with TIMEOUT_S
 STOP_GRACE_S = 5          # SIGTERM first, SIGKILL after this (Linux)
 # Dashboard base URL per tab, read from the environment (an override; the page falls back to
 # this host on the dashboard's default port, see index.html).
-DASHBOARD_ENV = {"grid": "GRID_DASHBOARD_URL", "stocks": "STOCKS_DASHBOARD_URL"}
+DASHBOARD_ENV = {"stocks": "STOCKS_DASHBOARD_URL"}
 
-SECTIONS = ("general", "pi", "grid", "stocks")  # tabs on the page; a script picks one with SECTION
+SECTIONS = ("general", "pi", "stocks")  # tabs on the page; a script picks one with SECTION
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS saved_params (
@@ -141,7 +141,7 @@ def discover() -> Dict[str, dict]:
     """
     Task scripts in TASK_DIR, read with ast so nothing is imported or executed.
 
-    A script is listed if it defines main() and is not in NOT_TASK_SCRIPTS. PARAMS, TIMEOUT_S, DESCRIPTION and SECTION (general, pi, grid or
+    A script is listed if it defines main() and is not in NOT_TASK_SCRIPTS. PARAMS, TIMEOUT_S, DESCRIPTION and SECTION (general, pi or
     stocks; the tab the script appears on, default general) and DASHBOARD (a path such as "/status" on that
     tab's dashboard) must be literals.
     """

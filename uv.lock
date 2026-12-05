@@ -6359,7 +6359,7 @@ wheels = [
 
 [[package]]
 name = "remote-worker"
-version = "0.24.3"
+version = "0.25.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi", version = "0.162.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -6378,20 +6378,18 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
-grid = [
-    { name = "dash" },
-    { name = "dash-bootstrap-components" },
-    { name = "gunicorn" },
-    { name = "plotly" },
-    { name = "requests" },
-]
 notebooks = [
     { name = "marimo", version = "0.25.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "marimo", version = "0.26.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "plotly" },
 ]
 stocks = [
+    { name = "dash" },
+    { name = "dash-bootstrap-components" },
+    { name = "gunicorn" },
     { name = "pandas" },
+    { name = "plotly" },
+    { name = "requests" },
     { name = "statsmodels" },
     { name = "yfinance" },
 ]
@@ -6400,24 +6398,24 @@ stocks = [
 requires-dist = [
     { name = "autogluon-timeseries", marker = "extra == 'autogluon'", specifier = ">=1.4" },
     { name = "black", marker = "extra == 'dev'", specifier = ">=23.0.0" },
-    { name = "dash", marker = "extra == 'grid'", specifier = ">=2.17.0" },
-    { name = "dash-bootstrap-components", marker = "extra == 'grid'", specifier = ">=1.6.0" },
+    { name = "dash", marker = "extra == 'stocks'", specifier = ">=2.17.0" },
+    { name = "dash-bootstrap-components", marker = "extra == 'stocks'", specifier = ">=1.6.0" },
     { name = "fastapi", specifier = ">=0.162.5" },
-    { name = "gunicorn", marker = "extra == 'grid'", specifier = ">=22.0.0" },
+    { name = "gunicorn", marker = "extra == 'stocks'", specifier = ">=22.0.0" },
     { name = "marimo", marker = "extra == 'notebooks'", specifier = ">=0.9.0" },
     { name = "pandas", marker = "extra == 'stocks'", specifier = ">=2.0.0" },
-    { name = "plotly", marker = "extra == 'grid'", specifier = ">=5.22.0" },
     { name = "plotly", marker = "extra == 'notebooks'", specifier = ">=5.22.0" },
+    { name = "plotly", marker = "extra == 'stocks'", specifier = ">=5.22.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=4.0.0" },
-    { name = "requests", marker = "extra == 'grid'", specifier = ">=2.31.0" },
+    { name = "requests", marker = "extra == 'stocks'", specifier = ">=2.31.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.1.0" },
     { name = "statsforecast", marker = "extra == 'autogluon'", specifier = ">=2.0.3" },
     { name = "statsmodels", marker = "extra == 'stocks'", specifier = ">=0.14" },
     { name = "uvicorn", specifier = ">=0.54.0" },
     { name = "yfinance", marker = "extra == 'stocks'", specifier = ">=0.2.54" },
 ]
-provides-extras = ["grid", "stocks", "dev", "notebooks", "autogluon"]
+provides-extras = ["stocks", "dev", "notebooks", "autogluon"]
 
 [[package]]
 name = "requests"

@@ -26,7 +26,7 @@ bash scripts/web/deploy/install_web.sh     # web UI service, health timer, Tails
 
 Run both as the normal user (not root); they ask for `sudo` when needed.
 
-Manual dependency install, if you skip the script: `uv venv .venv && source .venv/bin/activate && uv sync --extra grid --extra stocks --extra notebooks`.
+Manual dependency install, if you skip the script: `uv venv .venv && source .venv/bin/activate && uv sync --extra stocks --extra notebooks`.
 
 ## 3. Run and manage the service
 
@@ -61,7 +61,7 @@ Manual commands:
 ```bash
 cd ~/Desktop/RaspPi-Remote-Worker
 git pull origin main
-source .venv/bin/activate && uv sync --locked --extra grid --extra stocks --extra notebooks
+source .venv/bin/activate && uv sync --locked --extra stocks --extra notebooks
 sudo systemctl restart remote-worker-web.service
 ```
 
@@ -116,6 +116,6 @@ The control panel can show marimo notebooks in a Marimo tab ([notebooks.md](note
 | Symptom | Check |
 |---------|-------|
 | Web service will not start | `journalctl -u remote-worker-web.service -n 50`; paths in the unit match the real location |
-| Service restarts repeatedly | Look for missing dependencies in `logs/web-service.log` (`uv sync --locked --extra grid --extra stocks --extra notebooks`) |
+| Service restarts repeatedly | Look for missing dependencies in `logs/web-service.log` (`uv sync --locked --extra stocks --extra notebooks`) |
 | A run shows failed after a reboot | The reboot ended it; run it again |
 | `Please don't run this script as root` | Run the setup scripts without `sudo` |

@@ -32,7 +32,7 @@ def test_sync_keeps_an_installed_opt_in_extra(monkeypatch):
     import importlib.util
 
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
-    assert git_pull_update.sync_extras() == ("grid", "stocks", "notebooks", "autogluon")
+    assert git_pull_update.sync_extras() == ("stocks", "notebooks", "autogluon")
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
-    assert git_pull_update.sync_extras() == ("grid", "stocks", "notebooks")
+    assert git_pull_update.sync_extras() == ("stocks", "notebooks")
     assert git_pull_update.sync_extras(add=("autogluon",))[-1] == "autogluon"

@@ -212,8 +212,8 @@ def test_pi_sync_dependencies_keeps_the_standard_extras_and_adds_autogluon(monke
     monkeypatch.setattr(pi_sync, "_run", lambda args, timeout: calls.append((args, timeout))
                         or subprocess.CompletedProcess(args, 0, "", ""))
     ok, message, _ = pi_sync.dependencies()
-    assert ok and message == "Dependencies synced (extras: grid, stocks, notebooks)"
-    assert calls[-1] == (["uv", "sync", "--locked", "--extra", "grid", "--extra", "stocks", "--extra", "notebooks"], 600)
+    assert ok and message == "Dependencies synced (extras: stocks, notebooks)"
+    assert calls[-1] == (["uv", "sync", "--locked", "--extra", "stocks", "--extra", "notebooks"], 600)
     ok, message, _ = pi_sync.dependencies(add=("autogluon",))
     assert ok and calls[-1][0][-2:] == ["--extra", "autogluon"] and calls[-1][1] > 600
 
@@ -222,3 +222,13 @@ def test_days_since_counts_whole_calendar_days_from_a_date_string():
     today = datetime.now(timezone.utc).date()
     assert queries.days_since(today.isoformat()) == 0
     assert queries.days_since((today - timedelta(days=3)).isoformat() + "T21:00:00Z") == 3
+
+
+def test_pi_sync_grid_leftovers(tmp_path, monkeypatch):
+    import pi_sync
+
+    monkeypatch.setattr(pi_sync, "UNIT_DIR", tmp_path)
+    assert pi_sync.remove_grid()[0] is True and "No grid units" in pi_sync.remove_grid()[1]
+    (tmp_path / "grid-elexon.timer").write_text("")
+    (tmp_path / "stocks-nightly.timer").write_text("")
+    assert pi_sync._grid_units() == ["grid-elexon.timer"]

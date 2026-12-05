@@ -1,6 +1,6 @@
 # Stocks
 
-`scripts/stocks/` collects daily stock bars for a watchlist, forecasts them 1 to 21 trading days ahead, scores every forecast as a simulated trade, and shows the results on a phone-first Dash dashboard. It runs on systemd timers, separate from the web UI, with the same shape as [grid](grid.md): jobs share `data/stocks.db` and nothing imports another job's code.
+`scripts/stocks/` collects daily stock bars for a watchlist, forecasts them 1 to 21 trading days ahead, scores every forecast as a simulated trade, and shows the results on a phone-first Dash dashboard. It runs on systemd timers, separate from the web UI, jobs share `data/stocks.db` and nothing imports another job's code.
 
 It is about **holding for days, not day trading**, and it is an experiment, **not financial advice**: the question is whether any model beats doing nothing (naive) and simply buying (always-long) after costs. What each model does: [models.md](models.md). Explanations you can click through on real data: the stocks notebooks in [notebooks.md](notebooks.md).
 
@@ -99,14 +99,14 @@ Pages, in order:
 
 **Phones and links.** At phone width the navbar becomes a menu, the selectors sit behind a one-line button, and tables become cards. Pages accept query strings: `/decide?symbol=AAPL&horizon=1d:5&model=naive`, `/?horizon=1d:5`. Unknown values are ignored.
 
-**Locally:** `python tools/dev.py stocks` serves it with hot reload at http://127.0.0.1:8052 from the real `data/stocks.db` (there is no demo data). It needs Dash (the `grid` extra). The dashboard is read-only; `tools/dev.py` applies any missing migrations to an older local database first.
+**Locally:** `python tools/dev.py stocks` serves it with hot reload at http://127.0.0.1:8052 from the real `data/stocks.db` (there is no demo data). It needs Dash (in the `stocks` extra). The dashboard is read-only; `tools/dev.py` applies any missing migrations to an older local database first.
 
 ## Install on the Pi
 
 From the web page, no SSH: Pi tab, `git_pull_update`, `pi_sync` action `dependencies`, `pi_sync` action `install_stocks` (timers), then `pi_sync` action `install_stocks_dashboard`. `pi_sync` status lists the timers. Over SSH:
 
 ```
-uv sync --locked --extra grid --extra stocks --extra notebooks
+uv sync --locked --extra stocks --extra notebooks
 bash scripts/stocks/deploy/install_stocks.sh
 bash scripts/stocks/deploy/install_stocks_dashboard.sh
 ```

@@ -1,10 +1,10 @@
 # RaspPi Remote Worker
 
-Version 0.24.3 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
+Version 0.25.0 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
 
 A Raspberry Pi task runner with a web page for your phone. A systemd service on the Pi serves the page over Tailscale; each task script in `scripts/` appears on it as a card with a form for its parameters, a Run and Stop button, live output and its run history. (The older Google Sheet runner and the Sheet copy of results have been retired.)
 
-Two more subsystems live beside it: `scripts/grid/` collects GB grid data and Octopus Agile prices on systemd timers and serves a dashboard ([docs/grid.md](docs/grid.md)); `scripts/stocks/` collects stock bars for a watchlist, forecasts them and serves a dashboard ([docs/stocks.md](docs/stocks.md)).
+One more subsystem lives beside it: `scripts/stocks/` collects stock bars for a watchlist, forecasts them and serves a dashboard ([docs/stocks.md](docs/stocks.md)).
 
 ## How it works
 
@@ -42,17 +42,17 @@ scripts/
   web/                     the web UI (engine, API, page, deploy units)
   utils/params.py          PARAMS validation, NOT_TASK_SCRIPTS
   utils/script_db.py       per-script SQLite databases (data/<script>.db)
-  utils/collector_base.py  code shared by the grid and stocks collectors
+  utils/collector_base.py  code shared by the stocks collector
   utils/health_metrics.py  Pi health readings
   db_report.py             shows what is stored in those databases
   restart_pi.py            restarts the web service or reboots the Pi
   test_connection.py       checks the Pi is working (health, folders, clock, network, services)
   prime_hunter.py          example task with parameters
   git_pull_update.py       pulls the latest code on the Pi
-  pi_sync.py               installs packages and grid/stocks timers from the web page
+  pi_sync.py               installs packages and stocks timers from the web page
   pulse_monitor.py         Pi health sampler (run by pulse-sample.timer)
-  grid_collect.py, stocks_collect.py, stocks_forecast.py, stocks_update.py   run collector jobs from the page
-  grid/, stocks/           the two data subsystems (collector, dashboard, deploy units)
+  stocks_collect.py, stocks_forecast.py, stocks_update.py   run collector jobs from the page
+  stocks/                  the data subsystem (collector, dashboard, deploy units)
   other-ideas.py           notes for future scripts (not runnable)
   marimo/                  marimo notebooks, cards on the control panel Marimo tab (read-only apps)
 tools/dev.py             run the web UI, a dashboard or the notebooks locally with hot reload
@@ -75,7 +75,7 @@ data/                    SQLite databases (generated, gitignored)
 | [docs/scripts.md](docs/scripts.md) | How scripts run, writing scripts, the included scripts, versioning |
 | [docs/web-ui.md](docs/web-ui.md) | The web UI: purpose, design, how to use it |
 | [docs/notebooks.md](docs/notebooks.md) | Marimo notebook tabs: how they run, adding one, setup |
-| [docs/grid.md](docs/grid.md), [docs/stocks.md](docs/stocks.md) | The grid and stocks subsystems |
+| [docs/stocks.md](docs/stocks.md) | The stocks subsystem |
 | [docs/models.md](docs/models.md) | Stocks forecasting models: what each does, strengths, weaknesses, when to trust it |
 | [docs/faq.md](docs/faq.md) | Quick answers: does the Pi auto-update, what needs a restart |
 | [docs/ideas.md](docs/ideas.md) | Every idea not yet built: scripts, the web UI, energy data, stocks |
@@ -83,7 +83,7 @@ data/                    SQLite databases (generated, gitignored)
 
 ## Limitations
 
-Task scripts are started by a person from the page; there is no scheduler for them (the grid and stocks collectors and the health sampler use systemd timers). Scheduling is the first idea in [docs/ideas.md](docs/ideas.md).
+Task scripts are started by a person from the page; there is no scheduler for them (the stocks collector and the health sampler use systemd timers). Scheduling is the first idea in [docs/ideas.md](docs/ideas.md).
 
 ## License
 

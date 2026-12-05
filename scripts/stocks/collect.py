@@ -4,7 +4,7 @@
 import sys
 from pathlib import Path
 
-# Same pattern as the grid collector: put scripts/ on the path so `stocks` imports.
+# Put scripts/ on the path so `stocks` imports.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from stocks.collector.cli import main  # noqa: E402

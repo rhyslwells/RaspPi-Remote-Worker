@@ -44,7 +44,7 @@ flowchart LR
 4. Read data read-only: `collector_base.connect_ro(path)` opens SQLite with `mode=ro`. Never write to `data/`, and never read `credentials.json` or the Sheet from a notebook.
 5. Push. Nothing needs restarting for a new notebook; restart `notebooks.service` after a change to `scripts/utils/` that a notebook imports.
 
-Extra packages a notebook needs go in the `notebooks` extra in `pyproject.toml` (marimo and plotly are in it; plotly is also in `grid`).
+Extra packages a notebook needs go in the `notebooks` extra in `pyproject.toml` (marimo and plotly are in it; plotly is also in `stocks`).
 
 ## Setup on the Pi (done once)
 
@@ -56,7 +56,7 @@ bash scripts/web/deploy/install_notebooks.sh
 
 Or from the page, with no SSH: Pi tab, **Pi Sync**, action `dependencies`, then action `install_notebooks`.
 
-If marimo is missing, run `uv sync --locked --extra grid --extra stocks --extra notebooks` first (`pi_sync` action `dependencies` does the same). The script installs and starts `notebooks.service`, checks it answers on localhost and publishes port 2718 with `tailscale serve`. Safe to run again. `--uninstall` removes the service and the Serve route; `scripts/marimo/` and `data/` stay. Logs: `logs/notebooks.log`.
+If marimo is missing, run `uv sync --locked --extra stocks --extra notebooks` first (`pi_sync` action `dependencies` does the same). The script installs and starts `notebooks.service`, checks it answers on localhost and publishes port 2718 with `tailscale serve`. Safe to run again. `--uninstall` removes the service and the Serve route; `scripts/marimo/` and `data/` stay. Logs: `logs/notebooks.log`.
 
 ## Trying it on a laptop
 

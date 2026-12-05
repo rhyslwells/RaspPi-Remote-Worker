@@ -21,12 +21,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from utils import health_metrics  # noqa: E402
 
-SECTION = "pi"  # tab on the web page: general, pi, grid or stocks
+SECTION = "pi"  # tab on the web page: general, pi or stocks
 DESCRIPTION = (
     "Checks that the Pi is working correctly: CPU temperature and power (under-voltage or "
     "throttling), load, memory and free disk, that the data and logs folders can be written, "
     "that the clock is in sync, that the internet is reachable, and that the web service and "
-    "health-sampling timer are running (plus any grid, stocks or notebooks units installed). "
+    "health-sampling timer are running (plus any stocks or notebooks units installed). "
     "Warnings are worth a look; failures mean something is wrong. It changes nothing and has no parameters."
 )
 
@@ -36,7 +36,6 @@ REQUIRED_UNITS = ("remote-worker-web.service", "pulse-sample.timer")
 # Checked only if installed.
 OPTIONAL_UNITS = (
     "notebooks.service", "stocks-nightly.timer", "stocks-dashboard.service",
-    "grid-elexon.timer", "grid-agile.timer", "grid-gsp.timer", "grid-summary.timer",
 )
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
@@ -127,7 +126,7 @@ def check_clock(checks: list) -> None:
         checks.append((OK if synced == "yes" else WARN, "Clock", "in sync" if synced == "yes" else "not synced with NTP"))
     if zone:
         checks.append((OK if zone == "Europe/London" else WARN, "Timezone",
-                       zone + ("" if zone == "Europe/London" else " (the stocks and grid timers expect Europe/London)")))
+                       zone + ("" if zone == "Europe/London" else " (the stocks timers expect Europe/London)")))
 
 
 def check_network(checks: list) -> None:

@@ -3,7 +3,6 @@
 Run one of the apps locally with hot reload, for trying changes on the laptop.
 
     python tools/dev.py control                 # web UI, http://127.0.0.1:8051
-    python tools/dev.py grid                    # grid dashboard, http://127.0.0.1:8050
     python tools/dev.py stocks                  # stocks dashboard, http://127.0.0.1:8052
     python tools/dev.py notebooks               # marimo notebooks, http://127.0.0.1:2718/nb/<name>/
 
@@ -15,9 +14,8 @@ control: runs the real scripts in scripts/ on THIS machine and records into the 
     most pulse_monitor readings show n/a on Windows. test_connection checks this machine,
     so off the Pi it reports that the system checks were skipped.
 
-grid, stocks: use the real database in data/ (grid.db, stocks.db). There is no demo
-    data; if the database is missing the dashboard says so. Fill the real databases with:
-        python scripts/grid/collect.py backfill --from 2026-10-16 --to 2026-11-15
+stocks: uses the real database in data/ (stocks.db). There is no demo
+    data; if the database is missing the dashboard says so. Fill the real database with:
         python scripts/stocks/collect.py fetch
 """
 
@@ -31,7 +29,6 @@ SCRIPTS = ROOT / "scripts"
 
 DASHBOARDS = {
     # name: (database env var, database file, port, dashboard module)
-    "grid": ("GRID_DB", "grid.db", 8050, "grid.dashboard.app"),
     "stocks": ("STOCKS_DB", "stocks.db", 8052, "stocks.dashboard.app"),
 }
 

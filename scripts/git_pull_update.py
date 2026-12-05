@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SECTION = "pi"  # tab on the web page: general, pi, grid or stocks
+SECTION = "pi"  # tab on the web page: general, pi or stocks
 DESCRIPTION = (
     "Pulls the latest code from git into the Pi's copy of this repository and runs "
     "uv sync if the dependencies changed. The result says which version you moved from "
@@ -30,8 +30,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 VERSION_PATTERN = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
 DEPENDENCY_FILES = ("pyproject.toml", "uv.lock")
 # uv sync removes packages that are not selected, so a plain sync would strip the
-# grid dashboard and stocks collector packages. Keep these in step with pyproject.toml.
-SYNC_EXTRAS = ("grid", "stocks", "notebooks")
+# stocks collector and dashboard packages. Keep these in step with pyproject.toml.
+SYNC_EXTRAS = ("stocks", "notebooks")
 # Opt-in extras: installed only by pi_sync action install_autogluon, then kept by every later sync.
 OPTIONAL_EXTRAS = {"autogluon": "autogluon.timeseries"}  # extra -> module that shows it is installed
 
@@ -54,7 +54,6 @@ WEB_RESTART_PREFIXES = ("scripts/web/", "scripts/utils/", "scripts/pulse_monitor
 # A pull that changes these folders needs the installer re-run (pi_sync) to take effect.
 TIMER_DIRS = {
     "scripts/stocks/deploy/": "install_stocks",
-    "scripts/grid/deploy/": "install_grid",
 }
 MAX_LISTED_FILES = 40
 # The systemd unit sets PATH to the venv's bin only, so git in /usr/bin is not found

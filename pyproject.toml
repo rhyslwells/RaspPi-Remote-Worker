@@ -1,7 +1,7 @@
 [project]
 name = "remote-worker"
-version = "0.24.3"
-description = "Raspberry Pi Remote Worker - web UI task runner, grid and stocks collectors"
+version = "0.25.0"
+description = "Raspberry Pi Remote Worker - web UI task runner and stocks collector"
 requires-python = ">=3.10"
 
 dependencies = [
@@ -10,14 +10,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-grid = [
+stocks = [
     "requests>=2.31.0",
     "dash>=2.17.0",
     "dash-bootstrap-components>=1.6.0",
     "plotly>=5.22.0",
     "gunicorn>=22.0.0",
-]
-stocks = [
     "pandas>=2.0.0",
     "statsmodels>=0.14",
     "yfinance>=0.2.54",

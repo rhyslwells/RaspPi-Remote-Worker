@@ -10,7 +10,7 @@ Cost: **S** under an hour, **M** a session, **L** needs design first. **Ask** ma
 
 | Idea | Why | Cost |
 |---|---|---|
-| **Scheduling.** A script declares a literal `SCHEDULE`, and a small systemd timer (written by `pi_sync`) runs it through `run_script.py` | Every run needs a person to press Run today; monitoring and data-pull scripts need this. The grid, stocks and pulse jobs use their own timers instead | L, Ask |
+| **Scheduling.** A script declares a literal `SCHEDULE`, and a small systemd timer (written by `pi_sync`) runs it through `run_script.py` | Every run needs a person to press Run today; monitoring and data-pull scripts need this. The stocks and pulse jobs use their own timers instead | L, Ask |
 | **Failure notification.** Push or email when a run, a collector or the nightly stocks unit fails | An unattended job failing is only noticed by opening the page. Would also carry S5 (model changes) | M |
 | **Restart after an update.** `git_pull_update` restarts the web service itself when the pull touched `scripts/web/` or `utils/` | Today it reports "restart needed" and `restart_pi` mode `web` is a second step | M, Ask |
 | **Longer or detached runs.** A per-script timeout above 30 minutes, or a run that outlives the page | Needed by every long-running idea below | M, Ask |
@@ -46,13 +46,13 @@ Each must finish within the timeout and fit the Pi's ARM CPU and memory. Prefer 
 
 ## Energy data
 
-Local notes in `debug/LATER/energy/` and `debug/LATER/grid/` (gitignored). Each should start as a notebook before it becomes a collector.
+The earlier GB grid collector and dashboard were removed in 0.25.0 (recoverable from git history before that version). Local notes in `debug/LATER/energy/` (gitignored). Each should start as a notebook before it becomes a collector.
 
 | Idea | Why |
 |---|---|
 | **Carbon intensity.** GB generation mix and Scotland's regional mix from the National Grid ESO Carbon Intensity API | Reads the grid data against what the grid is running on, particularly wind's share |
 | **Modelled wind** for Scotland from Open-Meteo, manual fetch first | Context for the grid data |
-| **Energy dashboard direction.** Show what has been collected and derived, with forecasts and their accuracy tracked, as the stocks pipeline does | The grid collector is built but not installed on the Pi; decide whether it is still wanted first |
+| **Energy dashboard direction.** Show what has been collected and derived, with forecasts and their accuracy tracked, as the stocks pipeline does | The grid collector was removed; this would start again from a notebook |
 
 ## Stocks: evidence
 

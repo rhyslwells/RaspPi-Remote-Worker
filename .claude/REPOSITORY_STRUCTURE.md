@@ -10,15 +10,10 @@ RaspPi-Remote-Worker/
 │   ├── restart_pi.py          # Schedules a web-service restart or Pi reboot via sudo + systemd
 │   ├── db_report.py           # Reports contents of data/*.db (task + CLI)
 │   ├── git_pull_update.py     # Pi self-update (pull, uv sync, restart-needed report)
-│   ├── pi_sync.py             # Installs packages and grid/stocks timers (Pi tab)
+│   ├── pi_sync.py             # Installs packages and stocks timers (Pi tab)
 │   ├── pulse_monitor.py       # Pi health sampler, run by pulse-sample.timer (not a page task)
-│   ├── grid_collect.py, stocks_collect.py, stocks_forecast.py   # Run collector jobs from the page
+│   ├── stocks_collect.py, stocks_forecast.py   # Run collector jobs from the page
 │   ├── marimo/                # Marimo notebooks (one .py each), cards on the web UI's Marimo tab; see docs/notebooks.md
-│   ├── grid/                  # GB grid collector + Dash dashboard (own timers); see docs/grid.md
-│   │   ├── collect.py
-│   │   ├── collector/         # fetch (elexon, agile, gsp), gsp_units.py (data), store (data/grid.db), summarise, prune, CLI
-│   │   ├── dashboard/         # Dash app, queries.py, pages/
-│   │   └── deploy/            # systemd timers and install_grid.sh
 │   ├── stocks/                # Stock bar collector, forecaster and dashboard (own timers); see docs/stocks.md
 │   │   ├── collect.py, forecast.py
 │   │   ├── explore.py         # Pure statistics for the stocks notebooks (scripts/marimo/stocks_*.py)
@@ -30,14 +25,14 @@ RaspPi-Remote-Worker/
 │   └── utils/
 │       ├── script_db.py       # Per-script SQLite DBs (stdlib); run_script.py records each run here
 │       ├── params.py          # PARAMS validation, NOT_TASK_SCRIPTS
-│       ├── collector_base.py  # Code shared by the grid and stocks collectors
+│       ├── collector_base.py  # Code shared by the stocks collector
 │       └── health_metrics.py  # Pi health readings (sampler and page)
 ├── tools/dev.py               # Run the web UI, a dashboard or the notebooks locally with hot reload
 ├── tests/                     # Offline pytest suite (uv run pytest)
 ├── docs/
 │   ├── setup.md               # Setup, service, helper script, troubleshooting
 │   ├── scripts.md             # How scripts run, writing scripts, included scripts
-│   ├── web-ui.md, notebooks.md, grid.md, stocks.md, models.md, faq.md
+│   ├── web-ui.md, notebooks.md, stocks.md, models.md, faq.md
 │   ├── ideas.md               # Every idea not yet built (one home)
 │   ├── knowledge/             # Symbolic_Regression, SD_CARD_FORMAT
 │   └── notes.md               # gitignored scratch (private; do not read or copy)
@@ -59,7 +54,7 @@ RaspPi-Remote-Worker/
 |--------|----------|
 | A task the Pi should run | `scripts/<name>.py` following [SCRIPT_CONTRACT.md](SCRIPT_CONTRACT.md) |
 | Shared helper code | `scripts/utils/` |
-| Code the grid and stocks collectors both need | `scripts/utils/collector_base.py` |
+| Code the stocks collector both need | `scripts/utils/collector_base.py` |
 | Documentation for a script | a short paragraph in `docs/scripts.md` |
 | Setup or ops reference | `docs/setup.md` |
 | General learning notes | `docs/knowledge/` |

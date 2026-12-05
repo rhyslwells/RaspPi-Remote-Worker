@@ -2,6 +2,14 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.25.0 - 2026-12-05
+
+Removed the GB grid subsystem so the repo is just the task runner plus stocks.
+
+- **Removed:** `scripts/grid/` (collector, Dash dashboard, systemd units, `install_grid.sh`), `scripts/grid_collect.py`, `docs/grid.md`, the Grid tab, `GRID_DASHBOARD_URL`, the `install_grid` action in `pi_sync`, grid timers in `status` and `test_connection`, and `tools/dev.py grid`.
+- **Dependencies:** the `grid` extra is gone. Its packages (requests, dash, dash-bootstrap-components, plotly, gunicorn) are unchanged but now live in the `stocks` extra, which the stocks dashboard needs. Sync with `uv sync --locked --extra stocks --extra notebooks`; `git_pull_update` and `pi_sync` do this.
+- **On the Pi:** `pi_sync` `status` warns if grid units (`grid-*` in `/etc/systemd/system`) are still installed; run the new `remove_grid` action to stop, disable and delete them. `data/grid.db` and logs are left alone.
+
 ## 0.24.3 - 2026-12-05
 
 Stocks dashboard accessibility fixes from an interface review. **No data, schema, timer or dependency change**; the dashboard needs a normal restart only.

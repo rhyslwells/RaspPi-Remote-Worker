@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-SECTION = "stocks"  # tab on the web page: general, pi, grid or stocks
+SECTION = "stocks"  # tab on the web page: general, pi or stocks
 DASHBOARD = "/"  # page on the stocks dashboard that shows the result (Suggestions)
 TIMEOUT_S = 1200
 DESCRIPTION = (

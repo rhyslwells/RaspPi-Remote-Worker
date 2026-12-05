@@ -39,7 +39,7 @@ fi
 
 if [ ! -x "$REPO/.venv/bin/gunicorn" ] || ! "$REPO/.venv/bin/python3" -c "import dash, dash_bootstrap_components" 2>/dev/null; then
     echo -e "${YELLOW}gunicorn or Dash is missing from the venv. Run the dependencies step first:${NC}"
-    echo "  uv sync --locked --extra grid --extra stocks"
+    echo "  uv sync --locked --extra stocks"
     exit 1
 fi
 

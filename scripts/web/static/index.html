@@ -154,7 +154,6 @@ details.sec > summary { padding: 8px 12px; font-size: .92rem; }
   <div id="tabs" class="seg tabs">
     <button type="button" class="ghost" data-tab="general" onclick="setTab('general')">General</button>
     <button type="button" class="ghost" data-tab="pi" onclick="setTab('pi')">Pi</button>
-    <button type="button" class="ghost" data-tab="grid" onclick="setTab('grid')">Grid</button>
     <button type="button" class="ghost" data-tab="stocks" onclick="setTab('stocks')">Stocks</button>
     <button type="button" class="ghost" data-tab="marimo" onclick="setTab('marimo')">Marimo</button>
     <button type="button" class="ghost" data-tab="docs" onclick="setTab('docs')">Docs</button>
@@ -338,9 +337,9 @@ function buildCard(info) {
 }
 
 // Dashboards run on this same host (the Pi, over Tailscale), each on its own port. An
-// environment variable on the Pi (GRID_DASHBOARD_URL, STOCKS_DASHBOARD_URL) overrides the
+// environment variable on the Pi (STOCKS_DASHBOARD_URL) overrides the
 // address. The control panel links to dashboards; they never link back.
-const DASH_PORT = { grid: 8050, stocks: 8052 };
+const DASH_PORT = { stocks: 8052 };
 function dashboardBase(section, override) {
   if (override) return override;
   // The panel is served over https by tailscale serve; the dashboards are published the same way on their own port.
@@ -538,7 +537,7 @@ async function refreshHealth() {
 // --- history and refresh loop --------------------------------------------------
 // Script tabs (plus Marimo, which has no scripts). Each script says which one it belongs on (SECTION in the script file).
 // Within a tab, scripts are shown in the order of this list, then the rest by name.
-const TABS = ["general", "pi", "grid", "stocks", "marimo", "docs"];
+const TABS = ["general", "pi", "stocks", "marimo", "docs"];
 const ORDER = ["test_connection", "git_pull_update", "pi_sync", "restart_pi", "db_report", "prime_hunter"];
 let tab = "general";
 let historyRows = [];

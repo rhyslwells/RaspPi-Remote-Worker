@@ -156,7 +156,7 @@ update_raspi_repo() {
     fi
     
     echo -e "${GREEN}Updating repository on Pi...${NC}"
-    ssh $PI_USER@"$PI_IP" "cd ~/Desktop/RaspPi-Remote-Worker && git pull origin main && source .venv/bin/activate && uv sync --locked --extra grid --extra stocks --extra notebooks && sudo systemctl restart remote-worker-web.service"
+    ssh $PI_USER@"$PI_IP" "cd ~/Desktop/RaspPi-Remote-Worker && git pull origin main && source .venv/bin/activate && uv sync --locked --extra stocks --extra notebooks && sudo systemctl restart remote-worker-web.service"
     
     if [ $? -eq 0 ]; then
         local version

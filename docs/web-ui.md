@@ -47,7 +47,7 @@ flowchart LR
   ```
   It validates the parameters, calls `main(params)`, prints the result, records the run and exits with 0 (succeeded), 1 (failed) or 2 (could not start: unknown script, bad parameters). It refuses `run_script` and `pulse_monitor` (see `NOT_TASK_SCRIPTS` in `utils/params.py`).
 - `scripts/utils/params.py` validates and converts parameter values against a script's `PARAMS` list.
-- These scripts accept parameters and declare `PARAMS`: `prime_hunter`, `db_report`, `restart_pi`, `pulse_monitor`, `pi_sync`, `grid_collect`, `stocks_collect`, `stocks_forecast`, `stocks_update`. `git_pull_update` and `test_connection` take none.
+- These scripts accept parameters and declare `PARAMS`: `prime_hunter`, `db_report`, `restart_pi`, `pulse_monitor`, `pi_sync`, `stocks_collect`, `stocks_forecast`, `stocks_update`. `git_pull_update` and `test_connection` take none.
 
 ### Parameters for a script
 
@@ -81,7 +81,7 @@ It replaces the System Health tab and chart the Sheet used to have.
 
 ## Behaviour (built)
 
-- **Script list:** every `scripts/*.py` that defines `main`, except `run_script` and `pulse_monitor` (which runs from the timer, not the page; the list is `NOT_TASK_SCRIPTS` in `utils/params.py`). The files are read, not imported, so `PARAMS` and `TIMEOUT_S` must be plain literal values. The page has four tabs, General, Pi, Grid and Stocks. A script picks its tab with a literal `SECTION = "general" | "pi" | "grid" | "stocks"` (default `general`); the Pi tab also shows the health card. Pi: `git_pull_update`, `pi_sync`, `restart_pi`, `test_connection` (is the Pi working correctly). General: `db_report`, `prime_hunter`. Grid: `grid_collect` (choose a collector job). A script can also set a literal `DASHBOARD = "/status"`: a path on its tab's dashboard, shown as a "View result" link on its card, and the Grid and Stocks tabs show an "Open dashboard" button. The address is this host (the one you opened the panel at) on port 8050 (grid) or 8052 (stocks), using https when the panel itself is served over https; `GRID_DASHBOARD_URL` / `STOCKS_DASHBOARD_URL` in the service environment override it. Links only go from the panel to the dashboards, never back. Stocks: `stocks_collect` (choose a job: fetch for the tickers you list, backfill for a one-off history load, check to audit stored bars, backup, prune) `stocks_forecast` (run the baseline models: run or backtest, for the tickers you list) and `stocks_update` (fetch then run in one tap).
+- **Script list:** every `scripts/*.py` that defines `main`, except `run_script` and `pulse_monitor` (which runs from the timer, not the page; the list is `NOT_TASK_SCRIPTS` in `utils/params.py`). The files are read, not imported, so `PARAMS` and `TIMEOUT_S` must be plain literal values. The page has three tabs, General, Pi and Stocks. A script picks its tab with a literal `SECTION = "general" | "pi" | "stocks"` (default `general`); the Pi tab also shows the health card. Pi: `git_pull_update`, `pi_sync`, `restart_pi`, `test_connection` (is the Pi working correctly). General: `db_report`, `prime_hunter`. A script can also set a literal `DASHBOARD = "/status"`: a path on its tab's dashboard, shown as a "View result" link on its card, and the Stocks tab shows an "Open dashboard" button. The address is this host (the one you opened the panel at) on port 8052, using https when the panel itself is served over https; `STOCKS_DASHBOARD_URL` in the service environment override it. Links only go from the panel to the dashboards, never back. Stocks: `stocks_collect` (choose a job: fetch for the tickers you list, backfill for a one-off history load, check to audit stored bars, backup, prune) `stocks_forecast` (run the baseline models: run or backtest, for the tickers you list) and `stocks_update` (fetch then run in one tap).
 - **Run:** one tap, no confirmation box. The values used are remembered per script.
 - **Stop:** ends the script and its child processes and records the run as failed ("Stopped by user"). The state shows as "stopped".
 - **Output:** shown inside each script's own card, live while running (the page polls), kept per run. Tapping a run in Recent runs opens it in that script's card. The last 20 runs and logs per script are kept.
@@ -109,7 +109,7 @@ The commands are in [setup.md](setup.md#6-web-ui-service). Restart it later from
 python tools/dev.py control              # http://127.0.0.1:8051
 ```
 
-It serves `http://127.0.0.1:8051` (localhost only) and reloads when `scripts/web/` changes, like `tools/dev.py grid` does for the grid dashboard. There is no demo mode: it runs the real scripts on the laptop and records into the real `data/` folder, as the Pi does. On a laptop:
+It serves `http://127.0.0.1:8051` (localhost only) and reloads when `scripts/web/` changes. There is no demo mode: it runs the real scripts on the laptop and records into the real `data/` folder, as the Pi does. On a laptop:
 
 - `restart_pi` does nothing (it only works on Linux).
 - `git_pull_update` really runs `git pull --ff-only` in this repository, (no confirmation box).
@@ -118,6 +118,5 @@ It serves `http://127.0.0.1:8051` (localhost only) and reloads when `scripts/web
 
 ## Not part of this
 
-- The public grid dashboard ([grid.md](grid.md)); that is a separate app.
 - Running the notebooks themselves: that is `notebooks.service` ([notebooks.md](notebooks.md)).
 - Notifications on failure, or multiple users.

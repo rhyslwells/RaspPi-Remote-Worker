@@ -24,7 +24,7 @@ from utils.script_db import connect, db_path, get_runs, list_databases
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 200
 
-SECTION = "general"  # tab on the web page: general, pi, grid or stocks
+SECTION = "general"  # tab on the web page: general, pi or stocks
 DESCRIPTION = (
     "Shows what is stored in the per-script databases in the data folder. Leave Script "
     "name blank to list every database with how many runs it holds and when it last "

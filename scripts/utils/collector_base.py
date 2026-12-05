@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Code shared by the grid and stocks collectors (standard library only).
+Code shared by the stocks collector (standard library only).
 
 Both products keep their own schema, config, fetchers and dashboard; what is the same
 lives here so a fix is made once:
@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
-# Every timestamp column in grid.db and stocks.db uses this format (UTC, trailing Z).
+# Every timestamp column in stocks.db uses this format (UTC, trailing Z).
 UTC_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 

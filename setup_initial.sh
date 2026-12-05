@@ -74,7 +74,7 @@ echo ""
 echo -e "${BLUE}Step 4/4: Installing UV and Python dependencies...${NC}"
 pip install --upgrade pip
 pip install uv
-uv sync --locked --extra grid --extra stocks
+uv sync --locked --extra stocks
 
 echo ""
 echo -e "${GREEN}========================================${NC}"

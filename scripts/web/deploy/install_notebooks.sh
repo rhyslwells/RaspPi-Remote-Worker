@@ -40,7 +40,7 @@ fi
 
 if ! "$REPO/.venv/bin/python3" -c "import marimo" 2>/dev/null; then
     echo -e "${YELLOW}marimo is missing from the venv. Install the dependencies first:${NC}"
-    echo "  uv sync --locked --extra grid --extra stocks --extra notebooks"
+    echo "  uv sync --locked --extra stocks --extra notebooks"
     exit 1
 fi
 

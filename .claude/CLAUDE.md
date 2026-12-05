@@ -1,6 +1,6 @@
 # Claude Code Assistant - RaspPi Remote Worker
 
-Embedded assistant for a small Raspberry Pi task-runner. A web UI (systemd service, reached over Tailscale) runs Python scripts when you press Run on a phone. Two data subsystems sit beside it: `scripts/grid/` and `scripts/stocks/` (collectors on systemd timers plus Dash dashboards). The old Sheet-polling runner and the Google Sheet copy of results are retired and removed.
+Embedded assistant for a small Raspberry Pi task-runner. A web UI (systemd service, reached over Tailscale) runs Python scripts when you press Run on a phone. One data subsystem sits beside it: `scripts/stocks/` (collector on systemd timers plus a Dash dashboard). The old Sheet-polling runner and the Google Sheet copy of results are retired and removed.
 
 **Expertise:** Python scripting, FastAPI / Dash, SQLite, systemd services and timers, bash on Raspberry Pi OS, SSH deployment, uv-managed environments.
 
@@ -10,7 +10,7 @@ Embedded assistant for a small Raspberry Pi task-runner. A web UI (systemd servi
 
 ## Quick Navigation
 
-Human-facing docs are the source of truth for behaviour and are not repeated here: [README](../README.md), [docs/scripts.md](../docs/scripts.md) (how scripts run, script template, included scripts), [docs/web-ui.md](../docs/web-ui.md), [docs/grid.md](../docs/grid.md), [docs/stocks.md](../docs/stocks.md), [docs/notebooks.md](../docs/notebooks.md), [docs/setup.md](../docs/setup.md) (Pi setup, service, helper script), [docs/models.md](../docs/models.md) (stocks models), [docs/faq.md](../docs/faq.md), [docs/ideas.md](../docs/ideas.md) (every idea not yet built).
+Human-facing docs are the source of truth for behaviour and are not repeated here: [README](../README.md), [docs/scripts.md](../docs/scripts.md) (how scripts run, script template, included scripts), [docs/web-ui.md](../docs/web-ui.md), [docs/stocks.md](../docs/stocks.md), [docs/notebooks.md](../docs/notebooks.md), [docs/setup.md](../docs/setup.md) (Pi setup, service, helper script), [docs/models.md](../docs/models.md) (stocks models), [docs/faq.md](../docs/faq.md), [docs/ideas.md](../docs/ideas.md) (every idea not yet built).
 
 - [**ARCHITECTURE.md**](ARCHITECTURE.md) - Design decisions and their consequences
 - [**SCRIPT_CONTRACT.md**](SCRIPT_CONTRACT.md) - Rules to apply when writing a task script
@@ -45,7 +45,7 @@ sequenceDiagram
 - `scripts/run_script.py` - runs one task script as its own process: loads `scripts/<name>.py`, validates `PARAMS`, calls `main()`, records the run
 - `scripts/utils/script_db.py` - one SQLite file per script in `data/` (gitignored); `run_script.py` records every run (parameters, result, duration) there and scripts can add their own tables. `scripts/db_report.py` reads them
 - `scripts/*.py` - task scripts. Contract: `main(params=None)` returns `(success: bool, message: str, details: str)`; parameters are declared in a literal `PARAMS` list. `NOT_TASK_SCRIPTS` (`utils/params.py`) lists the files in `scripts/` that are not tasks
-- `scripts/grid/`, `scripts/stocks/` - data collectors on systemd timers with Dash dashboards. They share `scripts/utils/collector_base.py` (timestamps, SQLite connect/upsert, `JobLock`, logging)
+- `scripts/stocks/` - data collector on systemd timers with a Dash dashboard. It uses `scripts/utils/collector_base.py` (timestamps, SQLite connect/upsert, `JobLock`, logging)
 - `scripts/marimo/` + `scripts/web/notebooks.py` - read-only marimo apps, cards on the web UI's Marimo tab; served by their own `notebooks.service` on localhost:2718 (published with `tailscale serve --https=2718`). Notebooks only read `data/`. See `docs/notebooks.md`
 - `scripts/pulse_monitor.py` + `pulse-sample.timer` - Pi health samples every 5 minutes into `data/pulse_monitor.db`; readings are in `scripts/utils/health_metrics.py`
 - `tools/dev.py` runs the web UI or a dashboard locally; `tests/` is an offline pytest suite (`uv run pytest`)
@@ -65,7 +65,7 @@ sequenceDiagram
 ## Ask before changing
 
 - The script contract (`main()` return tuple) or `PARAMS` format
-- The `runs` table schema in `script_db.py`, or the `grid.db` / `stocks.db` schemas (existing `.db` files on the Pi will not migrate except through each product's append-only `MIGRATIONS`)
+- The `runs` table schema in `script_db.py`, or the `stocks.db` schema (existing `.db` files on the Pi will not migrate except through its append-only `MIGRATIONS`)
 - How the web engine starts scripts (subprocess through `run_script.py`), timeouts, or the lock files
 - Any systemd unit, timer, service name, or install path
 - Anything in `setup_initial.sh` or a `deploy/install_*.sh` (runs on the Pi with sudo)
@@ -94,6 +94,6 @@ Report these if relevant to the task; fix only when asked.
 ## Tools & Environment
 
 - **Python:** >=3.10, managed with `uv` (`uv sync`), venv at `.venv`
-- **Libraries in use:** fastapi, uvicorn (web UI, core); requests, dash, plotly (extra `grid`); pandas, yfinance (extra `stocks`); marimo, plotly (extra `notebooks`). Install on the Pi with `uv sync --locked --extra grid --extra stocks --extra notebooks`
+- **Libraries in use:** fastapi, uvicorn (web UI, core); pandas, yfinance, requests, dash, plotly (extra `stocks`); marimo, plotly (extra `notebooks`). Install on the Pi with `uv sync --locked --extra stocks --extra notebooks`
 - **Lint/format config:** ruff and black, line length 88 (dev extras)
 - **Docs:** plain markdown in `docs/`
