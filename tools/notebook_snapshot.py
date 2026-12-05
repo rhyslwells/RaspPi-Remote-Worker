@@ -5,6 +5,7 @@ One-off snapshot of every stocks marimo notebook as static HTML, for review.
     python tools/notebook_snapshot.py                   # scripts/marimo/html/<today>/ (gitignored) plus index.html
     python tools/notebook_snapshot.py --out D:/notes/stocks-snapshots     # another parent folder
     python tools/notebook_snapshot.py --only stocks_ledger stocks_suggestion
+    python tools/notebook_snapshot.py --symbol AAPL     # every notebook sees only that stock (a temporary copy)
 
 Each notebook runs headless against the stocks database in use (data/stocks.db, or STOCKS_DB), which is only
 read. The index lists every notebook; one that fails to run is marked FAILED with its error instead of leaving
@@ -17,8 +18,10 @@ import argparse
 import html
 import os
 import sqlite3
+import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -48,6 +51,35 @@ def data_counts(path: Path) -> dict | None:
         conn.close()
 
 
+def focus_copy(source: Path, symbol: str, folder: Path) -> Path:
+    """A copy of the database inside ``folder`` that holds only ``symbol`` (the original is only read), so every
+    notebook, including the "all stocks" ones, shows that stock. Tables without a symbol column are kept."""
+    target = folder / "stocks.db"
+    src = sqlite3.connect(f"file:{source.as_posix()}?mode=ro", uri=True)
+    dst = sqlite3.connect(target)
+    try:
+        src.backup(dst)
+    finally:
+        src.close()
+    try:
+        tables = {r[0] for r in dst.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        with dst:
+            if "forecast_evals" in tables:
+                dst.execute("DELETE FROM forecast_evals WHERE forecast_id IN (SELECT id FROM forecasts WHERE symbol != ?)", (symbol,))
+            if "paper_trades" in tables:
+                dst.execute("DELETE FROM paper_trades WHERE forecast_id IN (SELECT id FROM forecasts WHERE symbol != ?)", (symbol,))
+            for table in ("suggestions", "forecasts", "bars_1d", "bars_1h", "bars_5m", "champions", "champion_history"):
+                if table in tables:
+                    dst.execute(f"DELETE FROM {table} WHERE symbol != ?", (symbol,))
+            if "model_params" in tables:
+                dst.execute("DELETE FROM model_params WHERE symbol NOT IN (?, 'ALL')", (symbol,))
+            if "symbols" in tables:
+                dst.execute("DELETE FROM symbols WHERE yahoo != ?", (symbol,))
+    finally:
+        dst.close()
+    return target
+
+
 def export(name: str, out_dir: Path) -> str | None:
     """Run one notebook and write <out_dir>/<name>.html. Returns None on success, else the error text."""
     target = out_dir / f"{name}.html"
@@ -60,7 +92,7 @@ def export(name: str, out_dir: Path) -> str | None:
     return None
 
 
-def write_index(out_dir: Path, results: dict, counts: dict | None, stamp: str) -> None:
+def write_index(out_dir: Path, results: dict, counts: dict | None, stamp: str, symbol: str | None = None) -> None:
     items = []
     for name, error in results.items():
         label = html.escape(name.replace("stocks_", "").replace("_", " "))
@@ -76,7 +108,7 @@ def write_index(out_dir: Path, results: dict, counts: dict | None, stamp: str) -
         "<style>body{font:16px system-ui;max-width:40rem;margin:2rem auto;padding:0 1rem}li{margin:.4rem 0}"
         "pre{white-space:pre-wrap;font-size:12px}</style>\n"
         f"<h1>Stocks notebooks, snapshot {stamp}</h1>\n"
-        f"<p>Static snapshots (widgets do not respond). Database {html.escape(db_path().name)}. Rows: "
+        f"<p>Static snapshots (widgets do not respond). {'Only ' + html.escape(symbol) + ' (a copy of the database filtered to that stock). ' if symbol else ''}Rows: "
         f"{html.escape(data)}.</p>\n<ul>\n" + "\n".join(items) + "\n</ul>\n", encoding="utf-8")
 
 
@@ -84,18 +116,25 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Export the stocks notebooks to static HTML")
     p.add_argument("--out", type=Path, default=NOTEBOOKS / "html", help="parent folder; a dated folder is made in it")
     p.add_argument("--only", nargs="+", help="notebook names (no .py) instead of every stocks_* notebook")
+    p.add_argument("--symbol", help="Yahoo symbol (e.g. AAPL, SHEL.L): show only this stock in every notebook")
     args = p.parse_args(argv)
     names = args.only or sorted(f.stem for f in NOTEBOOKS.glob("stocks_*.py"))
     stamp = date.today().isoformat()
     out_dir = args.out / stamp
     out_dir.mkdir(parents=True, exist_ok=True)
+    scratch = None
+    if args.symbol:
+        scratch = Path(tempfile.mkdtemp(prefix="notebook-snapshot-"))
+        os.environ["STOCKS_DB"] = str(focus_copy(db_path(), args.symbol, scratch))
     counts = data_counts(db_path())
     print(f"snapshot to {out_dir}; database {db_path().name}: {counts if counts is not None else 'none'}")
     results = {}
     for name in names:
         results[name] = export(name, out_dir)
         print(f"  {'ok    ' if results[name] is None else 'FAILED'} {name}" + (f": {results[name][-200:]}" if results[name] else ""))
-    write_index(out_dir, results, counts, stamp)
+    if scratch:
+        shutil.rmtree(scratch, ignore_errors=True)
+    write_index(out_dir, results, counts, stamp, args.symbol)
     failed = [n for n, e in results.items() if e]
     print(f"{len(names) - len(failed)} of {len(names)} exported; index: {out_dir / 'index.html'}")
     return 1 if failed else 0
