@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.30.0 - 2026-12-05
+
+Stocks phone notifications (ntfy; setup is in 0.29.0). **New systemd units: re-run `install_stocks` once** (`pi_sync` action `install_stocks`). No schema or dependency change.
+
+- **Job notifications:** `forecast.py` sends "Forecast run finished" (issued, scored, assignments changed), "AutoGluon model trained" (only when it fitted something), "Backtest finished" / "AutoGluon backtest finished", or "Stocks <job> FAILED" (high priority). Best effort: a failed notification never changes a job's result.
+- **Suggestions digest:** `forecast.py notify [--symbol X]` sends, per stock, the assigned (champion) model's latest suggestion for 1, 2, 5, 10 and 21 trading days: Buy or Sell short with the expected move and profit on the GBP stake, or no trade / no champion yet / no forecast. `stocks-notify.timer` sends it Mon-Fri 09:00 UTC.
+- **`stocks_notify.py` (Stocks tab):** the same message on demand, for one stock chosen from a dropdown of the watchlist (new `options_from: "watchlist"` source) or all.
+- Tests never send notifications (`tests/conftest.py` blanks `NTFY_TOPIC`; an empty environment variable now beats `.env`).
+
 ## 0.29.0 - 2026-12-05
 
 Phone notifications through ntfy, first step. **No new dependency, schema or systemd change.**

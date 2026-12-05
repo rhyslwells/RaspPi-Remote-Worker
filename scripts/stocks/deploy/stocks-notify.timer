@@ -1,0 +1,12 @@
+[Unit]
+Description=Stocks suggestions to the phone, each weekday morning
+
+[Timer]
+# 09:00 UTC (the zone is written into the expression, so it does not follow the Pi's timezone).
+# The nightly update has finished long before; these are the latest forecasts it issued.
+OnCalendar=Mon..Fri *-*-* 09:00:00 UTC
+Persistent=false
+Unit=stocks-notify.service
+
+[Install]
+WantedBy=timers.target

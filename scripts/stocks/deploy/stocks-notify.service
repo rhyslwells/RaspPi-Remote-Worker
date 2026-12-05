@@ -1,0 +1,18 @@
+[Unit]
+Description=Stocks suggestions: send each stock's champion-model trade ideas to the phone (ntfy)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__REPO__
+# Reads data/stocks.db and sends one notification (NTFY_TOPIC from __REPO__/.env). Best effort:
+# a failure only means no notification.
+ExecStart=__REPO__/.venv/bin/python3 scripts/stocks/forecast.py notify
+TimeoutStartSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=__REPO__/data __REPO__/logs

@@ -19,7 +19,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 RUN_USER="$(id -un)"
 UNIT_DIR=/etc/systemd/system
-TIMERS="stocks-nightly stocks-backup stocks-prune"
+TIMERS="stocks-nightly stocks-backup stocks-prune stocks-notify"
 OLD_TIMERS="stocks-fetch stocks-forecast"  # replaced by stocks-nightly in 0.22.0
 
 if [ "$EUID" -eq 0 ]; then
@@ -33,7 +33,7 @@ if [ "$1" = "--uninstall" ]; then
         sudo systemctl disable --now "$t.timer" 2>/dev/null || true
         sudo rm -f "$UNIT_DIR/$t.timer"
     done
-    sudo rm -f "$UNIT_DIR/stocks-collector@.service" "$UNIT_DIR/stocks-nightly.service" "$UNIT_DIR/stocks-forecast.service"
+    sudo rm -f "$UNIT_DIR/stocks-collector@.service" "$UNIT_DIR/stocks-nightly.service" "$UNIT_DIR/stocks-notify.service" "$UNIT_DIR/stocks-forecast.service"
     sudo systemctl daemon-reload
     echo -e "${GREEN}Removed. data/stocks.db and logs are left in place.${NC}"
     exit 0
@@ -87,6 +87,7 @@ sudo rm -f "$UNIT_DIR/stocks-forecast.service"
 
 render "stocks-collector@.service" | sudo tee "$UNIT_DIR/stocks-collector@.service" > /dev/null
 render "stocks-nightly.service" | sudo tee "$UNIT_DIR/stocks-nightly.service" > /dev/null
+render "stocks-notify.service" | sudo tee "$UNIT_DIR/stocks-notify.service" > /dev/null
 for t in $TIMERS; do
     render "$t.timer" | sudo tee "$UNIT_DIR/$t.timer" > /dev/null
 done

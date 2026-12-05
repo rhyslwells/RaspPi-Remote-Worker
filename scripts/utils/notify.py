@@ -19,9 +19,8 @@ DEFAULT_SERVER = "https://ntfy.sh"
 
 def _setting(name: str) -> Optional[str]:
     """An environment variable, else a NAME=value line in the repo's .env."""
-    value = os.environ.get(name)
-    if value:
-        return value.strip()
+    if name in os.environ:  # authoritative, even when empty (tests set it empty to disable)
+        return os.environ[name].strip() or None
     try:
         for line in (REPO_ROOT / ".env").read_text(encoding="utf-8").splitlines():
             key, sep, rest = line.partition("=")

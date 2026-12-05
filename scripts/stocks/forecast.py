@@ -9,6 +9,7 @@ Daily forecaster and evaluator for the stocks dashboard.
     python scripts/stocks/forecast.py ag-run                                 # the AutoGluon model (extra `autogluon`)
     python scripts/stocks/forecast.py wipe --yes                             # delete every forecast, score, ledger row and champion
     python scripts/stocks/forecast.py status                                 # is every model writing? (read-only)
+    python scripts/stocks/forecast.py notify [--symbol AAPL]                 # phone notification of the champion models' suggestions
 
 backtest issues forecasts on each of the last N trading days (each using only the closes up to its
 own date) and scores those whose target day has a bar: the out-of-sample record. run does the same
@@ -30,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from stocks.collector import config, db  # noqa: E402
 from stocks.collector.cli import select  # noqa: E402
 from stocks.forecaster import ag, engine, models, standing  # noqa: E402
+from utils.notify import notify  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -49,6 +51,8 @@ def main(argv=None) -> int:
     w = sub.add_parser("wipe", help="delete all forecasts, scores, paper trades and champions (bars are kept)")
     w.add_argument("--yes", action="store_true", help="required: this cannot be undone")
     sub.add_parser("status", help="is every model writing forecasts, scores and ledger rows? (read-only)")
+    n = sub.add_parser("notify", help="send the champion models' latest suggestions to the phone (ntfy)")
+    n.add_argument("--symbol", help="one ticker or Yahoo symbol; without it every stock")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -56,6 +60,8 @@ def main(argv=None) -> int:
         return status()
     if args.job == "wipe":
         return wipe(args.yes)
+    if args.job == "notify":
+        return notify_suggestions(args.symbol)
 
     if args.job.startswith("ag-") and not ag.available():
         print(f"{args.job}: skipped, AutoGluon is not installed (pi_sync action install_autogluon, "
@@ -91,15 +97,45 @@ def main(argv=None) -> int:
     finally:
         conn.close()
     if error:
+        _notify_job(args.job, False, error, out)
         return 1
-    print(f"{args.job}: issued {out['issued']}, scored {out['scored']}, cleared {out['cleared']}"
-          + f", model assignments changed {out['champions']['changed']} (now {out['champions']['assigned']})"
-          + (f", paper trades recorded {out['ledger']}" if args.job == "run" else "")
-          + (f", AutoGluon fits {out['fits']}" + (f" ({out['failed_fits']} failed)" if out["failed_fits"] else "")
-             if "fits" in out else "")
-          + (f", too little history for {', '.join(out['short_history'])}" if out["short_history"] else "")
-          + (f", STALE (not forecast): {', '.join(out['stale'])}" if out["stale"] else ""))
+    summary = (f"{args.job}: issued {out['issued']}, scored {out['scored']}, cleared {out['cleared']}"
+               + f", model assignments changed {out['champions']['changed']} (now {out['champions']['assigned']})"
+               + (f", paper trades recorded {out['ledger']}" if args.job == "run" else "")
+               + (f", AutoGluon fits {out['fits']}" + (f" ({out['failed_fits']} failed)" if out["failed_fits"] else "")
+                  if "fits" in out else "")
+               + (f", too little history for {', '.join(out['short_history'])}" if out["short_history"] else "")
+               + (f", STALE (not forecast): {', '.join(out['stale'])}" if out["stale"] else ""))
+    print(summary)
+    _notify_job(args.job, True, summary, out)
     return 0
+
+
+_DONE_TITLES = {"run": "Forecast run finished", "backtest": "Backtest finished",
+                "ag-run": "AutoGluon model trained", "ag-backtest": "AutoGluon backtest finished"}
+
+
+def _notify_job(job: str, ok: bool, text: str, out: dict) -> None:
+    """Tell the phone a job finished or failed (best effort: a failed notification changes nothing).
+    ag-run is quiet when it fitted nothing (nothing new to train on)."""
+    if ok and job == "ag-run" and not out.get("fits"):
+        return
+    title = _DONE_TITLES[job] if ok else f"Stocks {job} FAILED"
+    notify(title, text, priority=3 if ok else 4, tags="chart_with_upwards_trend" if ok else "warning")
+
+
+def notify_suggestions(symbol=None) -> int:
+    """Send the assigned (champion) models' latest suggestions for one stock or all of them."""
+    from stocks import digest
+
+    try:
+        title, message, _ = digest.build(symbol)
+    except ValueError as exc:
+        print(f"notify failed: {exc}")
+        return 1
+    sent, reason = notify(title, message, tags="moneybag")
+    print(f"notify: {'sent' if sent else 'NOT sent'} ({reason})\n{message}")
+    return 0 if sent else 1
 
 
 WIPE_TABLES = ("forecast_evals", "paper_trades", "champion_history", "champions", "forecasts")  # children first

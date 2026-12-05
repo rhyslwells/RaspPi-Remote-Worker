@@ -40,8 +40,18 @@ def _database_names() -> List[str]:
     return sorted(p.stem for p in DATA_DIR.glob("*.db"))
 
 
+def _watchlist_symbols() -> List[str]:
+    """Yahoo symbols of the stocks watchlist (for a stock dropdown); empty if stocks is not installed."""
+    try:
+        from stocks.collector import config as stocks_config
+
+        return [e["yahoo"] for e in stocks_config.watchlist()]
+    except Exception:  # the stocks extra or package is missing
+        return []
+
+
 # Lists a choice field can ask for with "options_from", for options that change at runtime.
-OPTION_SOURCES = {"databases": _database_names}
+OPTION_SOURCES = {"databases": _database_names, "watchlist": _watchlist_symbols}
 
 
 def field_options(spec: Dict[str, Any]) -> List[str]:

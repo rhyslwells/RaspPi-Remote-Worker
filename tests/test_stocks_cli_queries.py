@@ -165,6 +165,29 @@ def test_suggestions_use_each_stocks_assigned_model_and_list_the_rest(stocks_db)
     assert sorted(t["sym"]["ticker"] for t in picked["trades"]) == ["AAPL", "MSFT"]
 
 
+def test_notify_text_lists_each_hold_length_for_the_champion_model(stocks_db, monkeypatch):
+    from stocks import digest
+
+    with stocks_db:
+        for yahoo in ("AAPL", "MSFT"):
+            stocks_db.execute("INSERT INTO symbols VALUES (?, ?, 'NASDAQ', 'USD', 'America/New_York')", (yahoo, yahoo))
+        stamp = datetime.now(timezone.utc).strftime(FMT)
+        stocks_db.execute("INSERT INTO champions VALUES ('AAPL', '1d', 5, 'drift_60', ?, ?, 0.01, 40)", (stamp, stamp))
+    _upcoming(stocks_db, "AAPL", "drift_60", 102.0)
+    title, message, n = digest.build("AAPL")
+    assert title == "AAPL suggestions" and n == 1
+    assert "AAPL (drift_60)" in message and "5d: Buy +2.0%" in message and "1d: no champion yet" in message
+    assert "MSFT" not in message
+    assert digest.build()[2] == 1
+    with pytest.raises(ValueError):
+        digest.build("NOPE")
+
+    sent = []
+    monkeypatch.setattr(forecast, "notify", lambda title, message, **kw: sent.append((title, message)) or (True, "HTTP 200"))
+    assert forecast.main(["notify", "--symbol", "AAPL"]) == 0 and sent[0][0] == "AAPL suggestions"
+    assert forecast.main(["notify", "--symbol", "NOPE"]) == 1 and len(sent) == 1
+
+
 # --- pure helpers ------------------------------------------------------------------------------------
 
 

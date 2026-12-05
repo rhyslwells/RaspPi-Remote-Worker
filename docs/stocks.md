@@ -15,7 +15,7 @@ flowchart LR
     D --> W[dashboard:<br/>Suggestions, Decide, What if,<br/>Models, Ledger, Status]
 ```
 
-One unit does the night's work: `stocks-nightly.timer` (Mon-Fri 22:15 UK, `Persistent=true`, so a night the Pi was off runs at the next boot) starts `stocks-nightly.service`, which runs `collect.py fetch` (daily bars, GBP rates, then hourly bars; the hourly part is best effort), then `forecast.py ag-run` (best effort; prints "skipped" without the `autogluon` extra), then `forecast.py run`. A failed fetch stops the forecast. Both steps fill in every day missed. Other timers: `stocks-backup` Sundays 04:00 (newest 4 copies kept) and `stocks-prune` Sundays 04:30.
+One unit does the night's work: `stocks-nightly.timer` (Mon-Fri 22:15 UK, `Persistent=true`, so a night the Pi was off runs at the next boot) starts `stocks-nightly.service`, which runs `collect.py fetch` (daily bars, GBP rates, then hourly bars; the hourly part is best effort), then `forecast.py ag-run` (best effort; prints "skipped" without the `autogluon` extra), then `forecast.py run`. A failed fetch stops the forecast. Both steps fill in every day missed. `stocks-notify.timer` (Mon-Fri 09:00 UTC, the zone is in the unit so it ignores the Pi's timezone) sends the phone notification described under Notifications below. Other timers: `stocks-backup` Sundays 04:00 (newest 4 copies kept) and `stocks-prune` Sundays 04:30.
 
 Every step can also be run by hand, from the control panel's Stocks tab (`stocks_collect`, `stocks_forecast`, or `stocks_update` for fetch then run) or from a shell (see [Commands](#commands)).
 
@@ -118,6 +118,7 @@ bash scripts/stocks/deploy/install_stocks_dashboard.sh
 
 - **Dashboard service:** `stocks-dashboard.service` (gunicorn, one worker, `127.0.0.1:8052`, read-only on `stocks.db`), published to the tailnet only with `tailscale serve --https=8052`; the control panel's "Open dashboard" button points at it. Needs Tailscale set up (`install_web.sh`). Never use `tailscale funnel`: it shows trade ideas. `--uninstall` removes it.
 - **AutoGluon (optional, one model, `ag_direct`; about 2 GB with torch):** `pi_sync` action `install_autogluon`. After that `git_pull_update` and `pi_sync` dependencies keep it. Fit time and peak memory on the Pi are not yet measured: watch the first nights.
+- **Notifications (ntfy):** setup is under `notify_test` in [scripts.md](scripts.md). `forecast.py` notifies when `run`, `ag-run` (only if it fitted), a backtest finishes or any job fails. `forecast.py notify [--symbol X]` and the `stocks_notify` card send each stock's champion-model suggestion for 1, 2, 5, 10 and 21 days (`stocks/digest.py` formats what the Suggestions page shows); `stocks-notify.timer` sends it for every stock at 09:00 UTC on weekdays. Needs `install_stocks` re-run once to add the timer.
 - **Logs:** `journalctl -u stocks-nightly`, `logs/stocks_collector.log`, `logs/stocks-dashboard.log`.
 
 ## Limits
