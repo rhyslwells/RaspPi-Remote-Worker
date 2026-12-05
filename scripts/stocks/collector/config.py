@@ -77,7 +77,7 @@ CATCHUP_MAX_DAYS = 30     # a forecast run fills in at most this many trading da
 # model name -> the name stored in forecasts. Only names listed here are written (its WeightedEnsemble and
 # the recursive model are not).
 AG_MODEL_NAMES = {"DirectTabular": "ag_direct"}
-AG_HYPERPARAMETERS = {"DirectTabular": {}}
+AG_HYPERPARAMETERS = {"DirectTabular": {"differences": [1]}}  # model daily changes, not price levels (levels were biased)
 AG_REFIT_DAYS = 21        # walk-forward: refit every this many issue dates (about a month)
 AG_TRAIN_DAYS = 750       # business days of history each fit sees (about three years)
 AG_CONTEXT_DAYS = 300     # business days of history each forecast is made from

@@ -7,7 +7,10 @@ Walk-forward: the issue dates are split into blocks of AG_REFIT_DAYS. For each b
 fitted only on bars up to the block's first date, then it forecasts every (stock, date) in the block
 from the bars up to that date. A live run is one block of the days since the last AutoGluon run.
 Nothing is kept: each predictor lives in a temporary folder deleted after its block (store forecasts,
-not models). Unlike the other models, the q10 to q90 band is AutoGluon's own quantile forecast.
+not models. The model sees daily price changes (``differences=[1]`` in AG_HYPERPARAMETERS) and AutoGluon rebuilds the price: fitted on raw prices it forecast a pull back to the context window's average, up to 8% below the close
+in a rising market. Its median is the forecast; the q10 to q90 band is the shared volatility band around that median, like every
+other model's. AutoGluon's own quantiles are not used: after differencing they are summed step by step, which makes the band grow
+in proportion to the hold instead of its square root (it held 94 to 100% of outcomes at 5 to 21 days).
 """
 
 import logging
@@ -19,7 +22,7 @@ from datetime import date, datetime, timezone
 import pandas as pd
 
 from stocks.collector import config
-from stocks.forecaster import engine, models
+from stocks.forecaster import engine, features, models
 
 logger = logging.getLogger(__name__)
 QUANTILES = [0.1, 0.5, 0.9]
@@ -53,12 +56,6 @@ def business_days(bars: pd.DataFrame) -> pd.DataFrame:
     return s.rename_axis("timestamp").reset_index()
 
 
-def _p_up(median: float, q10: float, q90: float, last_close: float) -> float:
-    """Chance the price ends above the last close, reading the band as a normal distribution."""
-    sd = (q90 - q10) / (2 * engine.Z90)
-    return engine.phi((median - last_close) / sd) if sd > 0 else 0.5
-
-
 def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: dict[str, pd.DataFrame]) -> dict:
     """Issue AutoGluon forecasts for each symbol on each of its ``dates`` (trading days present in its bars),
     refitting every AG_REFIT_DAYS dates on data up to the block's first date only. Returns counts."""
@@ -68,6 +65,7 @@ def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: d
     by_symbol = {e["yahoo"]: e for e in entries}
     series = {s: business_days(b) for s, b in bars.items()}
     row_of = {s: dict(zip(b["date"], range(len(b)), strict=True)) for s, b in bars.items()}
+    ewma = {s: features.ewma_rv(b["rv"]) for s, b in bars.items()}  # the volatility behind every model's band
     all_dates = sorted({d for ds in dates.values() for d in ds})
     horizon = max(config.DAILY_HORIZONS)
     out = {"issued": 0, "fits": 0, "failed_fits": 0}
@@ -103,19 +101,23 @@ def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: d
                 name = config.AG_MODEL_NAMES.get(fitted)
                 if not name:
                     continue
-                version = f"ag{ag_version}-{fitted}-fit{block[0]}"
+                version = f"ag{ag_version}-{fitted}-diff-fit{block[0]}"
                 pred = predictor.predict(context, model=fitted)
                 for item, frame in pred.groupby(level="item_id"):
                     s, d = str(item).split("|")
                     i, entry = row_of[s][d], by_symbol[s]
-                    last_close = float(bars[s]["close"].iloc[i])
+                    closes = bars[s]["close"].to_numpy()[: i + 1]
+                    last_close = float(closes[-1])
                     for h in config.DAILY_HORIZONS:
-                        q10, median, q90 = (float(frame[str(q)].iloc[h - 1]) for q in QUANTILES)
-                        if not all(map(math.isfinite, (q10, median, q90))):
+                        median = float(frame["0.5"].iloc[h - 1])
+                        if not math.isfinite(median):
                             continue
-                        out["issued"] += engine.insert_forecast(conn, entry, bars[s], i, h, name, version,
-                                                                median, q10, q90,
-                                                                _p_up(median, q10, q90, last_close))
+                        sig = models.sigma(closes, h, float(ewma[s][i]))
+                        ret = median / last_close - 1
+                        out["issued"] += engine.insert_forecast(
+                            conn, entry, bars[s], i, h, name, version, median,
+                            last_close * (1 + ret - engine.Z90 * sig), last_close * (1 + ret + engine.Z90 * sig),
+                            engine.phi(ret / sig) if sig else 0.5)
             conn.commit()
         except Exception as exc:  # noqa: BLE001 - one failed fit skips its block, not the whole run
             out["failed_fits"] += 1

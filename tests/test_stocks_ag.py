@@ -16,12 +16,6 @@ def test_business_days_fill_holidays_with_the_previous_close():
     assert out["target"].tolist() == [10.0, 11.0, 11.0, 12.0]
 
 
-def test_chance_of_a_rise_reads_the_band_as_normal():
-    assert ag._p_up(100, 90, 110, 100) == pytest.approx(0.5)
-    assert ag._p_up(110, 100, 120, 100) > 0.9  # the whole band is above the last close
-    assert ag._p_up(100, 100, 100, 99) == 0.5  # no spread: no opinion
-
-
 def test_ag_jobs_skip_cleanly_without_autogluon(monkeypatch, capsys):
     monkeypatch.setattr(ag, "available", lambda: False)
     assert forecast.main(["ag-run"]) == 0  # the nightly unit must carry on

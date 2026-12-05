@@ -141,7 +141,7 @@ The one AutoGluon model, `ag_direct`, is optional (extra `autogluon`, about 2 GB
 
 - **Machine-learned and global.** One LightGBM model learns from every stock at once, rather than one formula per stock. AutoGluon rescales each stock internally so a £30 and a $500 stock can share one model.
 - **Walk-forward refits.** A model is fitted every `AG_REFIT_DAYS` (21) issue dates, only on bars up to that date (the last `AG_TRAIN_DAYS`, 750 business days, about three years), and forecasts from the last `AG_CONTEXT_DAYS` (300). Each fit is capped at `AG_TIME_LIMIT_S` (300 s). The fitted model is thrown away afterwards; only its forecasts are kept.
-- **Own band.** The q10 to q90 band is AutoGluon's own quantile forecast, not the shared volatility band, so its in-band rate measures something the other models' cannot.
+- **Daily changes, shared band.** It models daily price changes (`differences=[1]`) and AutoGluon rebuilds the price. Fitted on raw prices it forecast a pull back to the context window's average (8% below the close in a rising market, with 99% of 21-day outcomes above its band). Its median is the forecast; the q10 to q90 band is the shared volatility band around that median, because after differencing AutoGluon's own quantiles are summed step by step and grow in proportion to the hold, not its square root.
 - **Hourly covariates.** Since 0.31.0 it also receives each day's realized volatility and late-session momentum (from the hourly bars) and forecasts only on days that have them.
 - **Business-day calendar.** A holiday repeats the previous close, which the model sees as a day with no move.
 - **Strengths:** can pick up patterns no fixed formula has, and shares what it learns across stocks.
