@@ -26,13 +26,13 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
             components.controls_panel("dc", [
                 components.ticker_select(), components.model_select(auto=True), components.horizon_select(),
                 html.Div(
-                    [html.Label("Stake (£)", className="small text-muted me-2 mb-0"),
+                    [html.Label("Stake (£)", htmlFor="dc-stake", id="dc-stake-label", className="small text-muted me-2 mb-0"),
                      dbc.Input(id="dc-stake", type="number", min=1, step=1, value=config.STAKE_GBP, debounce=True,
                                persistence=True, persistence_type="local", style={"width": "7rem"})],
                     className="ctl d-flex align-items-center mb-2 ms-md-4",
                 ),
                 html.Div(
-                    [html.Label("Trend window", className="small text-muted me-2 mb-0"),
+                    [html.Label("Trend window", htmlFor="dc-trend", id="dc-trend-label", className="small text-muted me-2 mb-0"),
                      dcc.Dropdown(id="dc-trend", options=[{"label": name, "value": d} for name, d in TRENDS],
                                   value=90, clearable=False, persistence=True, persistence_type="local",
                                   className="control-box")],
@@ -121,7 +121,7 @@ def _trend_section(sym: str, days: int, fc=None):
     up = t["change"] >= 0
     tiles = [
         components.tile(f"Change over {t['n']} sessions", f"{t['change'] * 100:+.1f}%",
-                        f"{t['first']:,.2f} to {t['last']:,.2f}", "var(--bs-success)" if up else "var(--bs-danger)"),
+                        f"{t['first']:,.2f} to {t['last']:,.2f}", "var(--bs-success-text-emphasis)" if up else "var(--bs-danger-text-emphasis)"),
         components.tile("Fitted trend", f"{t['trend_per_day'] * 100:+.2f}% / session",
                         f"about {((1 + t['trend_per_day']) ** 21 - 1) * 100:+.1f}% a month if it persisted"),
         components.tile("Where in the range", components.pct(t["range_pos"], 0),
@@ -139,7 +139,11 @@ def _trend_section(sym: str, days: int, fc=None):
                             "at the target date; the bar is its 10th to 90th percentile range." if fc is not None else ""),
                         "About this section"),
         dbc.Row(tiles),
-        dcc.Graph(figure=fig, config={"displayModeBar": False}),
+        components.chart(fig, f"Daily closing price for {info['ticker']} over the last {days} days: "
+                              f"{t['change'] * 100:+.1f}% from {t['first']:,.2f} to {t['last']:,.2f}, with a 5-day "
+                              "average and a fitted trend line."
+                              + (f" The forecast runs from {fc['last_close']:,.2f} to {fc['pred_close']:,.2f}."
+                                 if fc is not None else "")),
     ]
 
 
@@ -172,7 +176,7 @@ def _trade_plan(fc, stake, info, horizon):
                                ("If it goes", f"Price at {when_out}", "Move", f"Profit on £{stake:g}")]))
     body = html.Tbody([
         html.Tr([html.Td(r["case"]), html.Td(queries.price_text(r["price"], cur, day)), html.Td(f"{r['move'] * 100:+.2f}%"),
-                 html.Td(components.money(r["pnl"]), className="text-success" if r["pnl"] > 0 else "text-danger")])
+                 html.Td(components.money(r["pnl"]), className="text-success-emphasis" if r["pnl"] > 0 else "text-danger-emphasis")])
         for r in rows
     ])
     steps = dbc.Row([
@@ -205,7 +209,7 @@ def _history_table(rows):
             actual = f"{r['actual_close']:,.2f}"
             result = ("no trade" if r["status"] == "no_trade"
                       else html.Span("hit" if r["direction_hit"] else "miss",
-                                     className="text-success" if r["direction_hit"] else "text-danger"))
+                                     className="text-success-emphasis" if r["direction_hit"] else "text-danger-emphasis"))
             pnl = components.money(r["pnl_gbp"]) if r["pnl_gbp"] is not None else ""
         band = f"{r['q10']:,.2f} to {r['q90']:,.2f}" if r["q10"] is not None else ""
         cards.append(dbc.Card(dbc.CardBody([
@@ -215,8 +219,8 @@ def _history_table(rows):
                       html.Span(f" predicted {r['pred_close']:,.2f}"
                                 + ("" if actual == "pending" else f", actual {actual}"))]),
             html.Div(f"band {band}", className="small text-muted") if band else None,
-            html.Div(pnl, className="fw-bold " + ("text-success" if r.get("pnl_gbp") and r["pnl_gbp"] > 0
-                                                  else "text-danger")) if pnl else None,
+            html.Div(pnl, className="fw-bold " + ("text-success-emphasis" if r.get("pnl_gbp") and r["pnl_gbp"] > 0
+                                                  else "text-danger-emphasis")) if pnl else None,
         ], className="py-2"), className="mb-2 fc-card"))
         body.append(html.Tr([html.Td(r["issued_at"].replace("T", " ")[:16]), html.Td(r["direction"]),
                              html.Td(f"{r['pred_close']:,.2f}"), html.Td(band), html.Td(actual),
@@ -285,7 +289,10 @@ def body(sym, model, horizon, stake, trend_days, _marker):
             "price when the forecast was issued to the model's median at the target time; the bar is "
             "the model's 10th to 90th percentile range. A wide band means the model is unsure."
         ),
-        dash.dcc.Graph(figure=_chart(sym, fc), config={"displayModeBar": False}),
+        components.chart(_chart(sym, fc), f"{info['ticker']} price over the last three sessions"
+                         + (f", with a {fc['direction']} forecast from {fc['last_close']:,.2f} to {fc['pred_close']:,.2f}"
+                            + (f", range {fc['q10']:,.2f} to {fc['q90']:,.2f}" if fc["q10"] is not None
+                               and fc["q90"] is not None else "") if fc else "") + "."),
     ]
     return html.Div(
         [

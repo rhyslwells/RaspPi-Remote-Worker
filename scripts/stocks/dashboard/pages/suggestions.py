@@ -14,7 +14,7 @@ CONFIDENCE = [("Any confidence", 0), ("55% or more", 0.55), ("60% or more", 0.6)
 
 
 def _control(label, child):
-    return html.Div([html.Label(label, className="small text-muted me-2 mb-0"), child],
+    return html.Div([html.Label(label, htmlFor=child.id, id=f"{child.id}-label", className="small text-muted me-2 mb-0"), child],
                     className="ctl d-flex align-items-center mb-2 me-md-4")
 
 
@@ -124,10 +124,9 @@ def body(horizon, stake, min_conf, _marker):
         cards.append(dbc.Card(dbc.CardBody([
             html.Div([html.Span([html.Strong(sym["ticker"]),
                                  html.Span(f" {sym['exchange']}", className="text-muted small ms-1"),
-                                 dbc.Badge(_side(idea), color="success" if idea["sign"] == 1 else "danger",
-                                           className="ms-2")]),
+                                 dbc.Badge(_side(idea), color="secondary", className="ms-2")]),
                       html.Span(components.money(exp), className="fc-big "
-                                + ("text-success" if (exp or 0) > 0 else "text-danger"))], className="fc-head"),
+                                + ("text-success-emphasis" if (exp or 0) > 0 else "text-danger-emphasis"))], className="fc-head"),
             html.Div([
                 html.Div(f"{idea['action']} at {entry}"),
                 html.Div(f"{'Sell' if idea['sign'] == 1 else 'Buy back'} by "
@@ -139,18 +138,18 @@ def body(horizon, stake, min_conf, _marker):
             ], className="fc-lines"),
             html.Div([dbc.Badge(evidence, color=v["colour"]),
                       dcc.Link("Details ›", href=f"/decide?symbol={sym['yahoo']}&horizon={horizon}",
-                               className="small")], className="fc-foot"),
+                               className="small fc-link")], className="fc-foot"),
         ]), className="mb-2 fc-card"))
         body_rows.append(html.Tr([
             html.Td(str(i)),
             html.Td([html.Strong(sym["ticker"]), html.Span(f" {sym['exchange']}", className="text-muted small")]),
             html.Td(fc["model"]),
-            html.Td(dbc.Badge(_side(idea), color="success" if idea["sign"] == 1 else "danger")),
+            html.Td(dbc.Badge(_side(idea), color="secondary")),
             html.Td(entry),
             html.Td(_when(queries.to_local(fc["target_ts"], sym["tz"]), daily)),
             html.Td(components.pct(idea["p_win"], 0)),
             html.Td(f"{move:+.2f}%"),
-            html.Td(components.money(exp), className="text-success" if (exp or 0) > 0 else "text-danger"),
+            html.Td(components.money(exp), className="text-success-emphasis" if (exp or 0) > 0 else "text-danger-emphasis"),
             html.Td(f"{components.money(cases[2]['pnl'])} to {components.money(cases[0]['pnl'])}"
                     if len(cases) == 3 else ""),
             html.Td(dbc.Badge(evidence, color=v["colour"])),

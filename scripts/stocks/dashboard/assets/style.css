@@ -1,6 +1,6 @@
 body { background: #f6f7f9; }
 [data-bs-theme="dark"] body { background: #14161a; }
-.tile-label { font-size: 0.75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.tile-label { font-size: 0.75rem; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
 .tile-value { font-size: clamp(1.15rem, 1.5vw, 1.6rem); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .tile-sub { font-size: 0.78rem; color: var(--bs-secondary-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .footer { font-size: 0.75rem; color: var(--bs-secondary-color); padding: 1.5rem 0; }
@@ -89,9 +89,9 @@ body { background: #f6f7f9; }
   .tile-value { white-space: normal; word-break: break-word; }
   /* smaller summary boxes */
   .card-body { padding: 0.5rem 0.65rem; }
-  .tile-label { font-size: 0.66rem; }
+  .tile-label { font-size: 0.75rem; }
   .tile-value { font-size: 1.05rem; }
-  .tile-sub { font-size: 0.7rem; }
+  .tile-sub { font-size: 0.75rem; }
   h4, .alert-heading { font-size: 1.15rem; }
   .table { font-size: 0.85rem; }
   .js-plotly-plot, .dash-graph { max-width: 100%; }
@@ -115,3 +115,28 @@ body { background: #f6f7f9; }
   .navbar .navbar-nav .nav-link { padding: 0.35rem 0.75rem; border: 1px solid var(--bs-border-color); border-radius: 1rem; }
   .navbar .navbar-nav .nav-link.active { background: var(--bs-primary); color: #fff; border-color: var(--bs-primary); }
 }
+
+/* Contrast (WCAG 1.4.3). Flatly's pale status hues fail 4.5:1 as text on white, so: darker badge fills
+   under white text (5.2 to 5.6:1), dark text on the orange warning badge (7.0:1), and a darker link colour
+   in light mode (5.2:1; hover 7.7:1). Dark mode keeps Flatly's own link colours (4.5:1 or better). */
+.badge.bg-success { background-color: #0f7b63 !important; }
+.badge.bg-danger { background-color: #c0392b !important; }
+.badge.bg-secondary { background-color: #5c6b6d !important; }
+.badge.bg-warning { color: #212529 !important; }
+:root, [data-bs-theme="light"] {
+  --bs-link-color: #0f7b63; --bs-link-color-rgb: 15, 123, 99;
+  --bs-link-hover-color: #0a5e4c; --bs-link-hover-color-rgb: 10, 94, 76;
+}
+[data-bs-theme="dark"] {
+  --bs-link-color: #808b96; --bs-link-color-rgb: 128, 139, 150;
+  --bs-link-hover-color: #99a2ab; --bs-link-hover-color-rgb: 153, 162, 171;
+}
+
+/* Numbers that refresh or line up in columns keep one digit width, so nothing shifts. */
+td, .tile-value, .fc-big { font-variant-numeric: tabular-nums; }
+
+/* The "Details" link on a phone card: a full-height tap target (44px), not a 21px line of text. */
+.fc-card .fc-foot a.fc-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.25rem; }
+
+/* A table wider than the screen scrolls sideways; assets/a11y.js adds .has-more while there is more to the right. */
+.table-responsive.has-more { border-inline-end: 3px solid var(--bs-link-color); }

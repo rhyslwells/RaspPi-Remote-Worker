@@ -2,6 +2,16 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.24.3 - 2026-12-05
+
+Stocks dashboard accessibility fixes from an interface review. **No data, schema, timer or dependency change**; the dashboard needs a normal restart only.
+
+- **Contrast:** Flatly's pale status colours failed 4.5:1 as text. Profit and loss figures use Bootstrap's `text-success-emphasis` / `text-danger-emphasis`; badges get darker fills under white text (dark text on the orange warning badge); links use a darker green in light mode (`assets/style.css`). Measured against the Flatly 5.3.6 values, every pair is now 4.5:1 or better.
+- **Labels:** every selector and number box on Suggestions, Decide, What if, Models and Ledger is bound to its label (`htmlFor`). Dash 4 dropdowns name themselves from their value only, so `assets/a11y.js` adds the label to each dropdown's `aria-labelledby`.
+- **Landmarks:** the page content is in a `<main>` and a "Skip to content" link comes first, so keyboard users can pass the navbar.
+- **Medium findings from the same review:** Short is no longer a red badge (red now means loss only); the "Details ›" link on a phone card is a 44px tap target; phone tile text is at least 12px; digits are tabular; the chart "Now" label is `#5f7480` (4.89:1); the Decide and What-if tile values use the emphasis colours; every chart has a text description (visually hidden); the phone "Change choices" button reports `aria-expanded`/`aria-controls`; a table wider than the screen gets a coloured right edge while more lies to the right.
+- Checked in headless Chrome against a scratch database: all six pages render with no callback errors, and the label, `main` and `aria-labelledby` markup is as above. Not checked: light-mode rendering on a device, and a real screen reader.
+
 ## 0.24.2 - 2026-12-05
 
 Refactor of the stocks dashboard. **No behaviour, schema, timer or dependency change**; the dashboard needs a normal restart only.

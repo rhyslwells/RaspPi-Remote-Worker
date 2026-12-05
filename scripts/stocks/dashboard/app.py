@@ -84,8 +84,9 @@ def serve_layout():
             dcc.Store(id="latest"),
             dcc.Store(id="theme-applied"),
             dcc.Interval(id="tick", interval=60_000),
+            html.A("Skip to content", href="#main-content", className="visually-hidden-focusable d-inline-block p-2"),
             _navbar(),
-            dbc.Container(body, fluid=True),
+            html.Main(dbc.Container(body, fluid=True), id="main-content"),
         ]
     )
 

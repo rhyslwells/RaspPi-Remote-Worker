@@ -20,7 +20,7 @@ def _select(component_id: str, label: str, options, value, className="", persist
     empty = not options
     return html.Div(
         [
-            html.Label(label, className="small text-muted me-2 mb-0"),
+            html.Label(label, htmlFor=component_id, id=f"{component_id}-label", className="small text-muted me-2 mb-0"),
             dcc.Dropdown(
                 id=component_id, options=options, value=value, clearable=False, searchable=True,
                 persistence=False if empty else persistence, persistence_type="local",
@@ -40,7 +40,7 @@ def controls_panel(prefix: str, children, summary: str = "Change choices") -> ht
     return html.Div(
         [
             dbc.Button(summary, id=f"{prefix}-toggle", n_clicks=0, color="light",
-                       className="w-100 text-start border mb-2 d-md-none ctl-toggle"),
+                       className="w-100 text-start border mb-2 d-md-none ctl-toggle"),  # aria-expanded: assets/a11y.js
             dbc.Collapse(html.Div(children, className="d-flex flex-wrap align-items-center"),
                          id=f"{prefix}-collapse", is_open=False, className="ctl-panel"),
         ]
@@ -195,6 +195,12 @@ def style(fig: go.Figure, height: int = 380, ytitle: str = "") -> go.Figure:
     return fig
 
 
+def chart(fig: go.Figure, description: str) -> html.Div:
+    """A chart plus a plain-text description of what it shows, for people who cannot see the picture."""
+    return html.Div([dcc.Graph(figure=fig, config={"displayModeBar": False}),
+                     html.P(description, className="visually-hidden")])
+
+
 def now_line(fig: go.Figure, x, until=None) -> go.Figure:
     """
     Mark "now" on a time axis: a vertical line at ``x`` with the past to its left. When
@@ -207,7 +213,7 @@ def now_line(fig: go.Figure, x, until=None) -> go.Figure:
     fig.add_shape(type="line", x0=x, x1=x, y0=0, y1=1, xref="x", yref="paper",
                   line=dict(color="#78909c", width=1.5, dash="dash"))
     fig.add_annotation(x=x, y=1, xref="x", yref="paper", text="Now", showarrow=False, yanchor="bottom",
-                       font=dict(size=11, color="#78909c"))
+                       font=dict(size=11, color="#5f7480"))
     return fig
 
 

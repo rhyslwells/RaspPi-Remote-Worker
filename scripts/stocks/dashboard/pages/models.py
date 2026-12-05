@@ -3,7 +3,7 @@
 import dash
 import dash_bootstrap_components as dbc
 import plotly.graph_objects as go
-from dash import Input, Output, dcc, html
+from dash import Input, Output, html
 
 from stocks.collector import config
 from stocks.dashboard import components, queries
@@ -93,7 +93,9 @@ def body(horizon, model, _marker):
     return html.Div([
         callout,
         html.H5(f"Leaderboard, {queries.horizon_label(horizon)}, all stocks"),
-        dcc.Graph(figure=fig, config={"displayModeBar": False}),
+        components.chart(fig, "Net profit or loss per trade for each model, all stocks: "
+                         + "; ".join(f"{n} {components.money(v, 4)}" for n, v in zip(names, vals))
+                         + (f". The winner is {best}." if best else ".")),
         components.info(
             "Every model on the same forecast windows, best net P&L per trade first, over all stored history (the winner above is chosen from the recent window only). Rows with fewer than "
             f"{config.MIN_SAMPLE} scored forecasts are greyed and marked too few: a top rank there is usually luck. "

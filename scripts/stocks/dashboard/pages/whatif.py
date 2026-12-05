@@ -17,7 +17,7 @@ FRAMES = [("Last day", 1), ("Last 3 days", 3), ("Last week", 7), ("Last 2 weeks"
 
 
 def _control(label, child):
-    return html.Div([html.Label(label, className="small text-muted me-2 mb-0"), child],
+    return html.Div([html.Label(label, htmlFor=child.id, id=f"{child.id}-label", className="small text-muted me-2 mb-0"), child],
                     className="ctl d-flex align-items-center mb-2 me-4")
 
 
@@ -70,7 +70,7 @@ def body(sym, model, horizon, stake, frame, _marker):
         return components.empty(f"No scored forecasts for {model} in {label}. Try a longer time frame.")
 
     net, staked = sim["net"], sim["staked"]
-    colour = "var(--bs-success)" if net > 0 else "var(--bs-danger)" if net < 0 else ""
+    colour = "var(--bs-success-text-emphasis)" if net > 0 else "var(--bs-danger-text-emphasis)" if net < 0 else ""
     wins, n = sim["wins"], sim["n_trades"]
     tiles = [
         components.tile("Net result", components.money(net), f"after {config.COST_BPS / 100:g}% cost", colour),
@@ -106,7 +106,9 @@ def body(sym, model, horizon, stake, frame, _marker):
             dbc.Row(tiles),
             html.H5("Against the alternatives", className="mt-2"),
             dbc.Row(compare),
-            dcc.Graph(figure=fig, config={"displayModeBar": False}),
+            components.chart(fig, f"Cumulative net profit or loss over time for {where}: "
+                             + "; ".join(f"{name} ends at {components.money(series.iloc[-1])}"
+                                         for name, series in sim["curves"].items() if len(series)) + "."),
             components.info(
                 f"Replays {sim['n_scored']} scored forecasts with targets from {first} to {last} (UTC), each as a "
                 f"separate £{stake:,.0f} trade held to its target time, long or short as the model called it, "
