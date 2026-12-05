@@ -41,10 +41,11 @@ def available() -> bool:
 def business_days(bars: pd.DataFrame) -> pd.DataFrame:
     """One stock's closes on a Monday-to-Friday calendar (AutoGluon needs a regular frequency).
     A holiday repeats the previous close, which reads as a day with no move. When ``bars`` carries the hourly
-    features (``rv``, ``late_mom``) they ride along as covariates and the series starts at the first day
-    that has them, so the model learns from the same hourly history as the ridge models."""
-    cov = [c for c in ("rv", "late_mom") if c in bars.columns]
-    if cov:
+    features the series starts at the first day that has them, so the model learns from the same history as
+    the ridge models. Columns named in AG_COVARIATES (none by default) ride along: DirectTabular cannot use
+    past covariates, so hourly features do not reach the model."""
+    cov = [c for c in config.AG_COVARIATES if c in bars.columns]
+    if "rv" in bars.columns:
         first = bars["rv"].first_valid_index()
         if first is None:
             return pd.DataFrame({"timestamp": pd.to_datetime([]), "target": [], **{c: [] for c in cov}})

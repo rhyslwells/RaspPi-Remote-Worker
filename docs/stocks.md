@@ -2,7 +2,9 @@
 
 `scripts/stocks/` collects daily and hourly stock bars for a watchlist, forecasts them 1 to 21 trading days ahead (forecasts are daily; the hourly bars are model inputs), scores every forecast as a simulated trade, and shows the results on a phone-first Dash dashboard. It runs on systemd timers, separate from the web UI, jobs share `data/stocks.db` and nothing imports another job's code.
 
-It is about **holding for days, not day trading**, and it is an experiment, **not financial advice**: the question is whether any model beats doing nothing (naive) and simply buying (always-long) after costs. What each model does: [models.md](models.md). Explanations you can click through on real data: the stocks notebooks in [notebooks.md](notebooks.md).
+It is about **holding for days, not day trading**, and it is an experiment, **not financial advice**: the question is whether any model beats doing nothing (naive) and simply buying (always-long) after costs. 
+
+**The purpose of the application is that following its suggestions makes the most profit, and that each suggestion is confident in its capability. The main objective is to build models that provide champions for stocks.** For each stock and hold length (1, 2, 5, 10 and 21 trading days), a champion makes the most money after costs and is the most accurate forecast, ahead of every other model and the baselines (naive, seasonal_naive, always-long). Hourly bars are the inputs; forecasts are daily and nothing trades hourly. Today's rule is stricter on accuracy and uses profit as a gate (see [Which model is suggested](#which-model-is-suggested)). A stock with no champion gets naive's hold, which is a valid answer. What each model does: [models.md](models.md). Explanations you can click through on real data: the stocks notebooks in [notebooks.md](notebooks.md).
 
 ## How it runs
 
@@ -34,7 +36,7 @@ python scripts/stocks/collect.py backfill --symbol AAPL --interval 1h # one-off:
 python scripts/stocks/collect.py check --symbol AAPL      # audit stored bars (read-only)
 python scripts/stocks/forecast.py backtest --symbol AAPL MSFT --holdout-days 400 [--rebuild]
 python scripts/stocks/forecast.py run                     # closes since the last run, then score what matured
-python scripts/stocks/forecast.py ag-backtest --symbol AAPL --holdout-days 60   # the AutoGluon model (slow)
+python scripts/stocks/forecast.py ag-backtest --symbol AAPL --holdout-days 60   # the AutoGluon model (slow); use 400 to judge it against the others (20 fits, about 75 s for 10 stocks locally)
 python scripts/stocks/forecast.py replay [--symbol AAPL] [--window-days 600]   # rebuild the walk-forward suggestions
 python scripts/stocks/forecast.py wipe --yes              # delete all forecasts, scores, ledger rows and champions (bars kept, no backup)
 python scripts/stocks/forecast.py status                  # is every model writing? (read-only)
@@ -67,7 +69,7 @@ History is loaded once per ticker with `backfill`; after that `fetch` asks only 
 
 ## Forecasts and scoring
 
-- **Models** are in `forecaster/models.py` (baselines, the two ridge models, an ensemble), `forecaster/features.py` (the hourly-bar features) and `forecaster/ag.py` (the optional AutoGluon model). Each one and when to trust it: [models.md](models.md). Every model uses hourly data: on a day without hourly features (too few hourly bars) no model forecasts, so all models cover the same days. A ridge model that has too little training data also abstains.
+- **Models** are in `forecaster/models.py` (baselines, the two ridge models, an ensemble), `forecaster/features.py` (the hourly-bar features) and `forecaster/ag.py` (the optional AutoGluon model). Each one and when to trust it: [models.md](models.md). Every model forecasts only on days that have hourly features (at least 4 hourly bars), so all models cover the same days; the ridge models read the hourly bars, `ag_direct` does not (see [models.md](models.md#the-autogluon-model)). A ridge model that has too little training data also abstains.
 - **Walk-forward.** A forecast issued on a day uses only the closes up to that day. A backtest is "issue on each of the last N trading days, then score"; the nightly run is the same with N covering the days since the last run (at most `CATCHUP_MAX_DAYS`). `tests/test_stocks_models.py` checks the models for look-ahead.
 - **Scoring.** Each forecast becomes a trade at `STAKE_GBP` (£10): long if the median move is above `DIRECTION_THRESHOLD_BPS` (0.15%), short if below minus that, otherwise no trade. It opens at the issue close and closes at the target close, net of `COST_BPS` (10 bps), and is compared with always-long over the same window. A target on an exchange holiday is scored `skipped_no_bar`.
 - **Overlap.** Forecasts issued on consecutive days for the same hold share most of their price path, so scored counts overstate the independent samples. The dashboard's evidence and the notebooks allow for this.

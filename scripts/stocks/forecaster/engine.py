@@ -63,11 +63,11 @@ def load_bars(conn, entry: dict) -> pd.DataFrame:
     day has too few hourly bars or none). An old database without ``bars_1h`` simply has no features."""
     bars = load_closes(conn, entry["yahoo"])
     try:
-        rows = conn.execute("SELECT symbol, ts, close FROM bars_1h WHERE symbol=? AND close IS NOT NULL",
+        rows = conn.execute("SELECT symbol, ts, high, low, close, volume FROM bars_1h WHERE symbol=? AND close IS NOT NULL",
                             (entry["yahoo"],)).fetchall()
     except Exception:  # noqa: BLE001 - sqlite3.OperationalError on a database from before schema v7
         rows = []
-    hourly = pd.DataFrame([dict(r) for r in rows], columns=["symbol", "ts", "close"])
+    hourly = pd.DataFrame([dict(r) for r in rows], columns=["symbol", "ts", "high", "low", "close", "volume"])
     feats = features.daily_features(hourly, entry["tz"]).drop(columns="symbol")
     return bars.merge(feats, on="date", how="left")
 
