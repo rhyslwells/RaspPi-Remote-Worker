@@ -120,6 +120,19 @@ def test_no_champion_when_nobody_beats_always_long(stocks_db):
     assert queries.best_model("1d:5") is None
 
 
+def test_model_for_a_stock_prefers_its_assignment_then_the_pooled_winner(stocks_db):
+    _scored(stocks_db, "drift_60", 120, 0.05, 0.01)  # pooled winner
+    with stocks_db:
+        stamp = datetime.now(timezone.utc).strftime(FMT)
+        stocks_db.execute("INSERT INTO champions VALUES ('AAPL', '1d', 5, 'ets', ?, ?, 0.01, 40)", (stamp, stamp))
+    assert queries.best_model("1d:5", "AAPL") == "ets"  # assigned beats pooled
+    assert queries.best_model("1d:5", "MSFT") == "drift_60"  # no assignment: pooled winner
+    assert queries.best_model("1d:5") == "drift_60"
+    assert queries.resolve_model(queries.AUTO_MODEL, "1d:5", "AAPL") == ("ets", True)
+    assert queries.resolve_model(queries.AUTO_MODEL, None) == (None, True)
+    assert queries.resolve_model("momentum_20", "1d:5", "AAPL") == ("momentum_20", False)
+
+
 def _upcoming(conn, symbol: str, model: str, pred: float) -> None:
     """A not-yet-scored daily forecast whose target is tomorrow."""
     now = datetime.now(timezone.utc)

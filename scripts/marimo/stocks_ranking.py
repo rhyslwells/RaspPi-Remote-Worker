@@ -4,7 +4,7 @@
 #   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_ranking.py
 #
 # Reads data/stocks.db read-only (STOCKS_DB overrides the path). Uses the same functions that
-# pick the models (scripts/stocks/forecaster/champions.py and the dashboard's champion()).
+# pick the models (scripts/stocks/forecaster/standing.py and the dashboard's champion()).
 
 import marimo
 
@@ -25,10 +25,10 @@ def _():
     from stocks import explore
     from stocks.collector import config, db
     from stocks.dashboard import queries as q
-    from stocks.forecaster import champions
+    from stocks.forecaster import standing
     from stocks.forecaster.models import BASELINES
 
-    return BASELINES, champions, config, datetime, db, explore, go, mo, np, q, timedelta, timezone
+    return BASELINES, standing, config, datetime, db, explore, go, mo, np, q, timedelta, timezone
 
 
 @app.cell
@@ -102,15 +102,15 @@ def _(daily, mo, problem, q, stocks):
 
 
 @app.cell
-def _(champions, config, datetime, db, hold, problem, q, stock, timedelta, timezone):
-    # The per-stock numbers exactly as champions.assign() sees them, plus the current holder and its history.
+def _(standing, config, datetime, db, hold, problem, q, stock, timedelta, timezone):
+    # The per-stock numbers exactly as standing.assign() sees them, plus the current holder and its history.
     stats, held, history, daily_rets = {}, None, [], {}
     if not problem:
         _h = q.parse_horizon(hold.value)[1]
-        _since = (datetime.now(timezone.utc) - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(champions.FMT)
+        _since = (datetime.now(timezone.utc) - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(standing.FMT)
         _conn = db.connect_ro()
         try:
-            stats = champions._stats(_conn, _since).get((stock.value, _h), {})
+            stats = standing._stats(_conn, _since).get((stock.value, _h), {})
             try:
                 _row = _conn.execute("SELECT * FROM champions WHERE symbol=? AND bar_size='1d' AND horizon_bars=?",
                                      (stock.value, _h)).fetchone()
@@ -134,13 +134,13 @@ def _(champions, config, datetime, db, hold, problem, q, stock, timedelta, timez
 
 
 @app.cell
-def _(BASELINES, champions, config, held, history, mo, problem, stats, stock, q):
+def _(BASELINES, standing, config, held, history, mo, problem, stats, stock, q):
     if problem:
         per_stock = mo.md("")
     elif not stats:
         per_stock = mo.callout(mo.md("No scored trades for this stock and hold in the window yet."), kind="warn")
     else:
-        _ranked = champions.qualifying(stats)
+        _ranked = standing.qualifying(stats)
         _pool = {m for m, _ in _ranked}  # strict pool, or the relaxed one when nobody is strict
         _naive = stats.get("naive")
 
@@ -163,7 +163,7 @@ def _(BASELINES, champions, config, held, history, mo, problem, stats, stock, q)
             _long = "n/a" if _s["long"] is None else f"{_s['long'] * 1e4:+.1f} bps"
             _lines.append(f"| {_m} | {_s['n']} | {_s['mean'] * 1e4:+.1f} bps | {_long} | {_order.get(_m, '-')} | "
                           f"{_why(_m, _s)} |")
-        _pick = champions.choose(_ranked, held["model"] if held else None)
+        _pick = standing.choose(_ranked, held["model"] if held else None)
         if _pick is None:
             _bottom = (f"**No model qualifies for {stock.selected_key}.** It has no model of its own; the Suggestions "
                        "page falls back to the pooled winner (below), or suggests nothing.")

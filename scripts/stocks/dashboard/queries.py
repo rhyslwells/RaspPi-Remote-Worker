@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from stocks.collector import config, db
-from stocks.forecaster.models import BASELINES
+from stocks.forecaster import standing
 from utils import collector_base as base
 
 FMT = base.UTC_FMT
@@ -383,55 +383,29 @@ def leaderboard(horizon: str, days=None) -> list:
     return sorted(out, key=lambda r: (r["mean_pnl"] is None, -(r["mean_pnl"] or 0)))
 
 
-AUTO_MODEL = "__winner__"  # the model dropdown's "Winner (auto)" value
+AUTO_MODEL = standing.AUTO_MODEL
 
 
 def champion(horizon: str):
-    """
-    The winning model for a hold length: the highest net P&L per trade over the last
-    CHAMPION_WINDOW_DAYS days, all stocks pooled. To qualify a model must be a real one (not a
-    baseline: naive, seasonal_naive) with at least MIN_SAMPLE scored trades in the window, a positive average after costs, and
-    be ahead of always-long and of naive. None when nobody qualifies, in which case the pages
-    suggest nothing rather than fall back to an unproven model. ``narrow`` is set when the lead
-    over the runner-up is under CHAMPION_MARGIN, a hint that the title could change at the next look.
-    """
+    """The pooled winner for a hold length over the last CHAMPION_WINDOW_DAYS days (rules: standing.pooled_winner)."""
     days = config.CHAMPION_WINDOW_DAYS
-    ok = [r for r in leaderboard(horizon, days)
-          if r["model"] not in BASELINES and r["n_trades"] >= config.MIN_SAMPLE
-          and r["mean_pnl"] is not None and r["mean_pnl"] > 0
-          and (r["mean_long"] is None or r["mean_pnl"] > r["mean_long"])
-          and (r["mean_naive"] is None or r["mean_pnl"] > r["mean_naive"])]
-    if not ok:
-        return None
-    top, runner = ok[0], (ok[1] if len(ok) > 1 else None)
-    return {"model": top["model"], "row": top, "days": days,
-            "runner_up": runner["model"] if runner else None,
-            "narrow": bool(runner is not None and top["mean_pnl"] < runner["mean_pnl"] * (1 + config.CHAMPION_MARGIN))}
+    return standing.pooled_winner(leaderboard(horizon, days), days)
 
 
 def stock_champions(horizon: str) -> dict:
-    """{yahoo symbol: row} of the models assigned to each stock for this hold length (champions table).
-    Empty for a database from before schema v4, or before the forecaster has assigned anything."""
+    """{yahoo symbol: row} of the models assigned to each stock for this hold length (see standing.assigned)."""
     size, n = parse_horizon(horizon)
     try:
         with _conn() as c:
-            rows = c.execute("SELECT * FROM champions WHERE bar_size=? AND horizon_bars=?", (size, n)).fetchall()
-    except sqlite3.OperationalError:
+            return standing.assigned(c, size, n)
+    except sqlite3.OperationalError:  # no database yet
         return {}
-    return {r["symbol"]: dict(r) for r in rows}
 
 
 def best_model(horizon: str, symbol=None):
-    """
-    The model to use for a hold length. With a ``symbol``, that stock's assigned model if it has one
-    (see forecaster/champions.py), otherwise the pooled winner (see champion), otherwise None.
-    """
-    if symbol:
-        mine = stock_champions(horizon).get(symbol)
-        if mine:
-            return mine["model"]
-    c = champion(horizon)
-    return c["model"] if c else None
+    """The model to use for a hold length: with a ``symbol`` its assigned one, else the pooled winner, else None."""
+    mine = stock_champions(horizon).get(symbol) if symbol else None
+    return standing.pick_model(mine, None if mine else champion(horizon))
 
 
 def resolve_model(value, horizon, symbol=None):
@@ -604,10 +578,10 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
     info = {s["yahoo"]: s for s in symbols()}
     want, unassigned = {}, []
     if model is None:
-        pooled = best_model(horizon)
+        pooled = champion(horizon)
         mine = stock_champions(horizon)
         for yahoo, s in info.items():
-            m = mine[yahoo]["model"] if yahoo in mine else pooled
+            m = standing.pick_model(mine.get(yahoo), pooled)
             if m:
                 want[yahoo] = m
             else:

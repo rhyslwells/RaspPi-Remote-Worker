@@ -104,7 +104,7 @@ MIGRATIONS = [
     ALTER TABLE forecasts ADD COLUMN bar_size TEXT NOT NULL DEFAULT '5m';
     CREATE INDEX idx_forecasts_barsize ON forecasts (bar_size, horizon_bars);
     """,
-    # 4: one assigned model per stock and hold length (written by forecaster/champions.py after each
+    # 4: one assigned model per stock and hold length (written by forecaster/standing.py after each
     # forecaster run) and an append-only log of who held the title and when. model NULL in the log
     # means the title was vacated (nobody qualified any more).
     """

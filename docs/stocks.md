@@ -68,7 +68,7 @@ History is loaded once per ticker with `backfill`; after that `fetch` asks only 
 
 ## Which model is suggested
 
-- **Per stock** (`forecaster/champions.py`, after every run): over the last `CHAMPION_STOCK_WINDOW_DAYS` (250), a real model (never a baseline) needs `CHAMPION_STOCK_MIN_SAMPLE` (30) scored trades on that stock, a positive average after costs, and a lead over always-long and naive. If none clears the last rule, the best model with enough trades and a positive average is used. The sitting model keeps the title unless a challenger beats it by `CHAMPION_MARGIN` (20%). Stored in `champions`, every change in `champion_history`.
+- **Per stock** (`forecaster/standing.py`, after every run): over the last `CHAMPION_STOCK_WINDOW_DAYS` (250), a real model (never a baseline) needs `CHAMPION_STOCK_MIN_SAMPLE` (30) scored trades on that stock, a positive average after costs, and a lead over always-long and naive. If none clears the last rule, the best model with enough trades and a positive average is used. The sitting model keeps the title unless a challenger beats it by `CHAMPION_MARGIN` (20%). Stored in `champions`, every change in `champion_history`.
 - **Pooled winner** (`queries.champion`, worked out on each page load): all stocks over the last `CHAMPION_WINDOW_DAYS` (60), at least `MIN_SAMPLE` (100) trades, positive and ahead of always-long and naive. Used for a stock with no model of its own; flagged "narrow" when the lead is under 20%.
 - With neither, the stock gets **no suggestion**: the pages never fall back to an unproven model. Picking a model by hand overrides all of this.
 

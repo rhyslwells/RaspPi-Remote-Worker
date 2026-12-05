@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from stocks.collector import config, db  # noqa: E402
 from stocks.collector.cli import select  # noqa: E402
-from stocks.forecaster import ag, champions, engine, models  # noqa: E402
+from stocks.forecaster import ag, engine, models, standing  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -74,7 +74,7 @@ def main(argv=None) -> int:
                                  max_age_days=config.STALE_BAR_DAYS if live else None, live=live)
             if out["stale"] and len(out["stale"]) == len(entries):  # nothing current to forecast: say so loudly
                 raise RuntimeError("every ticker is stale, nothing forecast: " + ", ".join(out["stale"]))
-            out["champions"] = champions.assign(conn)  # re-rank each stock's model on the new scores
+            out["champions"] = standing.assign(conn)  # re-rank each stock's model on the new scores
             # after re-ranking, so the mark matches the suggestion; ag-run's forecasts are recorded by the run after it
             out["ledger"] = engine.record_paper_trades(conn, out.get("live_ids", []))
         except Exception as exc:  # recorded in collector_runs like the collector's jobs

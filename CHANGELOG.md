@@ -2,6 +2,13 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.24.1 - 2026-12-05
+
+Refactor of the stocks model selection. **No behaviour, schema, timer or dependency change**; the dashboard and nightly run need a normal restart only.
+
+- `forecaster/champions.py` is now `forecaster/standing.py` and also owns the pooled winner rule (`pooled_winner`), the assigned-else-pooled fallback (`pick_model`), the per-stock lookup (`assigned`) and `AUTO_MODEL`. `dashboard/queries.py` keeps only the reads and calls it; `suggestions` no longer carries its own copy of the fallback.
+- `tests/test_stocks_champions.py` is now `tests/test_stocks_standing.py`, plus tests for the pooled rule, the fallback order and a database from before the champions table. `GLOSSARY.md` names standing, champion, pooled and assigned.
+
 ## 0.24.0 - 2026-12-04
 
 Six more stocks notebooks for reading the dashboard pages. **No schema, timer, dependency or code change** outside `scripts/marimo/`; they appear on the Marimo tab without a restart.

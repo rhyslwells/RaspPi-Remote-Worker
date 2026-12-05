@@ -1,5 +1,12 @@
 """
-One assigned model per stock and hold length, refreshed after every forecaster run.
+Which model to trust: a model's standing, and the rules that turn it into a pick.
+
+Two picks live here, and the dashboard and the nightly run both go through this module:
+- the assigned model, one per stock and hold length (``assign``, ``assigned``), and
+- the pooled winner, all stocks together (``pooled_winner``), the fallback for a stock with no assignment.
+``pick_model`` is that fallback order. ``AUTO_MODEL`` is the dropdown value that means "use that pick".
+
+The assigned model: one per stock and hold length, refreshed after every forecaster run.
 
 For each (stock, daily horizon) the scored forecasts whose target fell in the last
 CHAMPION_STOCK_WINDOW_DAYS days are ranked by net profit per trade. A real model (not a baseline:
@@ -13,6 +20,7 @@ champions and champion_history.
 """
 
 import logging
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from stocks.collector import config
@@ -20,6 +28,48 @@ from stocks.forecaster.models import BASELINES
 
 logger = logging.getLogger(__name__)
 FMT = "%Y-%m-%dT%H:%M:%SZ"
+AUTO_MODEL = "__winner__"  # the model dropdown's "Winner (auto)" value
+
+
+def pooled_winner(rows: list, days: int):
+    """
+    The winning model for a hold length, all stocks pooled. ``rows`` is the dashboard's leaderboard for
+    the last ``days`` days, best first. To qualify a model must be a real one (not a baseline: naive,
+    seasonal_naive) with at least MIN_SAMPLE scored trades, a positive average after costs, and be ahead
+    of always-long and of naive. None when nobody qualifies, in which case the pages suggest nothing
+    rather than fall back to an unproven model. ``narrow`` is set when the lead over the runner-up is
+    under CHAMPION_MARGIN, a hint that the title could change at the next look.
+    """
+    ok = [r for r in rows
+          if r["model"] not in BASELINES and r["n_trades"] >= config.MIN_SAMPLE
+          and r["mean_pnl"] is not None and r["mean_pnl"] > 0
+          and (r["mean_long"] is None or r["mean_pnl"] > r["mean_long"])
+          and (r["mean_naive"] is None or r["mean_pnl"] > r["mean_naive"])]
+    if not ok:
+        return None
+    top, runner = ok[0], (ok[1] if len(ok) > 1 else None)
+    return {"model": top["model"], "row": top, "days": days,
+            "runner_up": runner["model"] if runner else None,
+            "narrow": bool(runner is not None and top["mean_pnl"] < runner["mean_pnl"] * (1 + config.CHAMPION_MARGIN))}
+
+
+def assigned(conn, bar_size: str, horizon_bars: int) -> dict:
+    """{yahoo symbol: row} of the models assigned to each stock for a hold length (champions table).
+    Empty for a database from before schema v4, or before the forecaster has assigned anything."""
+    try:
+        rows = conn.execute("SELECT * FROM champions WHERE bar_size=? AND horizon_bars=?",
+                            (bar_size, horizon_bars)).fetchall()
+    except sqlite3.OperationalError:
+        return {}
+    return {r["symbol"]: dict(r) for r in rows}
+
+
+def pick_model(assigned_row, pooled):
+    """The model to use for one stock: its assigned model if it has one, else the pooled winner's, else None.
+    ``assigned_row`` is a row from ``assigned``; ``pooled`` is what ``pooled_winner`` returned (or None)."""
+    if assigned_row:
+        return assigned_row["model"]
+    return pooled["model"] if pooled else None
 
 
 def _stats(conn, since: str) -> dict:
