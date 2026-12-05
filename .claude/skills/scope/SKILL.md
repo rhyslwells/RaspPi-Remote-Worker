@@ -23,6 +23,10 @@ Define one change precisely so implementation stays small. Max a few minutes.
 5. **Constraints** - new dependencies? runtime length (30 minute default timeout)? needs the Pi to verify?
 6. **Effort** - tiny / small / medium / large (split if large).
 
+## When to grill first
+
+Skip this for tiny/small script changes. Run `/grill-me` before locking scope when the change is high-risk, medium or larger, or the goal is still vague (new subsystem, schema change, anything under "Ask before changing"). Lock scope only after the grilling reaches shared understanding.
+
 ## Output
 
 ```

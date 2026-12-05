@@ -32,6 +32,12 @@ Check the current diff (`git diff`, `git status`) against project standards.
 **Docs**
 - [ ] Note anything in `docs/` or `.claude/` that is now stale (for `/docs-capture`)
 
+## Extra passes (only when they apply)
+
+- **UI changes** (`scripts/web/static/`, Dash dashboards in `scripts/grid/`, `scripts/stocks/`, marimo apps): run `/interface-review` on the changed screens. It covers accessibility, layout, typography, colour and motion; use the matching `better-*` skill to fix findings. The main target is a phone, so check small-screen layout and hit areas.
+- **Structural changes** (new module, shared `utils/` change, anything that moves code between files): apply the `codebase-design` vocabulary. Flag shallow modules and leaky seams; do not propose refactors outside the diff.
+- **Code quality**: for medium or larger changes, or anything touching `utils/`, `web/` or the collectors, run `/thermo-nuclear-code-quality-review` on the diff. It is deliberately harsh and aims at structure, not style. Report its findings, but keep the repo's rules: do not expand scope, and do not break the script contract or the "Ask before changing" list to satisfy it. Its 1000-line and TypeScript-flavoured points apply loosely to this Python codebase.
+
 ## Output
 
 ```

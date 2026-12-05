@@ -15,6 +15,21 @@
 
 `tests/` holds a small offline pytest suite (`uv run pytest`) for the pure pieces: parameter parsing, script discovery, health thresholds and the shared collector code. Add to it when you change that logic; do not add network tests. Verification means: `uv run pytest`, `py_compile`/ruff, unit-calling pure functions, and when authorised, running against the Pi. State clearly which of these you did and which you could not do.
 
+## Skills in the workflow
+
+Default stays implement-first: small changes go straight to `/implement`. The extra skills are opt-in by situation.
+
+| Stage | Skill | Use when |
+|---|---|---|
+| Before scoping | `/grill-me` | High-risk, medium or larger, or vague changes |
+| Scope | `/scope` | Any non-trivial change |
+| Build | `/implement` | Always |
+| UI build | `better-ui`, `better-layout`, `better-typography`, `better-colors`, `better-motion`, `better-accessibility` | Editing the web UI or dashboards; pick the one that matches the detail |
+| Verify | `/test` | Always |
+| Review | `/review` (calls `/interface-review` for UI, `codebase-design` for structure, `/thermo-nuclear-code-quality-review` for code quality) | Before committing |
+| Periodic | `/improve-codebase-architecture` | Between features, not mid-change; point it at a hot spot such as `scripts/stocks/` or `scripts/web/`. Its report goes to the temp folder, and any refactor it proposes goes through `/scope` |
+| After | `/docs-capture` | Docs may be stale |
+
 ## Changing scope
 
 - Prefer adding a script over modifying the web engine, or `run_script.py`.
