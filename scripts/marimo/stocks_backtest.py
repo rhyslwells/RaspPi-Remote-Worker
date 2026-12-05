@@ -3,8 +3,8 @@
 #   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/stocks_backtest.py
 #   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_backtest.py
 #
-# Reads daily bars from data/stocks.db read-only (STOCKS_DB overrides the path) and replays the
-# rule models from scripts/stocks/forecaster/models.py in memory. Nothing is written.
+# Reads daily and hourly bars from data/stocks.db read-only (STOCKS_DB overrides the path) and replays
+# the old rule models and ridge_stock from scripts/stocks/forecaster/models.py in memory. Nothing is written.
 
 import marimo
 
@@ -23,9 +23,9 @@ def _():
     sys.path.insert(0, str(mo.notebook_dir().parent))
     from stocks import explore
     from stocks.collector import config, db
-    from stocks.forecaster import models
+    from stocks.forecaster import engine, models
 
-    return config, db, explore, go, mo, models, np
+    return config, db, engine, explore, go, mo, models, np
 
 
 @app.cell
@@ -33,7 +33,7 @@ def _(mo):
     mo.md("""
     # Stocks: how the backtest works, and how it fools you
 
-    Replays one rule model over one stock's real closes the way `forecast.py backtest` does, one
+    Replays one model over one stock's real closes the way `forecast.py backtest` does, one
     issue day at a time, then breaks it on purpose: peeking at the future, ignoring costs, counting
     overlapping trades as independent, and picking the best of many settings. Read only.
     """)
@@ -41,31 +41,41 @@ def _(mo):
 
 
 @app.cell
-def _(config, db, explore):
-    # Every stock with enough closes for a backtest, and its closes.
+def _(config, db, engine):
+    # Every stock with enough closes for a backtest: its closes, plus its hourly features for ridge_stock.
     problem = None
     closes_by = {}
+    bars_by = {}
+    _entries = {e["yahoo"]: e for e in config.watchlist()}
     if not config.DB_PATH.exists():
         problem = f"No stock data yet: {config.DB_PATH.name} does not exist."
     else:
         _conn = db.connect_ro()
         try:
             for (_s,) in _conn.execute("SELECT symbol FROM bars_1d GROUP BY symbol HAVING count(*) >= 300 ORDER BY symbol"):
-                closes_by[_s] = explore.load_closes(_conn, _s)
+                if _s not in _entries:
+                    continue
+                _bars = engine.load_bars(_conn, _entries[_s])
+                _bars = _bars[_bars["close"] > 0].reset_index(drop=True)
+                bars_by[_s] = _bars
+                closes_by[_s] = (_bars["date"].tolist(), _bars["close"].to_numpy(dtype=float))
         except Exception as exc:
             problem = f"Could not read the bars: {exc}"
         finally:
             _conn.close()
         if problem is None and not closes_by:
             problem = "No stock has 300 daily closes yet (run collect.py backfill)."
-    return closes_by, problem
+    return bars_by, closes_by, problem
 
 
 @app.cell
 def _(closes_by, config, mo, problem):
-    # Only the rule models: they take milliseconds, so the page can replay years of days. The statistical
-    # ones (ets, theta, arima) refit at every issue day and would take minutes on the Pi.
-    RULES = ["momentum_20", "mean_reversion_20", "trend_21", "drift_60", "seasonal_naive"]
+    # The old rule models take milliseconds, so the page can replay years of days. They are no longer issued
+    # by the nightly run (the dashboard uses naive, seasonal_naive and the ridge models); they stay here as
+    # simple models to break on purpose. ridge_stock uses the hourly features and refits every 21 issue days,
+    # so it is slower and abstains until the stock has 120 days with hourly data (about 700 days of 1h bars).
+    # ridge_pooled and ensemble need every stock's features at once and are not replayed here.
+    RULES = ["ridge_stock", "momentum_20", "mean_reversion_20", "trend_21", "drift_60", "seasonal_naive"]
     if problem:
         stock = hold = rule = None
         controls = mo.callout(mo.md(problem), kind="warn")
@@ -76,6 +86,30 @@ def _(closes_by, config, mo, problem):
         controls = mo.hstack([stock, hold, rule], justify="start", wrap=True)
     controls
     return RULES, hold, rule, stock
+
+
+@app.cell
+def _(bars_by, models):
+    _books = {}
+
+    def model_fn(name, symbol):
+        """The forecast function ``f(closes, h) -> return`` for one model name. ridge_stock reads the day's
+        hourly features (row ``len(closes) - 1`` of the stock's bars) and returns 0 (no trade) where it
+        abstains; the rules only need the closes."""
+        if name != "ridge_stock":
+            return getattr(models, name)
+        if symbol not in _books:
+            _books[symbol] = models.RidgeBook()
+            _books[symbol].add(symbol, bars_by[symbol])
+        book = _books[symbol]
+
+        def ridge(closes, h):
+            preds = book.predict(symbol, len(closes) - 1, (h,)).get("ridge_stock", ({}, ""))[0]
+            return preds.get(h, 0.0)
+
+        return ridge
+
+    return (model_fn,)
 
 
 @app.cell
@@ -105,13 +139,13 @@ def _(config, models, np):
 
 
 @app.cell
-def _(closes_by, hold, models, problem, replay, rule, stock):
+def _(closes_by, hold, model_fn, problem, replay, rule, stock):
     if problem:
         dates = closes = None
         honest = None
     else:
         dates, closes = closes_by[stock.value]
-        _fn = getattr(models, rule.value)
+        _fn = model_fn(rule.value, stock.value)
         honest = replay(closes, _fn, hold.value)
     return closes, dates, honest
 
@@ -129,12 +163,12 @@ def _(closes, honest, mo, models, problem):
 
 
 @app.cell
-def _(closes, config, dates, day, go, hold, mo, models, problem, rule):
+def _(closes, config, dates, day, go, hold, mo, model_fn, problem, rule, stock):
     if problem or day is None:
         walk = mo.md("")
     else:
         _i, _h = day.value, hold.value
-        _pred = getattr(models, rule.value)(closes[: _i + 1], _h)
+        _pred = model_fn(rule.value, stock.value)(closes[: _i + 1], _h)
         _lo = max(0, _i - 150)
         _fig = go.Figure()
         _fig.add_trace(go.Scatter(x=dates[_lo: _i + 1], y=closes[_lo: _i + 1], mode="lines", name="what the model saw"))
@@ -170,11 +204,11 @@ def _(hold, mo, problem):
 
 
 @app.cell
-def _(closes, hold, honest, mo, models, peek, problem, replay, rule):
+def _(closes, hold, honest, mo, model_fn, peek, problem, replay, rule, stock):
     if problem or len(honest[0]) == 0:
         leak = mo.md("")
     else:
-        _fn = getattr(models, rule.value)
+        _fn = model_fn(rule.value, stock.value)
         _leaky = replay(closes, _fn, hold.value, peek=peek.value)
 
         def _row(name, r):

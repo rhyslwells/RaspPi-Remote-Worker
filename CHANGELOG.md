@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.28.1 - 2026-12-05
+
+Stocks notebooks updated for the hourly bars. **No schema, timer, dependency or code change** outside `scripts/marimo/`; they appear on the Marimo tab without a restart.
+
+- **New `stocks_hourly_features`:** hourly bars per day (and how many days are too short for features), realized volatility against the close-to-close move, the EWMA band against the old 60-day spread, late-session momentum against the next day with a shuffled control, and the stored ridge weights (after a live run).
+- **`stocks_backtest`:** `ridge_stock` added to the model dropdown (hourly features, refit every 21 issue days, abstains until 120 days of features); the old rule models stay as simple models to break. Reads the hourly features through `engine.load_bars`.
+- **`stocks_predictability`:** the `momentum_20` text says the rule is no longer issued.
+- Checked on real Yahoo bars (AAPL and SHEL.L, 1d and 1h, a live run and a 120-day backtest) in a scratch database: the three notebooks export to HTML, and a `ridge_stock` replay on AAPL placed 489 trades at 5 days. Not seen on a phone.
+
 ## 0.28.0 - 2026-12-05
 
 Stocks slice C of the hourly-bars plan: reset and polish.

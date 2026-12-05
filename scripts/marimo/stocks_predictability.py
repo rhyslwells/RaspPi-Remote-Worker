@@ -288,7 +288,7 @@ def _(mo, rows):
             [
                 mo.md(
                     "## 3. Does the last h days predict the next h?\n\n"
-                    "This is what `momentum_20` bets on. **Momentum sign right** is how often the sign of the past "
+                    "This is what the old `momentum_20` rule bet on (it is no longer issued; the ridge models use recent returns as three of their seven inputs). **Momentum sign right** is how often the sign of the past "
                     "h days matched the next h; **window went up** is what always-long would score. "
                     "A forecaster is only interesting if the first beats the second by more than noise.\n\n"
                     + "\n".join(_lines)
