@@ -43,7 +43,7 @@ def body(_marker, _n):
         """Calendar days since a date string, as text, flagged when past the forecaster's stale limit."""
         if not day:
             return "none"
-        days = (queries._utc_now().date() - queries.datetime.fromisoformat(day[:10]).date()).days
+        days = queries.days_since(day)
         return f"{day[:10]} ({days} d ago)" + (" STALE" if days > config.STALE_BAR_DAYS else "")
 
     cover = [[c["ticker"], c["exchange"], c["n"], (c["first_ts"] or "")[:10], _age(c["last_ts"]),

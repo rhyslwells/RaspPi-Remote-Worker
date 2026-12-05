@@ -22,9 +22,10 @@ def _():
     # The notebooks live in scripts/marimo/; shared code (utils/, stocks/) is one level up.
     sys.path.insert(0, str(mo.notebook_dir().parent))
     from stocks.collector import config, db
+    from stocks.dashboard import decision
     from stocks.dashboard import queries as q
 
-    return config, db, go, mo, q
+    return config, db, decision, go, mo, q
 
 
 @app.cell
@@ -107,7 +108,7 @@ def _(hold, model, problem, q, stock):
 
 
 @app.cell
-def _(chosen, config, fc, hold, info, is_auto, mo, problem, q):
+def _(chosen, config, decision, fc, hold, info, is_auto, mo, problem, q):
     if problem:
         explained = mo.md("")
     elif chosen is None:
@@ -131,7 +132,7 @@ def _(chosen, config, fc, hold, info, is_auto, mo, problem, q):
         def _mv(price):
             return f"{(price / fc['last_close'] - 1) * 100:+.2f}%"
 
-        _idea = q.trade_idea(fc)
+        _idea = decision.trade_idea(fc)
         _thr = config.DIRECTION_THRESHOLD_BPS / 100
         _issued = q.to_local(fc["issued_at"], info["tz"]).strftime("%a %d %b %Y %H:%M")
         _target = q.to_local(fc["target_ts"], info["tz"]).strftime("%a %d %b %Y %H:%M")
@@ -207,13 +208,13 @@ def _(fc, go, info, mo, problem, q, stock):
 
 
 @app.cell
-def _(chosen, db, fc, hold, mo, problem, q, stock):
+def _(chosen, db, decision, fc, hold, mo, problem, q, stock):
     # Does the model's own uncertainty hold up? Compare what it claimed with what happened.
     if problem or fc is None:
         check = mo.md("")
     else:
         _rec = q.track_record(stock.value, chosen, hold.value)
-        _verdict = q.verdict(fc, _rec)
+        _verdict = decision.verdict(fc, _rec)
         _size, _n = q.parse_horizon(hold.value)
         _conn = db.connect_ro()
         try:

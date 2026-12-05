@@ -9,7 +9,7 @@ from dash import Input, Output, dcc, html
 from dash.exceptions import PreventUpdate
 
 from stocks.collector import config
-from stocks.dashboard import components, queries
+from stocks.dashboard import components, decision, queries
 
 dash.register_page(__name__, path="/decide", name="Decide", order=1)
 
@@ -58,6 +58,21 @@ def panel_summary(sym, model, horizon, stake):
     return " · ".join(str(p) for p in parts if p) + "  ▾"
 
 
+def _add_forecast(fig, fc, x0, x1, hover: str):
+    """Draw a forecast on a price chart: the dotted median line from the entry (x0) to the target (x1),
+    and the q10 to q90 range as an error bar on the target when the forecast has one."""
+    colour = {"long": "#2e7d32", "short": "#d32f2f"}.get(fc["direction"], "#78909c")
+    fig.add_trace(go.Scatter(x=[x0, x1], y=[fc["last_close"], fc["pred_close"]], mode="lines+markers",
+                             name="Forecast (median, q10 to q90)", line=dict(color=colour, dash="dot"),
+                             marker=dict(size=[4, 10]), hovertemplate=hover))
+    if fc["q10"] is not None and fc["q90"] is not None:
+        fig.add_trace(go.Scatter(
+            x=[x1], y=[fc["pred_close"]], mode="markers", showlegend=False, hoverinfo="skip",
+            marker=dict(size=1, color=colour),
+            error_y=dict(type="data", symmetric=False, array=[fc["q90"] - fc["pred_close"]],
+                         arrayminus=[fc["pred_close"] - fc["q10"]], color=colour, thickness=2, width=8)))
+
+
 def _chart(sym: str, fc):
     info = queries.symbol_info(sym)
     bars = queries.bars_5m(sym, 5)
@@ -70,20 +85,8 @@ def _chart(sym: str, fc):
                                line=dict(color="#5c6bc0", width=1.5),
                                hovertemplate="%{x|%a %H:%M}: %{y:.2f}<extra></extra>"))
     if fc:
-        t0 = queries.to_local(fc["issued_at"], info["tz"])
-        t1 = queries.to_local(fc["target_ts"], info["tz"])
-        colour = {"long": "#2e7d32", "short": "#d32f2f"}.get(fc["direction"], "#78909c")
-        err = None
-        if fc["q10"] is not None and fc["q90"] is not None:
-            err = dict(type="data", symmetric=False, array=[fc["q90"] - fc["pred_close"]],
-                       arrayminus=[fc["pred_close"] - fc["q10"]], color=colour, thickness=2, width=8)
-        fig.add_trace(go.Scatter(x=[t0, t1], y=[fc["last_close"], fc["pred_close"]], mode="lines+markers",
-                                 name="Forecast (median, q10 to q90)", line=dict(color=colour, dash="dot"),
-                                 marker=dict(size=[4, 10]), error_y=None,
-                                 hovertemplate="%{x|%a %H:%M}: %{y:.2f}<extra></extra>"))
-        if err:
-            fig.add_trace(go.Scatter(x=[t1], y=[fc["pred_close"]], mode="markers", showlegend=False,
-                                     marker=dict(size=1, color=colour), error_y=err, hoverinfo="skip"))
+        _add_forecast(fig, fc, queries.to_local(fc["issued_at"], info["tz"]),
+                      queries.to_local(fc["target_ts"], info["tz"]), "%{x|%a %H:%M}: %{y:.2f}<extra></extra>")
     components.hide_gaps(fig, info["exchange"])
     components.now_line(fig, bars["local"].iloc[-1],
                         queries.to_local(fc["target_ts"], info["tz"]) if fc else None)
@@ -112,16 +115,7 @@ def _trend_section(sym: str, days: int, fc=None):
     if fc is not None:
         d0 = queries.to_local(fc["issued_at"], info["tz"]).date().isoformat()
         until = queries.to_local(fc["target_ts"], info["tz"]).date().isoformat()
-        colour = {"long": "#2e7d32", "short": "#d32f2f"}.get(fc["direction"], "#78909c")
-        fig.add_trace(go.Scatter(x=[d0, until], y=[fc["last_close"], fc["pred_close"]], mode="lines+markers",
-                                 name="Forecast (median, q10 to q90)", line=dict(color=colour, dash="dot"),
-                                 marker=dict(size=[4, 10]), hovertemplate="%{x}: %{y:.2f}<extra></extra>"))
-        if fc["q10"] is not None and fc["q90"] is not None:
-            fig.add_trace(go.Scatter(
-                x=[until], y=[fc["pred_close"]], mode="markers", showlegend=False, hoverinfo="skip",
-                marker=dict(size=1, color=colour),
-                error_y=dict(type="data", symmetric=False, array=[fc["q90"] - fc["pred_close"]],
-                             arrayminus=[fc["pred_close"] - fc["q10"]], color=colour, thickness=2, width=8)))
+        _add_forecast(fig, fc, d0, until, "%{x}: %{y:.2f}<extra></extra>")
     components.now_line(fig, df["date"].iloc[-1], until)
     fig = components.style(fig, 300, info["currency"] or "price")
     up = t["change"] >= 0
@@ -151,7 +145,7 @@ def _trend_section(sym: str, days: int, fc=None):
 
 def _trade_plan(fc, stake, info, horizon):
     """The forecast as a trade: buy now, sell by the target time, how likely and how much."""
-    idea = queries.trade_idea(fc, stake)
+    idea = decision.trade_idea(fc, stake)
     tz = info["tz"]
     t_in, t_out = queries.to_local(fc["issued_at"], tz), queries.to_local(fc["target_ts"], tz)
     daily = queries.is_daily(horizon)
@@ -269,7 +263,7 @@ def body(sym, model, horizon, stake, trend_days, _marker):
     info = queries.symbol_info(sym)
     fc = queries.latest_forecast(sym, model, horizon)
     rec = queries.track_record(sym, model, horizon)
-    v = queries.verdict(fc, rec)
+    v = decision.verdict(fc, rec)
 
     verdict_card = dbc.Alert(
         [html.H4(v["label"], className="alert-heading mb-1"), html.Div(v["why"]),

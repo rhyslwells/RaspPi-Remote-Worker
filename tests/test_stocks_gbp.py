@@ -3,7 +3,7 @@ run (live Yahoo bars and rates in a scratch database) is recorded in the CHANGEL
 
 import pytest
 from stocks.collector import config, db
-from stocks.dashboard import queries
+from stocks.dashboard import decision, queries
 
 
 @pytest.fixture
@@ -64,5 +64,5 @@ def test_old_database_without_fx_table_does_not_break_prices(tmp_path, monkeypat
 def test_verdict_uses_the_given_minimum_sample():
     fc = {"direction": "long", "pred_close": 101.0, "last_close": 100.0}
     rec = {"n_trades": 40, "mean_pnl": 0.05, "mean_long": 0.01}
-    assert queries.verdict(fc, rec)["label"].endswith("unproven")  # default MIN_SAMPLE is 100
-    assert queries.verdict(fc, rec, config.CHAMPION_STOCK_MIN_SAMPLE)["label"].endswith("backed by track record")
+    assert decision.verdict(fc, rec)["label"].endswith("unproven")  # default MIN_SAMPLE is 100
+    assert decision.verdict(fc, rec, config.CHAMPION_STOCK_MIN_SAMPLE)["label"].endswith("backed by track record")

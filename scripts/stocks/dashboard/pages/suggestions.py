@@ -6,7 +6,7 @@ from dash import Input, Output, dcc, html
 from dash.exceptions import PreventUpdate
 
 from stocks.collector import config
-from stocks.dashboard import components, queries
+from stocks.dashboard import components, decision, queries
 
 dash.register_page(__name__, path="/", name="Suggestions", order=0)
 
@@ -118,7 +118,7 @@ def body(horizon, stake, min_conf, _marker):
         exp = t["expected"]
         move = (fc["pred_close"] / fc["last_close"] - 1) * 100
         rec = _rec(fc["symbol"], fc["model"])
-        v = queries.verdict(fc, rec, config.CHAMPION_STOCK_MIN_SAMPLE)
+        v = decision.verdict(fc, rec, config.CHAMPION_STOCK_MIN_SAMPLE)
         evidence = f"{v['label'].split(': ')[-1]} ({rec['n_trades']} trades)"
         entry = queries.price_text(idea["entry"], sym["currency"], fc["issued_at"][:10])
         cards.append(dbc.Card(dbc.CardBody([

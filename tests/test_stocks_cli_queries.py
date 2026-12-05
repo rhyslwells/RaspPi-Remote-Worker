@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from stocks import forecast
 from stocks.collector import config, db
-from stocks.dashboard import queries
+from stocks.dashboard import decision, queries
 from stocks.forecaster import ag, models
 
 FMT = "%Y-%m-%dT%H:%M:%SZ"
@@ -170,12 +170,12 @@ def test_suggestions_use_each_stocks_assigned_model_and_list_the_rest(stocks_db)
 
 def test_trade_idea_for_a_short_uses_the_low_price_as_the_good_case():
     fc = {"direction": "short", "last_close": 100.0, "pred_close": 98.0, "q10": 95.0, "q90": 101.0, "p_up": 0.3}
-    idea = queries.trade_idea(fc, stake=10)
+    idea = decision.trade_idea(fc, stake=10)
     cost = 10 * config.COST_BPS / 10_000
     assert idea["action"] == "Sell short" and idea["p_win"] == pytest.approx(0.7)
     assert [c["price"] for c in idea["cases"]] == [95.0, 98.0, 101.0]
     assert idea["cases"][0]["pnl"] == pytest.approx(0.5 - cost)
-    assert queries.trade_idea({**fc, "direction": "no_trade"}) is None
+    assert decision.trade_idea({**fc, "direction": "no_trade"}) is None
 
 
 @pytest.mark.parametrize("n, mean, long_, label", [
@@ -186,15 +186,15 @@ def test_trade_idea_for_a_short_uses_the_low_price_as_the_good_case():
 ])
 def test_verdict_only_backs_a_trade_with_enough_profitable_trades(n, mean, long_, label):
     fc = {"direction": "long", "pred_close": 102.0, "last_close": 100.0}
-    v = queries.verdict(fc, {"n_trades": n, "mean_pnl": mean, "mean_long": long_}, min_sample=100)
+    v = decision.verdict(fc, {"n_trades": n, "mean_pnl": mean, "mean_long": long_}, min_sample=100)
     assert label in v["label"]
     assert (v["colour"] == "success") == (label == "backed by track record")
 
 
 def test_verdict_for_no_forecast_and_no_trade():
-    assert queries.verdict(None, {})["label"] == "No forecast yet"
+    assert decision.verdict(None, {})["label"] == "No forecast yet"
     fc = {"direction": "no_trade", "pred_close": 100.05, "last_close": 100.0}
-    assert queries.verdict(fc, {"n_trades": 0, "mean_pnl": None, "mean_long": None})["label"] == "No trade"
+    assert decision.verdict(fc, {"n_trades": 0, "mean_pnl": None, "mean_long": None})["label"] == "No trade"
 
 
 # --- pi_sync dependencies (broken in 0.22.0: it named an undefined constant) --------------------------
@@ -216,3 +216,9 @@ def test_pi_sync_dependencies_keeps_the_standard_extras_and_adds_autogluon(monke
     assert calls[-1] == (["uv", "sync", "--locked", "--extra", "grid", "--extra", "stocks", "--extra", "notebooks"], 600)
     ok, message, _ = pi_sync.dependencies(add=("autogluon",))
     assert ok and calls[-1][0][-2:] == ["--extra", "autogluon"] and calls[-1][1] > 600
+
+
+def test_days_since_counts_whole_calendar_days_from_a_date_string():
+    today = datetime.now(timezone.utc).date()
+    assert queries.days_since(today.isoformat()) == 0
+    assert queries.days_since((today - timedelta(days=3)).isoformat() + "T21:00:00Z") == 3

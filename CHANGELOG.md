@@ -2,6 +2,15 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.24.2 - 2026-12-05
+
+Refactor of the stocks dashboard. **No behaviour, schema, timer or dependency change**; the dashboard needs a normal restart only.
+
+- New `dashboard/decision.py`: the pure trade call (`trade_idea`, `verdict`, `wilson`), moved out of `queries.py`, which is now reads only. Pages, the `stocks_suggestion` notebook and tests import it from there.
+- Removed `queries.scenarios`, which nothing called.
+- Status page uses a public `queries.days_since` instead of reaching into `queries._utc_now` and `queries.datetime`.
+- Decide page: the forecast line and q10 to q90 bar shared by the intraday and daily charts is one `_add_forecast` helper.
+
 ## 0.24.1 - 2026-12-05
 
 Refactor of the stocks model selection. **No behaviour, schema, timer or dependency change**; the dashboard and nightly run need a normal restart only.
