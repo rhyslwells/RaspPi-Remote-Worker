@@ -2,6 +2,36 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.28.0 - 2026-12-05
+
+Stocks slice C of the hourly-bars plan: reset and polish.
+
+- **`forecast.py wipe --yes`:** deletes every row of `forecasts`, `forecast_evals`, `paper_trades`, `champions` and `champion_history` and prints the counts. Bars are kept. There is **no backup** (the record is being restarted while the models are in development) and it refuses without `--yes`.
+- **Status page:** hourly bar count and newest hourly bar per stock, flagged STALE like the daily ones.
+- **FAQ:** the Model entry describes the current models.
+- **On the Pi, in order:** `collect.py backfill --interval 1h --symbol <all tickers>`, then `forecast.py wipe --yes`, then `forecast.py backtest --symbol <all tickers> --holdout-days 120`, then `forecast.py status`.
+
+## 0.27.0 - 2026-12-05
+
+Stocks slice B of the hourly-bars plan: the forecasters now use hourly bars. **Forecasts stay daily** (horizons 1, 2, 5, 10, 21 trading days, scored on daily closes). History is not wiped yet (slice C); run `backtest --rebuild` for the new models after the hourly backfill.
+
+- **New models:** `ridge_stock` (one fit per stock and horizon) and `ridge_pooled` (one fit across the watchlist), plain numpy ridge (alpha 1.0) on volatility-scaled features from hourly bars (realized volatility, late-session momentum, recent daily returns). `ensemble` is now the mean of the two ridges. They abstain on a day with fewer than 4 hourly bars or with under 120 training days; the baselines still forecast. Live runs refit nightly and write `model_params`; a backtest refits every 21 issue days.
+- **Bands:** every model's q10/q90 now uses the EWMA of daily realized variance (decay 0.94) where hourly data exists, else the old 60-day close-to-close std.
+- **Retired models (no longer issued):** `drift_60`, `momentum_20`, `mean_reversion_20`, `trend_21`, `ets`, `theta`, `arima`, `ag_recursive` and `ag_ensemble`. AutoGluon stays for one model, `ag_direct` (`AG_MODEL_NAMES`). The four rule functions stay in `models.py` for the marimo backtest notebook. Old rows stay in `forecasts` until the slice C wipe.
+- **AutoGluon:** kept (`ag-run`, `ag-backtest`, the `autogluon` extra, `pi_sync install_autogluon`, the nightly `ag-run` step), reduced to the one `ag_direct` model.
+- **Unused dependency:** `statsmodels` is no longer imported (ets, theta and arima are gone); it is still in the `stocks` extra until you decide to drop it.
+- **Status:** a feature model that stops writing on a day without features shows `abstaining`, not `BEHIND`.
+- **Deploy:** no dependency change, no systemd change beyond 0.26.0. Restart the web and dashboard services.
+
+## 0.26.0 - 2026-12-05
+
+Stocks slice A of the hourly-bars plan (`debug/stocks/7-hourly-bars-plan.md`): hourly data is collected. **No model, forecast or scoring change.**
+
+- **Schema v7:** new tables `bars_1h` (UTC bar start, raw prices) and `model_params` (for the later feature models). Existing databases migrate on the next connect; nothing is rewritten.
+- **Collector:** `fetch` also downloads hourly bars after the daily ones (best effort: a failure is logged and the run still succeeds). Bars starting in the current hour or later are dropped. `backfill --interval 1h` loads up to 700 days. `fetch --dump` prints hourly bars and bars per local day. The Stocks collect task has a Bar size choice.
+- **Checks:** hourly checks (duplicate, bad OHLC, pence vs pounds, zero volume, short day under 4 bars, long day); `check` prints bars per day per stock.
+- **Nightly service:** unchanged in 0.28.0 (the `ag-run` step stays for the one AutoGluon model). **On the Pi:** run `backfill --interval 1h` once for the whole watchlist.
+
 ## 0.25.0 - 2026-12-05
 
 Removed the GB grid subsystem so the repo is just the task runner plus stocks.

@@ -54,6 +54,9 @@ CHAMPION_MARGIN = 0.2           # a lead over the runner-up smaller than this sh
 
 DAILY_LOOKBACK_DAYS = 10  # daily bars re-fetched each run (longer if a ticker's newest bar is older)
 DAILY_BACKFILL_MAX_DAYS = 1500  # ceiling for that gap-fill and the default of `backfill`
+HOURLY_LOOKBACK_DAYS = 10  # hourly bars re-fetched each run (longer if a ticker's newest hourly bar is older)
+HOURLY_BACKFILL_MAX_DAYS = 700  # ceiling for that gap-fill and `backfill --interval 1h` (Yahoo allows about 730)
+HOURLY_MIN_BARS = 4       # a day with fewer hourly bars than this gives no features (flagged as a short day)
 BATCH_SIZE = 25           # tickers per yf.download call
 BATCH_PAUSE_S = 2.0       # pause between batches (Yahoo's unofficial limits)
 
@@ -68,12 +71,12 @@ CHECK_GAP_DAYS = 7        # data check: more calendar days than this between bar
 STALE_BAR_DAYS = 5        # forecast run skips a ticker whose newest daily bar is older than this (calendar days)
 CATCHUP_MAX_DAYS = 30     # a forecast run fills in at most this many trading days missed since the last run
 
-# AutoGluon models (optional extra `autogluon`; every AutoGluon job is skipped when it is not installed).
-# AutoGluon's fitted model name -> the name stored in forecasts. Tabular models are LightGBM trained across
-# every stock at once; WeightedEnsemble is AutoGluon's own blend of them.
-AG_MODEL_NAMES = {"DirectTabular": "ag_direct", "RecursiveTabular": "ag_recursive",
-                  "WeightedEnsemble": "ag_ensemble"}
-AG_HYPERPARAMETERS = {"DirectTabular": {}, "RecursiveTabular": {}}
+# AutoGluon model (optional extra `autogluon`; every AutoGluon job is skipped when it is not installed).
+# One model: DirectTabular, LightGBM trained across every stock at once on daily closes. AutoGluon's fitted
+# model name -> the name stored in forecasts. Only names listed here are written (its WeightedEnsemble and
+# the recursive model are not).
+AG_MODEL_NAMES = {"DirectTabular": "ag_direct"}
+AG_HYPERPARAMETERS = {"DirectTabular": {}}
 AG_REFIT_DAYS = 21        # walk-forward: refit every this many issue dates (about a month)
 AG_TRAIN_DAYS = 750       # business days of history each fit sees (about three years)
 AG_CONTEXT_DAYS = 300     # business days of history each forecast is made from

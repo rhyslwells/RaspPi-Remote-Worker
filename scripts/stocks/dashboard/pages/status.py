@@ -46,7 +46,9 @@ def body(_marker, _n):
         days = queries.days_since(day)
         return f"{day[:10]} ({days} d ago)" + (" STALE" if days > config.STALE_BAR_DAYS else "")
 
+    hourly = queries.hourly_coverage()
     cover = [[c["ticker"], c["exchange"], c["n"], (c["first_ts"] or "")[:10], _age(c["last_ts"]),
+              hourly.get(c["yahoo"], {}).get("n", 0), _age((hourly.get(c["yahoo"], {}).get("last_ts") or "")[:10]),
               _age(fc_dates.get(c["yahoo"]))] for c in queries.bar_coverage()]
     runs = [[r["job"], r["started_at"].replace("T", " ")[:19], components.fmt(r["duration_s"], 1, " s"),
              dbc.Badge("ok", color="success") if r["success"] else dbc.Badge("failed", color="danger"),
@@ -56,7 +58,8 @@ def body(_marker, _n):
     return html.Div([
         dbc.Row(tiles),
         html.H5("Bars per stock"),
-        _t(["Ticker", "Exchange", "Daily bars", "First bar", "Newest bar", "Newest forecast"], cover),
+        _t(["Ticker", "Exchange", "Daily bars", "First bar", "Newest bar", "Hourly bars", "Newest hourly",
+            "Newest forecast"], cover),
         html.H5("Models and versions", className="mt-3"),
         _t(["Model", "Version", "Forecasts", "Last issued (UTC)"], versions) if versions
         else components.empty("No forecasts yet."),

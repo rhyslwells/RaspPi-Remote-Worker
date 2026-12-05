@@ -7,6 +7,7 @@ date. evaluate: any forecast whose target day now has a bar is scored as a simul
 trading days, then evaluate"; the nightly run is the N = 1 case.
 """
 
+import json
 import logging
 import math
 from datetime import date, datetime, timedelta, timezone
@@ -15,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from stocks.collector import config
-from stocks.forecaster import models
+from stocks.forecaster import features, models
 
 logger = logging.getLogger(__name__)
 Z90 = 1.2816  # 90th percentile of the standard normal
@@ -57,6 +58,20 @@ def load_closes(conn, symbol: str) -> pd.DataFrame:
     return pd.DataFrame([dict(r) for r in rows], columns=["date", "close"])
 
 
+def load_bars(conn, entry: dict) -> pd.DataFrame:
+    """Daily closes with the hourly features of each day: date, close, rv, late_mom, n_bars (NaN where the
+    day has too few hourly bars or none). An old database without ``bars_1h`` simply has no features."""
+    bars = load_closes(conn, entry["yahoo"])
+    try:
+        rows = conn.execute("SELECT symbol, ts, close FROM bars_1h WHERE symbol=? AND close IS NOT NULL",
+                            (entry["yahoo"],)).fetchall()
+    except Exception:  # noqa: BLE001 - sqlite3.OperationalError on a database from before schema v7
+        rows = []
+    hourly = pd.DataFrame([dict(r) for r in rows], columns=["symbol", "ts", "close"])
+    feats = features.daily_features(hourly, entry["tz"]).drop(columns="symbol")
+    return bars.merge(feats, on="date", how="left")
+
+
 def insert_forecast(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model: str, version: str,
                     median: float, q10: float, q90: float, p_up: float) -> int:
     """Write one daily forecast issued at the close of bars row ``i`` for ``h`` trading days ahead (prices, not
@@ -77,17 +92,23 @@ def insert_forecast(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model
     return cur.rowcount
 
 
-def issue(conn, entry: dict, bars: pd.DataFrame, i: int) -> int:
-    """Forecasts issued at the close of bars row ``i`` (only rows <= i are used). Returns rows inserted."""
+def issue(conn, entry: dict, bars: pd.DataFrame, i: int, book: models.RidgeBook | None = None) -> int:
+    """Forecasts issued at the close of bars row ``i`` (only rows <= i are used). Without a ``book`` only the
+    baselines forecast. A feature model that abstains (no hourly features that day, too little training data)
+    writes no row. Returns rows inserted."""
     if i + 1 < models.WARMUP:
         return 0
     closes = bars["close"].to_numpy()[: i + 1]
     last_close = float(closes[-1])
-    preds = models.forecast_all(closes, config.DAILY_HORIZONS)  # each model fitted once for all horizons
+    ridge = book.predict(entry["yahoo"], i, config.DAILY_HORIZONS) if book is not None else None
+    preds = models.forecast_all(closes, config.DAILY_HORIZONS, ridge)
+    ewma = book.ewma(entry["yahoo"], i) if book is not None else float("nan")
     n = 0
     for h in config.DAILY_HORIZONS:
-        sig = models.sigma(closes, h)
+        sig = models.sigma(closes, h, ewma)
         for name, (by_h, version) in preds.items():
+            if h not in by_h:
+                continue
             ret = by_h[h]
             n += insert_forecast(conn, entry, bars, i, h, name, version, last_close * (1 + ret),
                                  last_close * (1 + ret - Z90 * sig), last_close * (1 + ret + Z90 * sig),
@@ -169,11 +190,23 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_a
     would look current but rest on old prices; it is listed in ``stale``."""
     out = {"issued": 0, "scored": 0, "cleared": 0, "short_history": [], "stale": [], "live_ids": []}
     today = today or datetime.now(timezone.utc).date()
+    # Ridge fits: nightly in a live run, every REFIT_EVERY issue days in a backtest. The pooled model learns
+    # from the whole watchlist (not only ``entries``, so a one-ticker run gives the same pooled forecast), so
+    # load every stock before issuing anything.
+    book = models.RidgeBook(1 if live else models.REFIT_EVERY)
+    all_bars = {}
+    chosen = {e["yahoo"] for e in entries}
+    for e in [*entries, *(w for w in config.watchlist() if w["yahoo"] not in chosen)]:
+        bars = load_bars(conn, e)
+        if e["yahoo"] in chosen:
+            all_bars[e["yahoo"]] = bars
+        if len(bars) >= models.WARMUP + 1:
+            book.add(e["yahoo"], bars)
     with conn:
         if rebuild:
             out["cleared"] = rebuild_clear(conn, [e["yahoo"] for e in entries])
         for e in entries:
-            bars = load_closes(conn, e["yahoo"])
+            bars = all_bars[e["yahoo"]]
             if len(bars) < models.WARMUP + 1:
                 out["short_history"].append(e["yahoo"])
                 continue
@@ -184,13 +217,28 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_a
                 continue
             first = catch_up_from(conn, e, bars) if live else max(0, len(bars) - issue_days)
             for i in range(first, len(bars)):
-                out["issued"] += issue(conn, e, bars, i)
+                out["issued"] += issue(conn, e, bars, i, book)
             if live:
                 out["live_ids"] += [r[0] for r in conn.execute(
                     "SELECT id FROM forecasts WHERE symbol=? AND bar_size='1d' AND issued_at=?",
                     (e["yahoo"], close_ts(newest, e)))]
             out["scored"] += evaluate(conn, e, bars)
+        if live:
+            save_params(conn, book)
     return out
+
+
+def save_params(conn, book: models.RidgeBook) -> int:
+    """Store the newest fit of each ridge model in model_params (live runs only). Returns rows written."""
+    now = _iso(datetime.now(timezone.utc))
+    n = 0
+    for (model, who, h), (_day, fit) in book.latest.items():
+        params = {"features": features.FEATURE_NAMES, "alpha": fit["alpha"], "mu": fit["mu"].tolist(),
+                  "sd": fit["sd"].tolist(), "ym": fit["ym"], "beta": fit["beta"].tolist()}
+        conn.execute("INSERT OR REPLACE INTO model_params (model, symbol, horizon_bars, fitted_at, n_rows, params) "
+                     "VALUES (?,?,?,?,?,?)", (model, who, h, now, fit["n"], json.dumps(params)))
+        n += 1
+    return n
 
 
 def model_status(conn, expected: list[str]) -> list[dict]:
@@ -213,8 +261,10 @@ def model_status(conn, expected: list[str]) -> list[dict]:
             note = "not a current model"
         elif not r["forecasts"]:
             note = "MISSING: no forecasts"
-        elif r["newest"][:10] < latest:
+        elif r["newest"][:10] < latest and name not in (*models.RIDGE, models.ENSEMBLE[0]):
             note = f"BEHIND: newest issue {r['newest'][:10]}, others {latest}"
+        elif r["newest"][:10] < latest:  # feature models abstain on days without hourly features: not a fault
+            note = f"abstaining: no features since {r['newest'][:10]}, others {latest}"
         else:
             note = ""
         out.append({**r, "note": note})

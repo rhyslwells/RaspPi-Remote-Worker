@@ -29,7 +29,9 @@ PARAMS = [
     {"name": "symbols", "label": "Tickers (fetch, backfill and check)", "type": "str", "default": "",
      "help": "Space-separated tickers from the watchlist, for example AAPL SAP. Empty means all (backfill needs them)."},
     {"name": "days", "label": "History (backfill only)", "type": "int", "default": 1500,
-     "help": "How far back backfill loads; Yahoo returns about this many trading days."},
+     "help": "How far back backfill loads; Yahoo returns about this many trading days (hourly is capped at 700)."},
+    {"name": "interval", "label": "Bar size (backfill only)", "type": "choice", "options": ["1d", "1h"],
+     "default": "1d", "help": "1d loads daily bars, 1h loads hourly bars (the model inputs; about 700 days)."},
 ]
 
 
@@ -45,10 +47,14 @@ def main(params=None):
     if job == "backfill":
         if not symbols:
             return False, "stocks backfill failed", "Backfill needs at least one ticker, for example AAPL MSFT."
+        interval = params.get("interval") or "1d"
         try:
-            argv += ["--days", str(int(params.get("days") or 1500))]
+            days = int(params.get("days") or 1500)
         except (TypeError, ValueError):
             return False, "stocks backfill failed", "History must be a whole number of days."
+        if interval == "1h":
+            days = min(days, 700)
+        argv += ["--days", str(days), "--interval", interval]
 
     printed = io.StringIO()
     try:

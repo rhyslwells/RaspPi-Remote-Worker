@@ -1,6 +1,6 @@
 # Stocks
 
-`scripts/stocks/` collects daily stock bars for a watchlist, forecasts them 1 to 21 trading days ahead, scores every forecast as a simulated trade, and shows the results on a phone-first Dash dashboard. It runs on systemd timers, separate from the web UI, jobs share `data/stocks.db` and nothing imports another job's code.
+`scripts/stocks/` collects daily and hourly stock bars for a watchlist, forecasts them 1 to 21 trading days ahead (forecasts are daily; the hourly bars are model inputs), scores every forecast as a simulated trade, and shows the results on a phone-first Dash dashboard. It runs on systemd timers, separate from the web UI, jobs share `data/stocks.db` and nothing imports another job's code.
 
 It is about **holding for days, not day trading**, and it is an experiment, **not financial advice**: the question is whether any model beats doing nothing (naive) and simply buying (always-long) after costs. What each model does: [models.md](models.md). Explanations you can click through on real data: the stocks notebooks in [notebooks.md](notebooks.md).
 
@@ -8,14 +8,14 @@ It is about **holding for days, not day trading**, and it is an experiment, **no
 
 ```mermaid
 flowchart LR
-    Y[Yahoo daily bars<br/>and GBP rates] -->|collect.py fetch| D[(stocks.db)]
-    D -->|forecast.py ag-run<br/>optional| D
+    Y[Yahoo daily and hourly bars<br/>and GBP rates] -->|collect.py fetch| D[(stocks.db)]
+    D -->|forecast.py ag-run<br/>optional, one model| D
     D -->|forecast.py run| F[issue forecasts,<br/>score matured ones,<br/>assign a model per stock,<br/>record the ledger]
     F --> D
     D --> W[dashboard:<br/>Suggestions, Decide, What if,<br/>Models, Ledger, Status]
 ```
 
-One unit does the night's work: `stocks-nightly.timer` (Mon-Fri 22:15 UK, `Persistent=true`, so a night the Pi was off runs at the next boot) starts `stocks-nightly.service`, which runs `collect.py fetch`, then `forecast.py ag-run` (best effort; prints "skipped" without the `autogluon` extra), then `forecast.py run`. A failed fetch stops the forecast. Both steps fill in every day missed. Other timers: `stocks-backup` Sundays 04:00 (newest 4 copies kept) and `stocks-prune` Sundays 04:30.
+One unit does the night's work: `stocks-nightly.timer` (Mon-Fri 22:15 UK, `Persistent=true`, so a night the Pi was off runs at the next boot) starts `stocks-nightly.service`, which runs `collect.py fetch` (daily bars, GBP rates, then hourly bars; the hourly part is best effort), then `forecast.py ag-run` (best effort; prints "skipped" without the `autogluon` extra), then `forecast.py run`. A failed fetch stops the forecast. Both steps fill in every day missed. Other timers: `stocks-backup` Sundays 04:00 (newest 4 copies kept) and `stocks-prune` Sundays 04:30.
 
 Every step can also be run by hand, from the control panel's Stocks tab (`stocks_collect`, `stocks_forecast`, or `stocks_update` for fetch then run) or from a shell (see [Commands](#commands)).
 
@@ -30,25 +30,29 @@ python scripts/stocks/collect.py fetch                    # whole watchlist, onl
 python scripts/stocks/collect.py fetch --symbol AAPL SAP  # pick tickers
 python scripts/stocks/collect.py fetch --dump SHEL        # print parsed bars, write nothing
 python scripts/stocks/collect.py backfill --symbol AAPL --days 1500   # one-off: years of daily bars
+python scripts/stocks/collect.py backfill --symbol AAPL --interval 1h # one-off: up to 700 days of hourly bars (the model inputs)
 python scripts/stocks/collect.py check --symbol AAPL      # audit stored bars (read-only)
 python scripts/stocks/forecast.py backtest --symbol AAPL MSFT --holdout-days 120 [--rebuild]
 python scripts/stocks/forecast.py run                     # closes since the last run, then score what matured
-python scripts/stocks/forecast.py ag-backtest --symbol AAPL --holdout-days 60   # AutoGluon models (slow)
+python scripts/stocks/forecast.py ag-backtest --symbol AAPL --holdout-days 60   # the AutoGluon model (slow)
+python scripts/stocks/forecast.py wipe --yes              # delete all forecasts, scores, ledger rows and champions (bars kept, no backup)
 python scripts/stocks/forecast.py status                  # is every model writing? (read-only)
 python scripts/stocks/collect.py backup                   # copy stocks.db to data/backups/
 python scripts/stocks/collect.py prune                    # trim run history
 ```
 
-The control panel jobs take the same choices: `stocks_collect` (fetch, backfill, check), `stocks_forecast` (run, backtest, ag_backtest, status).
+The control panel jobs take the same choices: `stocks_collect` (fetch, backfill with a bar size of 1d or 1h, check), `stocks_forecast` (run, backtest, ag_backtest, status).
 
 ## Data
 
-`stocks.db` (SQLite, WAL, schema v6; migrations are append-only in `collector/db.py`):
+`stocks.db` (SQLite, WAL, schema v7; migrations are append-only in `collector/db.py`):
 
 | Table | Holds |
 |---|---|
 | `symbols` | ticker, exchange, currency, time zone (feeds the dashboard pickers) |
 | `bars_1d` | daily bars, by exchange-local trading day |
+| `bars_1h` | hourly bars, by UTC bar start (raw prices); the input of the ridge models. Yahoo offers about 730 days, `backfill --interval 1h` loads up to 700 |
+| `model_params` | the newest fit of each ridge model (per stock and hold length, or `ALL` for the pooled one), written by live runs |
 | `fx_1d` | daily GBP exchange rates (`FX_PAIRS`), for showing prices in pounds |
 | `forecasts` | append-only: one row per stock, model, issue time and hold length, with the median, q10, q90, chance of a rise and the call (long, short or no trade) |
 | `forecast_evals` | one scored simulated trade per forecast once its target day has a bar |
@@ -57,12 +61,12 @@ The control panel jobs take the same choices: `stocks_collect` (fetch, backfill,
 | `collector_runs` | run history (pruned after `RUN_HISTORY_DAYS`) |
 | `bars_5m` | no longer filled (5-minute bars were dropped in 0.19.0); old rows stay |
 
-History is loaded once per ticker with `backfill`; after that `fetch` asks only for bars back to the ticker's newest stored bar (at least `DAILY_LOOKBACK_DAYS`, at most `DAILY_BACKFILL_MAX_DAYS`), so missed nights fill themselves in.
+History is loaded once per ticker with `backfill`; after that `fetch` asks only for bars back to the ticker's newest stored bar (at least `DAILY_LOOKBACK_DAYS`, at most `DAILY_BACKFILL_MAX_DAYS`), so missed nights fill themselves in. Hourly bars work the same way (`HOURLY_LOOKBACK_DAYS`, `HOURLY_BACKFILL_MAX_DAYS`); a bar still forming in the current hour is never stored.
 
 ## Forecasts and scoring
 
-- **Models** are in `forecaster/models.py` (baselines, numpy rules, statsmodels models, an ensemble) and `forecaster/ag.py` (optional AutoGluon models). Each one and when to trust it: [models.md](models.md).
-- **Walk-forward.** A forecast issued on a day uses only the closes up to that day. A backtest is "issue on each of the last N trading days, then score"; the nightly run is the same with N covering the days since the last run (at most `CATCHUP_MAX_DAYS`). `tests/test_stocks_models.py` checks every model for look-ahead.
+- **Models** are in `forecaster/models.py` (baselines, the two ridge models, an ensemble), `forecaster/features.py` (the hourly-bar features) and `forecaster/ag.py` (the optional AutoGluon model). Each one and when to trust it: [models.md](models.md). A ridge model abstains on a day without enough hourly bars.
+- **Walk-forward.** A forecast issued on a day uses only the closes up to that day. A backtest is "issue on each of the last N trading days, then score"; the nightly run is the same with N covering the days since the last run (at most `CATCHUP_MAX_DAYS`). `tests/test_stocks_models.py` checks the models for look-ahead.
 - **Scoring.** Each forecast becomes a trade at `STAKE_GBP` (£10): long if the median move is above `DIRECTION_THRESHOLD_BPS` (0.15%), short if below minus that, otherwise no trade. It opens at the issue close and closes at the target close, net of `COST_BPS` (10 bps), and is compared with always-long over the same window. A target on an exchange holiday is scored `skipped_no_bar`.
 - **Overlap.** Forecasts issued on consecutive days for the same hold share most of their price path, so scored counts overstate the independent samples. The dashboard's evidence and the notebooks allow for this.
 
@@ -80,9 +84,10 @@ A live `run` (nightly or by hand, never a backtest) records every forecast it ma
 
 ## Safety checks
 
+- **Hourly bars.** `fetch`, `backfill` and `check` also audit hourly bars: duplicates, bad prices, pence vs pounds, zero-volume bars, days with fewer than 4 bars (no features that day) and days with more bars than the session has hours. `check` prints the bars per day (min, median, max) for each stock.
 - **Bars.** `check` audits stored bars and changes nothing: moves over 20% (serious only if the ratio matches a stock split, otherwise a "big move" note, since these are usually earnings days), a ~100x move (pence vs pounds), bad prices, zero-volume days and gaps over 7 days. `fetch` and `backfill` run the same checks on what they download, plus a restatement check (a re-downloaded close more than 0.5% from the stored one), print the problems and still write the bars. Thresholds: `CHECK_*` in `collector/config.py`.
 - **Forecast runs.** `run` skips a ticker whose newest bar is older than `STALE_BAR_DAYS` (5), names it, and fails if every ticker is stale; its older forecasts are still scored. `--rebuild` first copies the database to `data/backups/pre-rebuild-<date>-<time>.db` (newest 3 kept) and deletes nothing if the copy fails.
-- **Model health.** `forecast.py status` lists each model's forecasts, newest issue, scored trades and ledger rows, and fails if an expected model wrote nothing (MISSING) or stopped writing (BEHIND).
+- **Model health.** `forecast.py status` lists each model's forecasts, newest issue, scored trades and ledger rows, and fails if an expected model wrote nothing (MISSING) or stopped writing (BEHIND). A ridge model that skips days without hourly features shows `abstaining`.
 
 ## Dashboard
 
@@ -93,7 +98,7 @@ Pages, in order:
 - **What if**: replay the scored forecasts for a stock (or all), model, hold, stake and period: net result, wins, best and worst trade, worst dip, and a P&L curve against always-long and naive.
 - **Models**: the leaderboard per hold length (hit rate, band coverage, net per trade), the pooled winner and each stock's assigned model.
 - **Ledger**: what following the suggestions has made live, the suggestions with their outcome, and every model's live record.
-- **Status**: last fetch, forecast and backtest; each stock's newest bar and forecast with a STALE mark; model versions; collector runs.
+- **Status**: last fetch, forecast and backtest; each stock's newest daily and hourly bar and newest forecast with a STALE mark; model versions; collector runs.
 
 **Pounds.** Money is shown in pounds. Profit and cost are stake times return, so they are pounds already; share prices are converted with `fx_1d` at the rate on the forecast's issue day (pence divided by 100) and shown as `£163.74 (195.64 EUR)`, or in local currency alone when no rate is stored. Forecasts and scores stay in local currency, so currency moves are not modelled.
 
@@ -112,11 +117,12 @@ bash scripts/stocks/deploy/install_stocks_dashboard.sh
 ```
 
 - **Dashboard service:** `stocks-dashboard.service` (gunicorn, one worker, `127.0.0.1:8052`, read-only on `stocks.db`), published to the tailnet only with `tailscale serve --https=8052`; the control panel's "Open dashboard" button points at it. Needs Tailscale set up (`install_web.sh`). Never use `tailscale funnel`: it shows trade ideas. `--uninstall` removes it.
-- **AutoGluon (optional, about 2 GB with torch):** `pi_sync` action `install_autogluon`. After that `git_pull_update` and `pi_sync` dependencies keep it. Fit time and peak memory on the Pi are not yet measured: watch the first nights.
+- **AutoGluon (optional, one model, `ag_direct`; about 2 GB with torch):** `pi_sync` action `install_autogluon`. After that `git_pull_update` and `pi_sync` dependencies keep it. Fit time and peak memory on the Pi are not yet measured: watch the first nights.
 - **Logs:** `journalctl -u stocks-nightly`, `logs/stocks_collector.log`, `logs/stocks-dashboard.log`.
 
 ## Limits
 
+- Hourly bars from Yahoo are capped near 730 days and can have gaps, so the ridge models start with a few hundred training days and long holds (10 and 21 days) are thin. Early assignments are provisional.
 - Daily bars from Yahoo through yfinance, an unofficial API: a ticker can fail or be restated, which the checks report.
 - Costs, fills and stake are assumptions (`COST_BPS`, close-to-close fills, £10). Currency moves are not modelled.
 - Samples are small: a per-stock assignment rests on a few dozen overlapping trades, so it is a candidate to re-test, not a result. The *how long until we can tell* notebook puts numbers on this.

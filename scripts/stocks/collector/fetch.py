@@ -88,6 +88,18 @@ def rows_5m(df: pd.DataFrame) -> list[dict]:
     ]
 
 
+def rows_1h(df: pd.DataFrame, now: pd.Timestamp | None = None) -> list[dict]:
+    """Hourly bars keyed by UTC bar start. Bars starting in the current hour or later are dropped: they
+    are still forming (or, rarely, stamped in the future), and a stored half-built bar would be restated."""
+    now = pd.Timestamp.now(tz="UTC") if now is None else now
+    cutoff = now.floor("h")
+    return [
+        {"symbol": r.symbol, "ts": r.ts.strftime("%Y-%m-%dT%H:%M:%SZ"),
+         **{f: _num(getattr(r, f)) for f in FIELDS}}
+        for r in df.itertuples(index=False) if r.ts < cutoff
+    ]
+
+
 def rows_1d(df: pd.DataFrame, tz_by_symbol: dict[str, str]) -> list[dict]:
     """Daily bars keyed by the exchange-local trading day."""
     out = []

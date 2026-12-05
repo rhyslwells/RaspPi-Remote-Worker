@@ -1,11 +1,12 @@
-"""Forecast models: no look-ahead, every horizon answered, hand-checked rules, a working ensemble."""
+"""Forecast models: baselines, rules by hand, the ridge models (no look-ahead, abstention), the ensemble."""
 
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
 
-from stocks.forecaster import models
+from stocks.forecaster import features, models
 
 H = (1, 2, 5, 10, 21)
 
@@ -16,9 +17,28 @@ def _walk(n=400, seed=1):
     return 100 * np.exp(np.cumsum(rng.normal(0.0004, 0.015, n)))
 
 
-def test_every_model_answers_every_horizon_with_a_finite_number():
+def _bars(n=400, seed=1, rv_missing=()):
+    """A daily frame with date, close, rv, late_mom, as engine.load_bars produces."""
+    closes = _walk(n, seed)
+    rng = np.random.default_rng(seed + 100)
+    rv = (0.012 ** 2) * rng.uniform(0.5, 1.5, n)
+    late = rng.normal(0, 0.004, n)
+    for k in rv_missing:
+        rv[k] = late[k] = np.nan
+    dates = pd.date_range("2025-01-01", periods=n, freq="B").strftime("%Y-%m-%d")
+    return pd.DataFrame({"date": dates, "close": closes, "rv": rv, "late_mom": late})
+
+
+def _book(bars_by_symbol, refit_every=21):
+    book = models.RidgeBook(refit_every)
+    for sym, b in bars_by_symbol.items():
+        book.add(sym, b)
+    return book
+
+
+def test_baselines_answer_every_horizon_with_a_finite_number():
     out = models.forecast_all(_walk(), H)
-    assert set(out) == set(models.NAMES)
+    assert set(out) == set(models.BASELINES)
     for name, (preds, version) in out.items():
         assert version, name
         assert sorted(preds) == list(H), name
@@ -50,24 +70,64 @@ def test_rules_by_hand():
     assert models.trend_21(rising, 5) == pytest.approx(math.exp(0.05) - 1)
 
 
-def test_statistical_models_follow_a_steady_trend():
-    rising = 100 * np.exp(0.002 * np.arange(300))
-    for name in ("ets", "theta"):
-        preds, _ = models.forecast_all(rising, H)[name]
-        assert preds[21] > preds[1] > 0, name
-
-
-def test_ensemble_is_the_mean_of_the_non_baseline_models():
-    out = models.forecast_all(_walk(), H)
-    members = [p for n, (p, _) in out.items() if n not in models.BASELINES and n != "ensemble"]
+def test_ridge_models_answer_every_horizon_and_the_ensemble_is_their_mean():
+    book = _book({"A": _bars(seed=1), "B": _bars(seed=2)})
+    i = 350
+    ridge = book.predict("A", i, H)
+    out = models.forecast_all(book.panel["A"]["closes"][: i + 1], H, ridge)
+    assert set(out) == set(models.NAMES)
     for h in H:
-        assert out["ensemble"][0][h] == pytest.approx(np.mean([p[h] for p in members]))
+        assert math.isfinite(out["ridge_stock"][0][h]) and math.isfinite(out["ridge_pooled"][0][h])
+        assert out["ensemble"][0][h] == pytest.approx((out["ridge_stock"][0][h] + out["ridge_pooled"][0][h]) / 2)
 
 
-def test_a_failing_model_is_skipped_not_fatal(monkeypatch):
-    def broken(closes, horizons):
-        raise ValueError("did not converge")
+@pytest.mark.parametrize("refit_every", [1, 21])
+def test_ridge_forecast_ignores_everything_after_the_issue_day(refit_every):
+    """A price (and hourly feature) spike after the issue day changes no forecast, own or pooled."""
+    i = 300
+    a, b = _bars(seed=1), _bars(seed=2)
+    before = _book({"A": a, "B": b}, refit_every).predict("A", i, H)
+    a2, b2 = a.copy(), b.copy()
+    for frame in (a2, b2):
+        frame.loc[i + 1:, "close"] *= 3.0
+        frame.loc[i + 1:, "rv"] *= 50
+        frame.loc[i + 1:, "late_mom"] += 0.05
+    after = _book({"A": a2, "B": b2}, refit_every).predict("A", i, H)
+    for name in models.RIDGE:
+        assert after[name][0] == pytest.approx(before[name][0])
+        assert before[name][0]  # it did forecast
 
-    monkeypatch.setitem(models.MODELS, "arima", (broken, "arima-x"))
-    out = models.forecast_all(_walk(), H)
-    assert "arima" not in out and "ensemble" in out
+
+def test_ridge_abstains_without_features_or_enough_history():
+    bars = _bars(rv_missing=(350,))
+    book = _book({"A": bars})
+    assert book.predict("A", 350, H) == {}  # no hourly features that day
+    assert book.predict("A", 351, H)["ridge_stock"][0]  # the next day is fine
+    early = book.predict("A", 100, H)  # about 100 days of features: below MIN_ROWS
+    assert all(not preds for preds, _ in early.values())
+    out = models.forecast_all(bars["close"].to_numpy()[:101], H, early)
+    assert "ensemble" not in out and "ridge_stock" not in out and "naive" in out
+
+
+def test_ensemble_needs_both_ridges():
+    ridge = {"ridge_stock": ({1: 0.01}, "v"), "ridge_pooled": ({}, "v")}
+    assert "ensemble" not in models.forecast_all(_walk(), H, ridge)
+    ridge["ridge_pooled"] = ({1: 0.03, 2: 0.0}, "v")
+    out = models.forecast_all(_walk(), H, ridge)
+    assert out["ensemble"][0] == {1: pytest.approx(0.02)}  # only the horizon both answered
+
+
+def test_sigma_uses_the_ewma_and_falls_back_to_closes():
+    closes = _walk()
+    assert models.sigma(closes, 4, 0.0001) == pytest.approx(0.01 * 2)
+    assert models.sigma(closes, 4, float("nan")) == pytest.approx(models.sigma(closes, 4))
+    assert models.sigma(closes, 4) > 0
+
+
+def test_ridge_fit_recovers_a_linear_signal():
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(500, len(features.FEATURE_NAMES)))
+    y = 0.5 * X[:, 3] + 0.1 * rng.normal(size=500) + 0.2
+    fit = models.ridge_fit(X, y)
+    assert models.ridge_predict(fit, X[0]) == pytest.approx(y[0], abs=0.4)
+    assert fit["ym"] == pytest.approx(y.mean())

@@ -8,13 +8,15 @@ Minor flags (big_move, zero_volume, gap) are worth a look but rarely wrong the n
 only serious when its ratio matches a stock split.
 """
 
+import math
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 from typing import NamedTuple
+from zoneinfo import ZoneInfo
 
 from stocks.collector import config
 
-SERIOUS = {"restated", "split", "pence_pounds", "bad_ohlc"}
+SERIOUS = {"restated", "split", "pence_pounds", "bad_ohlc", "duplicate"}
 
 
 class Issue(NamedTuple):
@@ -79,6 +81,60 @@ def check_series(rows: list[dict]) -> list[Issue]:
             shown = ", ".join(zero_days[:3]) + (" ..." if len(zero_days) > 3 else "")
             issues.append(Issue("zero_volume", sym, zero_days[0], f"{len(zero_days)} bar(s) with no volume ({shown})"))
     return sorted(issues, key=lambda i: (i.symbol, i.date, i.kind))
+
+
+def check_hourly(rows: list[dict], meta: dict[str, tuple[str, float, float]]) -> list[Issue]:
+    """Check hourly bars (dicts with symbol, ts as stored in ``bars_1h``, open, high, low, close, volume).
+    ``meta`` maps a symbol to (IANA timezone, session open hour, session close hour), local time. Issues
+    carry the exchange-local date. Kinds: duplicate, bad_ohlc, pence_pounds (serious); zero_volume,
+    short_day (fewer bars than the feature minimum), long_day (more than the session has hours)."""
+    by_symbol = defaultdict(list)
+    for r in rows:
+        by_symbol[r["symbol"]].append(r)
+    issues: list[Issue] = []
+    for sym, bars in by_symbol.items():
+        tz, opens, closes = meta.get(sym, ("UTC", 0.0, 24.0))
+        zone = ZoneInfo(tz)
+        expected = math.ceil(closes - opens)
+        bars = sorted(bars, key=lambda r: r["ts"])
+        per_day, zero_days, prev, seen = defaultdict(int), [], None, set()
+        for r in bars:
+            local = datetime.fromisoformat(r["ts"].replace("Z", "+00:00")).astimezone(zone)
+            day = local.date().isoformat()
+            if r["ts"] in seen:
+                issues.append(Issue("duplicate", sym, day, f"two bars start at {r['ts']}"))
+                continue
+            seen.add(r["ts"])
+            per_day[day] += 1
+            c, h, lo = r.get("close"), r.get("high"), r.get("low")
+            if c is None:
+                continue
+            if c <= 0:
+                issues.append(Issue("bad_ohlc", sym, day, f"{r['ts']} close {c:g} is not positive"))
+            elif h is not None and lo is not None and (h < lo or not lo * 0.999 <= c <= h * 1.001):
+                issues.append(Issue("bad_ohlc", sym, day, f"{r['ts']} close {c:g} outside low {lo:g} to high {h:g}"))
+            if not r.get("volume"):
+                zero_days.append(day)
+            if prev and prev > 0 and c > 0 and _ratio_is_unit_switch(c / prev):
+                issues.append(Issue("pence_pounds", sym, day, f"{r['ts']} close {prev:g} -> {c:g}: pence vs pounds?"))
+            prev = c
+        for day, n in sorted(per_day.items()):
+            if n < config.HOURLY_MIN_BARS:
+                issues.append(Issue("short_day", sym, day, f"{n} hourly bar(s), fewer than {config.HOURLY_MIN_BARS}"))
+            elif n > expected:
+                issues.append(Issue("long_day", sym, day, f"{n} hourly bars, session has about {expected}"))
+        if zero_days:
+            shown = ", ".join(zero_days[:3]) + (" ..." if len(zero_days) > 3 else "")
+            issues.append(Issue("zero_volume", sym, zero_days[0], f"{len(zero_days)} bar(s) with no volume ({shown})"))
+    return sorted(issues, key=lambda i: (i.symbol, i.date, i.kind))
+
+
+def bars_per_day(rows: list[dict], tz: str) -> dict[str, int]:
+    """Hourly bar count per exchange-local date, for reporting coverage."""
+    zone, out = ZoneInfo(tz), defaultdict(int)
+    for r in rows:
+        out[datetime.fromisoformat(r["ts"].replace("Z", "+00:00")).astimezone(zone).date().isoformat()] += 1
+    return dict(out)
 
 
 def check_restated(new_rows: list[dict], stored: dict[tuple[str, str], float]) -> list[Issue]:

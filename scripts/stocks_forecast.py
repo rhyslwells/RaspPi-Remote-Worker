@@ -18,8 +18,8 @@ DESCRIPTION = (
     "Runs the stocks forecasting models on the daily bars already stored (fetch first with stocks_collect). "
     "Run issues new forecasts at the latest close for the tickers you list and scores any whose target "
     "day has arrived. Backtest replays the last N trading days as if the models had been running, "
-    "which rebuilds the record the dashboard ranks them on. ag_run and ag_backtest do the same with the "
-    "AutoGluon models (needs pi_sync install_autogluon; an AutoGluon backtest is slow, start with 60 days). "
+    "which rebuilds the record the dashboard ranks them on. The ridge models use the hourly bars as input. ag_run and ag_backtest do the same with the "
+    "AutoGluon model (needs pi_sync install_autogluon; an AutoGluon backtest is slow, start with 60 days). "
     "status checks that every model is writing forecasts, scores and paper trades. "
     "It does not download anything."
 )

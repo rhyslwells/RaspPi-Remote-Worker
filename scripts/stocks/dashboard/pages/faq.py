@@ -39,8 +39,9 @@ TERMS = [
      "The middle outcome: the model thinks the price is equally likely to end above or below it."),
     ("Model",
      "A method of forecasting. naive assumes no change (so it never trades and serves as the yardstick); "
-     "drift_60 carries forward the average daily return of the last 60 sessions; momentum_20 carries forward "
-     "the pace of the last 20 sessions."),
+     "seasonal_naive repeats last week's price. ridge_stock and ridge_pooled learn from hourly price "
+     "moves (how choppy each day was and how it ended) to forecast the next days, one fit per stock or one "
+     "across all stocks; ensemble averages the two. They skip a day when the hourly data is missing."),
     ("Assigned model",
      "Each stock uses whichever model has done best on that stock recently, for that hold length. It is "
      "re-ranked after every forecaster run, and the sitting model keeps its place unless beaten by a clear "

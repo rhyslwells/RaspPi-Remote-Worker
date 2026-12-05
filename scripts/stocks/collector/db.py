@@ -151,6 +151,26 @@ MIGRATIONS = [
         assigned     INTEGER NOT NULL DEFAULT 0  -- 1: the stock's assigned model (the suggestion)
     );
     """,
+    # 7: hourly bars, the input of the feature models (forecasts stay daily), and the fitted parameters of
+    # those models as last written by a live run. Raw prices, like bars_1d.
+    """
+    CREATE TABLE bars_1h (
+        symbol TEXT NOT NULL,
+        ts     TEXT NOT NULL,            -- UTC ISO 8601 (YYYY-MM-DDTHH:MM:SSZ), bar start
+        open REAL, high REAL, low REAL, close REAL, volume REAL,
+        PRIMARY KEY (symbol, ts)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE model_params (
+        model        TEXT NOT NULL,
+        symbol       TEXT NOT NULL,      -- 'ALL' for a pooled model
+        horizon_bars INTEGER NOT NULL,
+        fitted_at    TEXT NOT NULL,      -- UTC
+        n_rows       INTEGER,            -- training rows used
+        params       TEXT,               -- JSON
+        PRIMARY KEY (model, symbol, horizon_bars)
+    ) WITHOUT ROWID;
+    """,
 ]
 
 

@@ -6,6 +6,7 @@ import numpy as np
 
 from stocks.collector import config, db
 from stocks.forecaster import engine, models
+from stocks_synth import add_hourly
 
 AAPL = next(e for e in config.watchlist() if e["yahoo"] == "AAPL")
 
@@ -79,16 +80,19 @@ def test_rebuild_keeps_ledger_forecasts(tmp_path):
 
 
 def test_model_status_flags_missing_and_behind_models(tmp_path):
-    days = _weekdays(date(2026, 1, 5), 120)
+    days = _weekdays(date(2025, 1, 6), 320)
     conn = _db(tmp_path, days)
+    add_hourly(conn, days)
     engine.run(conn, [AAPL], issue_days=5)  # a short history, so a model that stops writing still has older rows
     out = engine.run(conn, [AAPL], 1, max_age_days=5, today=date.fromisoformat(days[-1]), live=True)
     engine.record_paper_trades(conn, out["live_ids"], now=datetime.fromisoformat(days[-1]).replace(tzinfo=timezone.utc))
     newest = engine.close_ts(days[-1], AAPL)
-    conn.execute("DELETE FROM forecasts WHERE model='trend_21' AND issued_at=?", (newest,))  # it stopped writing
-    conn.execute("UPDATE forecasts SET model='retired_model' WHERE model='drift_60'")
-    rows = {r["model"]: r for r in engine.model_status(conn, [*models.NAMES, "ag_direct"])}
+    conn.execute("DELETE FROM forecasts WHERE model='seasonal_naive' AND issued_at=?", (newest,))  # it stopped writing
+    conn.execute("DELETE FROM forecasts WHERE model='ridge_stock' AND issued_at=?", (newest,))  # abstained: no fault
+    conn.execute("UPDATE forecasts SET model='retired_model' WHERE model='ensemble'")
+    rows = {r["model"]: r for r in engine.model_status(conn, [*models.NAMES, "ghost_model"])}
     assert rows["naive"]["note"] == "" and rows["naive"]["forecasts"] > 0 and rows["naive"]["ledger"] > 0
-    assert rows["trend_21"]["note"].startswith("BEHIND")
-    assert rows["drift_60"]["note"].startswith("MISSING") and rows["ag_direct"]["note"].startswith("MISSING")
+    assert rows["seasonal_naive"]["note"].startswith("BEHIND")
+    assert rows["ridge_stock"]["note"].startswith("abstaining")
+    assert rows["ensemble"]["note"].startswith("MISSING") and rows["ghost_model"]["note"].startswith("MISSING")
     assert rows["retired_model"]["note"] == "not a current model"

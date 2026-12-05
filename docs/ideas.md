@@ -85,7 +85,7 @@ Cheapest first. The model docs are in [models.md](models.md).
 | Moving-average crossover, and longer or volatility-scaled momentum (numpy, no new dependency) | S |
 | A local linear trend model (statsmodels `UnobservedComponents`, already installed) | S |
 | Cross-sectional momentum: rank the stocks against each other instead of forecasting each alone | M |
-| More AutoGluon models through `AG_HYPERPARAMETERS` (PerStepTabular, Chronos-Bolt): config only, but heavier on the Pi. Measure the current ones on the Pi first | S |
+| More AutoGluon models through `AG_HYPERPARAMETERS` (PerStepTabular, Chronos-Bolt): config only, but heavier on the Pi. Measure the current one (`ag_direct`) on the Pi first | S |
 | Anything from a new library (statsforecast, `arch` for GARCH bands, scikit-learn) | M, Ask |
 
 ## Stocks: dashboard and phone

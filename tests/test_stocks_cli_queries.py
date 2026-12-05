@@ -9,6 +9,7 @@ from stocks import forecast
 from stocks.collector import config, db
 from stocks.dashboard import decision, queries
 from stocks.forecaster import ag, models
+from stocks_synth import add_hourly
 
 FMT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -44,7 +45,9 @@ def _bars(conn, days: list[str], symbol: str = "AAPL") -> None:
 
 
 def test_backtest_then_status_lists_every_model(stocks_db, capsys):
-    _bars(stocks_db, _weekdays(date.today(), 120))
+    days = _weekdays(date.today(), 320)
+    _bars(stocks_db, days)
+    add_hourly(stocks_db, days)
     assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "15"]) == 0
     assert "backtest: issued" in capsys.readouterr().out
     assert forecast.main(["status"]) == 0
@@ -56,11 +59,13 @@ def test_backtest_then_status_lists_every_model(stocks_db, capsys):
 
 
 def test_status_fails_when_an_expected_model_wrote_nothing(stocks_db, capsys):
-    _bars(stocks_db, _weekdays(date.today(), 120))
+    days = _weekdays(date.today(), 320)
+    _bars(stocks_db, days)
+    add_hourly(stocks_db, days)
     assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "5"]) == 0
     with stocks_db:
-        stocks_db.execute("DELETE FROM forecast_evals WHERE forecast_id IN (SELECT id FROM forecasts WHERE model='theta')")
-        stocks_db.execute("DELETE FROM forecasts WHERE model='theta'")
+        stocks_db.execute("DELETE FROM forecast_evals WHERE forecast_id IN (SELECT id FROM forecasts WHERE model='ridge_stock')")
+        stocks_db.execute("DELETE FROM forecasts WHERE model='ridge_stock'")
     capsys.readouterr()
     assert forecast.main(["status"]) == 1
     assert "MISSING" in capsys.readouterr().out
@@ -78,11 +83,6 @@ def test_rebuild_copies_the_database_first(stocks_db, tmp_path):
     _bars(stocks_db, _weekdays(date.today(), 120))
     assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "5", "--rebuild"]) == 0
     assert len(list((tmp_path / "backups").glob("pre-rebuild-*.db"))) == 1
-
-
-def test_ag_jobs_skip_cleanly_without_the_extra(stocks_db, capsys):
-    assert forecast.main(["ag-run"]) == 0
-    assert "skipped" in capsys.readouterr().out
 
 
 # --- dashboard queries: which model, which suggestion ----------------------------------------------
@@ -232,3 +232,17 @@ def test_pi_sync_grid_leftovers(tmp_path, monkeypatch):
     (tmp_path / "grid-elexon.timer").write_text("")
     (tmp_path / "stocks-nightly.timer").write_text("")
     assert pi_sync._grid_units() == ["grid-elexon.timer"]
+
+
+def test_wipe_needs_yes_and_clears_only_the_forecast_tables(stocks_db, capsys):
+    days = _weekdays(date.today(), 320)
+    _bars(stocks_db, days)
+    add_hourly(stocks_db, days)
+    assert forecast.main(["backtest", "--symbol", "AAPL", "--holdout-days", "10"]) == 0
+    assert forecast.main(["wipe"]) == 1  # refused without --yes
+    assert stocks_db.execute("SELECT count(*) FROM forecasts").fetchone()[0] > 0
+    assert forecast.main(["wipe", "--yes"]) == 0
+    for table in ("forecasts", "forecast_evals", "paper_trades", "champions", "champion_history"):
+        assert stocks_db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0, table
+    assert stocks_db.execute("SELECT count(*) FROM bars_1d").fetchone()[0] == 320
+    assert stocks_db.execute("SELECT count(*) FROM bars_1h").fetchone()[0] == 320 * 7

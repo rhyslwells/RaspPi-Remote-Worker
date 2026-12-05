@@ -1,5 +1,5 @@
 [Unit]
-Description=Stocks nightly update: fetch daily bars, then forecast, score and re-assign models
+Description=Stocks nightly update: fetch daily and hourly bars, then forecast, score and re-assign models
 After=network-online.target
 Wants=network-online.target
 
@@ -10,7 +10,8 @@ WorkingDirectory=__REPO__
 # The steps run in order and a failed fetch stops the forecast, so a forecast never rests on bars
 # that were not refreshed. No --symbol means the whole watchlist. The fetch fills every day missed
 # since the newest stored bar; the forecast runs fill every day missed since their last run.
-# ag-run (AutoGluon) is best effort ("-"): without the autogluon extra it says so and exits 0, and
+# The fetch also downloads hourly bars (the model inputs); that part is best effort inside the fetch.
+# ag-run (the AutoGluon model) is best effort ("-"): without the autogluon extra it says so and exits 0, and
 # if it fails the main forecast still runs. It runs before `run` so that run scores its forecasts,
 # re-assigns models with them and records them in the paper-trade ledger.
 ExecStart=__REPO__/.venv/bin/python3 scripts/stocks/collect.py fetch

@@ -93,6 +93,10 @@ No database exists until a script has finished. A run is recorded after it finis
 
 No. `data/` is gitignored and not copied anywhere. Copy the `.db` files off the Pi (`scp`) if they matter.
 
+### Why are the stocks forecasts daily if the models read hourly bars?
+
+Forecasts stay 1 to 21 trading days ahead and are scored on daily closes, so scoring, assignments, the ledger and the dashboard are unchanged. The hourly bars are only inputs to the ridge models (how choppy each day was, how it ended). A ridge model skips a day with fewer than 4 hourly bars; see [models.md](models.md).
+
 ## Project
 
 ### Where do new ideas and review findings go?

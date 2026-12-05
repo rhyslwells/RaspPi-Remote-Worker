@@ -6,14 +6,16 @@ Daily forecaster and evaluator for the stocks dashboard.
     python scripts/stocks/forecast.py run      --symbol AAPL MSFT SHEL.L     # new closes since the last run, then score
     python scripts/stocks/forecast.py run                                    # the whole watchlist (what the nightly timer does)
     python scripts/stocks/forecast.py ag-backtest --symbol AAPL MSFT SHEL.L [--holdout-days 60] [--rebuild]
-    python scripts/stocks/forecast.py ag-run                                 # AutoGluon models (extra `autogluon`)
+    python scripts/stocks/forecast.py ag-run                                 # the AutoGluon model (extra `autogluon`)
+    python scripts/stocks/forecast.py wipe --yes                             # delete every forecast, score, ledger row and champion
     python scripts/stocks/forecast.py status                                 # is every model writing? (read-only)
 
 backtest issues forecasts on each of the last N trading days (each using only the closes up to its
 own date) and scores those whose target day has a bar: the out-of-sample record. run does the same
-for the closes since its last run and records the newest in the paper-trade ledger. The ag- jobs do
-the same with the AutoGluon models, refitted walk-forward (forecaster/ag.py); without the extra they
-say so and exit 0. Reads and writes stocks.db only.
+for the closes since its last run and records the newest in the paper-trade ledger. The ridge models
+use hourly bars as input; the forecasts stay daily. The ag- jobs do the same with the one AutoGluon model
+(ag_direct), refitted walk-forward (forecaster/ag.py); without the extra they say so and exit 0. Reads and
+writes stocks.db only.
 """
 
 import argparse
@@ -35,8 +37,8 @@ def main(argv=None) -> int:
     sub = p.add_subparsers(dest="job", required=True)
     for name, text in (("backtest", "issue on each of the last N trading days and score them"),
                        ("run", "issue on the closes since the last run and score what has matured"),
-                       ("ag-backtest", "AutoGluon models: walk-forward over the last N trading days"),
-                       ("ag-run", "AutoGluon models: issue on the closes since their last run")):
+                       ("ag-backtest", "AutoGluon model: walk-forward over the last N trading days"),
+                       ("ag-run", "AutoGluon model: issue on the closes since its last run")):
         s = sub.add_parser(name, help=text)
         s.add_argument("--symbol", nargs="+", required=name.endswith("backtest"),
                        help="tickers or Yahoo symbols (must be in the watchlist); run without it covers the whole watchlist")
@@ -44,12 +46,16 @@ def main(argv=None) -> int:
         if name.endswith("backtest"):
             s.add_argument("--holdout-days", type=int, default=60 if name.startswith("ag") else 120,
                            help="trading days to issue over (default 120, AutoGluon 60)")
+    w = sub.add_parser("wipe", help="delete all forecasts, scores, paper trades and champions (bars are kept)")
+    w.add_argument("--yes", action="store_true", help="required: this cannot be undone")
     sub.add_parser("status", help="is every model writing forecasts, scores and ledger rows? (read-only)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     if args.job == "status":
         return status()
+    if args.job == "wipe":
+        return wipe(args.yes)
 
     if args.job.startswith("ag-") and not ag.available():
         print(f"{args.job}: skipped, AutoGluon is not installed (pi_sync action install_autogluon, "
@@ -96,6 +102,25 @@ def main(argv=None) -> int:
     return 0
 
 
+WIPE_TABLES = ("forecast_evals", "paper_trades", "champion_history", "champions", "forecasts")  # children first
+
+
+def wipe(confirmed: bool) -> int:
+    """Delete every row of the forecast tables (not the bars). No backup: for starting the record again
+    while the models are in development."""
+    if not confirmed:
+        print("wipe: refused, pass --yes to delete all forecasts, scores, paper trades and champions")
+        return 1
+    conn = db.connect()
+    try:
+        with conn:
+            for table in WIPE_TABLES:
+                print(f"wipe: {table}: {conn.execute(f'DELETE FROM {table}').rowcount} rows deleted")
+    finally:
+        conn.close()
+    return 0
+
+
 def status() -> int:
     """Print one line per model (forecasts, newest issue, scored, hit rate, ledger rows) and the last run
     of each forecast job. Exit 1 if an expected model is missing or has stopped writing."""
@@ -115,7 +140,7 @@ def status() -> int:
         print(f"{r['model']:<18}{r['forecasts']:>10}  {(r['newest'] or '-')[:10]:<12}{r['scored']:>8}{hit:>7}"
               f"{r['ledger']:>8}  {r['note']}")
     if not ag.available():
-        print("AutoGluon models not expected: the autogluon extra is not installed.")
+        print("AutoGluon model not expected: the autogluon extra is not installed.")
     print(f"Stock and hold-length pairs with an assigned model: {assigned}")
     for r in runs:
         print(f"last {r['job']}: {r['started_at']} {'ok' if r['success'] else 'FAILED: ' + (r['error'] or '')}")

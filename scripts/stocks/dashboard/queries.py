@@ -457,6 +457,16 @@ def bar_coverage() -> list:
     return [dict(r) for r in rows]
 
 
+def hourly_coverage() -> dict:
+    """{yahoo: {n, last_ts}} for the hourly bars. Empty on a database from before schema v7."""
+    try:
+        with _conn() as c:
+            rows = c.execute("SELECT symbol, count(*) AS n, max(ts) AS last_ts FROM bars_1h GROUP BY symbol").fetchall()
+    except sqlite3.OperationalError:
+        return {}
+    return {r["symbol"]: dict(r) for r in rows}
+
+
 def recent_runs(limit: int = 30) -> list:
     with _conn() as c:
         rows = c.execute(
