@@ -2,12 +2,12 @@
 """
 Daily forecaster and evaluator for the stocks dashboard.
 
-    python scripts/stocks/forecast.py backtest --symbol AAPL MSFT SHEL.L [--holdout-days 120] [--rebuild]
+    python scripts/stocks/forecast.py backtest --symbol AAPL MSFT SHEL.L [--holdout-days 400] [--rebuild]
     python scripts/stocks/forecast.py run      --symbol AAPL MSFT SHEL.L     # new closes since the last run, then score
     python scripts/stocks/forecast.py run                                    # the whole watchlist (what the nightly timer does)
     python scripts/stocks/forecast.py ag-backtest --symbol AAPL MSFT SHEL.L [--holdout-days 60] [--rebuild]
     python scripts/stocks/forecast.py ag-run                                 # the AutoGluon model (extra `autogluon`)
-    python scripts/stocks/forecast.py replay [--symbol AAPL] [--window-days 250]   # rebuild the walk-forward suggestions
+    python scripts/stocks/forecast.py replay [--symbol AAPL] [--window-days 600]   # rebuild the walk-forward suggestions
     python scripts/stocks/forecast.py wipe --yes                             # delete every forecast, score, ledger row and champion
     python scripts/stocks/forecast.py status                                 # is every model writing? (read-only)
     python scripts/stocks/forecast.py notify [--symbol AAPL]                 # phone notification of the champion models' suggestions
@@ -47,8 +47,8 @@ def main(argv=None) -> int:
                        help="tickers or Yahoo symbols (must be in the watchlist); run without it covers the whole watchlist")
         s.add_argument("--rebuild", action="store_true", help="delete these models' rows for these symbols first")
         if name.endswith("backtest"):
-            s.add_argument("--holdout-days", type=int, default=60 if name.startswith("ag") else 120,
-                           help="trading days to issue over (default 120, AutoGluon 60)")
+            s.add_argument("--holdout-days", type=int, default=60 if name.startswith("ag") else 400,
+                           help="trading days to issue over (default 400, AutoGluon 60)")
     w = sub.add_parser("wipe", help="delete all forecasts, scores, paper trades and champions (bars are kept)")
     w.add_argument("--yes", action="store_true", help="required: this cannot be undone")
     r = sub.add_parser("replay", help="rebuild the walk-forward suggestions (champion as it was on each past day)")

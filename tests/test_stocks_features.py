@@ -17,23 +17,26 @@ def test_rv_and_late_momentum_by_hand():
     closes = [100.0, 101.0, 100.0, 102.0, 103.0]
     df = pd.DataFrame(_hourly("AAPL", "2026-11-02", closes))
     out = features.daily_features(df, "America/New_York")
-    assert len(out) == 1
-    row = out.iloc[0]
-    logc = np.log(closes)
-    assert row["rv"] == pytest.approx(float(np.sum(np.diff(logc) ** 2)))
-    assert row["late_mom"] == pytest.approx(logc[-1] - logc[-3])  # last two hourly bars
-    assert row["n_bars"] == 5 and row["date"] == "2026-11-02"
+    assert len(out) == 1 and math.isnan(out.iloc[0]["rv"])  # the first day has no previous close
+    # A second day: rv is the squared hourly returns plus the squared gap from yesterday's last close.
+    nxt = [105.0, 104.0, 106.0, 107.0, 105.0]
+    df = pd.DataFrame(_hourly("AAPL", "2026-11-02", closes) + _hourly("AAPL", "2026-11-03", nxt))
+    row = features.daily_features(df, "America/New_York").set_index("date").loc["2026-11-03"]
+    logc, lognext = np.log(closes), np.log(nxt)
+    assert row["rv"] == pytest.approx(float(np.sum(np.diff(lognext) ** 2) + (lognext[0] - logc[-1]) ** 2))
+    assert row["late_mom"] == pytest.approx(lognext[-1] - lognext[-3])  # last two hourly bars
+    assert row["n_bars"] == 5
 
 
 def test_fewer_than_four_bars_gives_nan():
     df = pd.DataFrame(_hourly("AAPL", "2026-11-02", [100, 101, 102]) + _hourly("AAPL", "2026-11-03", [1, 2, 3, 4]))
-    out = features.daily_features(df, "America/New_York").set_index("date")
+    out = features.daily_features(df, "America/New_York").set_index("date")  # day 2 still gets its previous close
     assert math.isnan(out.loc["2026-11-02", "rv"]) and math.isnan(out.loc["2026-11-02", "late_mom"])
     assert out.loc["2026-11-02", "n_bars"] == 3
     assert math.isfinite(out.loc["2026-11-03", "rv"])
 
 
-def test_days_group_by_exchange_local_date_and_overnight_gap_is_excluded():
+def test_days_group_by_exchange_local_date_and_the_overnight_gap_is_in_the_next_day():
     # Tokyo-style zone: 23:30 UTC and 00:30 UTC fall on different local dates only for some zones. Here
     # Sydney (UTC+11 in November): 21:30 UTC on the 1st is 08:30 on the 2nd local.
     ts = ["2026-11-01T21:30:00Z", "2026-11-01T22:30:00Z", "2026-11-01T23:30:00Z", "2026-11-02T00:30:00Z",
@@ -44,9 +47,9 @@ def test_days_group_by_exchange_local_date_and_overnight_gap_is_excluded():
     # 21:30 to 00:30 UTC is 08:30 to 11:30 on 2 Nov; 13:30 to 16:30 UTC is 00:30 to 03:30 on 3 Nov.
     assert list(out.index) == ["2026-11-02", "2026-11-03"]
     assert out.loc["2026-11-02", "n_bars"] == 4
-    assert out.loc["2026-11-02", "rv"] == pytest.approx(
-        sum(math.log(b / a) ** 2 for a, b in zip(closes[:3], closes[1:4], strict=True)))
-    assert out.loc["2026-11-03", "rv"] < 0.001  # the 103 -> 150 gap is not in either day
+    assert math.isnan(out.loc["2026-11-02", "rv"])  # first day: no previous close
+    assert out.loc["2026-11-03", "rv"] == pytest.approx(
+        sum(math.log(b / a) ** 2 for a, b in zip(closes[4:7], closes[5:8], strict=True)) + math.log(150 / 103) ** 2)
 
 
 def test_empty_input():
@@ -82,12 +85,14 @@ def test_load_bars_joins_hourly_features_and_survives_a_pre_v7_database(tmp_path
     entry = {"yahoo": "AAPL", "ticker": "AAPL", "exchange": "NASDAQ", "currency": "USD", "tz": "America/New_York"}
     conn = db.connect(tmp_path / "f.db")
     conn.executemany("INSERT INTO bars_1d (symbol, date, close) VALUES ('AAPL', ?, ?)",
-                     [("2026-11-02", 100.0), ("2026-11-03", 101.0)])
+                     [("2026-11-02", 100.0), ("2026-11-03", 101.0), ("2026-11-04", 102.0)])
     with conn:
         conn.executemany("INSERT INTO bars_1h (symbol, ts, close) VALUES ('AAPL', ?, ?)",
-                         [(r["ts"], r["close"]) for r in _hourly("AAPL", "2026-11-02", [100, 101, 100, 102])])
+                         [(r["ts"], r["close"]) for r in _hourly("AAPL", "2026-11-02", [100, 101, 100, 102])
+                          + _hourly("AAPL", "2026-11-03", [102, 101, 103, 101])])
     bars = engine.load_bars(conn, entry)
-    assert list(bars["date"]) == ["2026-11-02", "2026-11-03"]
-    assert math.isfinite(bars.loc[0, "rv"]) and math.isnan(bars.loc[1, "rv"])
+    assert list(bars["date"]) == ["2026-11-02", "2026-11-03", "2026-11-04"]
+    # day 1 has no previous close and day 3 has no hourly bars; day 2 has both
+    assert math.isnan(bars.loc[0, "rv"]) and math.isfinite(bars.loc[1, "rv"]) and math.isnan(bars.loc[2, "rv"])
     conn.execute("DROP TABLE bars_1h")  # a database from before schema v7
     assert engine.load_bars(conn, entry)["rv"].isna().all()

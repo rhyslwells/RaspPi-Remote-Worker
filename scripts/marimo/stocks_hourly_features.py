@@ -54,7 +54,9 @@ def _(mo):
                 high share of short days means the ridge models will often abstain on that stock.
 
                 **Realized volatility (RV).** The sum of squared hourly log returns inside one local trading
-                day; the overnight gap is left out. It uses about 7 prices a day instead of 2, so it is a
+                day, plus the squared return from the previous day's last hourly close to this day's first (the
+                overnight gap and the first hour, about two thirds of a day's variance, so leaving it out made every
+                band about 1.7 times too narrow). It uses about 7 prices a day instead of 2, so it is a
                 steadier read of how much the stock moves than a single close-to-close return.
 
                 **The band.** Every model's q10 to q90 range uses the EWMA (decay 0.94) of daily RV, times
@@ -162,7 +164,7 @@ def _(go, hourly, mo, np, problem, stock):
             mo.as_html(_fig),
             mo.md(
                 f"Each dot is a day. Realized volatility tracks the size of the close-to-close move "
-                f"(correlation **{_corr:.2f}**), but not exactly: it leaves out the overnight gap and counts "
+                f"(correlation **{_corr:.2f}**), but not exactly: it splits the day into pieces and counts "
                 f"every hourly swing, up or down. A day that went nowhere but whipsawed has high RV and a small "
                 f"move. That is the extra information the models get: how restless the stock was, not only where "
                 f"it ended."

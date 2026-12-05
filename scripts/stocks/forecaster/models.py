@@ -89,7 +89,7 @@ MODELS: dict[str, tuple[Callable[[np.ndarray, tuple], Forecast], str]] = {
     "seasonal_naive": (_per_h(seasonal_naive), "snaive5-1"),
 }
 BASELINES = ("naive", "seasonal_naive")
-RIDGE = {"ridge_stock": "ridge-stock-1", "ridge_pooled": "ridge-pooled-1"}
+RIDGE = {"ridge_stock": "ridge-stock-2", "ridge_pooled": "ridge-pooled-2"}
 ENSEMBLE = ("ensemble", "ens-2")  # mean of the two ridges
 NAMES = [*MODELS, *RIDGE, ENSEMBLE[0]]  # every model name this forecaster writes
 

@@ -40,6 +40,14 @@ def _table(rows, first_col, first_key):
     return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
 
 
+def _band_table(rows):
+    head = html.Thead(html.Tr([html.Th(h) for h in ("Model", "Forecasts", "In the band (aim 80%)", "Pinball skill vs naive",
+                                                    "Stocks ahead")]))
+    body = [html.Tr([html.Td(r["model"]), html.Td(r["n"]), html.Td(f"{r['coverage']:.0%}"),
+                     html.Td(f"{r['skill']:+.1%}"), html.Td(f"{r['stocks_ahead']} of {r['stocks']}")]) for r in rows]
+    return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
+
+
 def _pct(v):
     return "n/a" if v is None else f"{v:+.1%}"
 
@@ -77,6 +85,7 @@ def body(horizon, model, _marker):
         return components.empty("Forecasts exist but none are scored yet.")
     per = queries.per_symbol_table(model, horizon) if model else []
     skill = queries.skill_table(horizon)
+    bands = queries.band_table(horizon)
     champ = queries.champion(horizon)
     best = champ["model"] if champ else None
     if champ:

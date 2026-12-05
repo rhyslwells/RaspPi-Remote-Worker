@@ -183,6 +183,53 @@ def _stats(conn, since: str) -> dict:
     return out
 
 
+def pinball(y: float, q: float, tau: float) -> float:
+    """Quantile loss of the forecast ``q`` for the outcome ``y`` at level ``tau`` (0 is perfect)."""
+    d = y - q
+    return tau * d if d >= 0 else (tau - 1) * d
+
+
+def band_scores(conn, since: str, horizon: int) -> list:
+    """
+    How good the forecast distribution is, not just the middle: per model and hold length (all stocks together),
+    the share of outcomes inside the q10 to q90 band (a good band holds 80%) and the pinball loss over the
+    q10, q50 and q90 returns against naive's band on the same stock and day (``skill`` = 1 - loss / naive's
+    loss; naive's band is centred on today's close with the shared volatility width). ``stocks_ahead`` counts
+    the stocks where that skill is positive. Best skill first. Baselines are included so they can be read
+    against; the shared volatility band means the band width alone differs little between models.
+    """
+    rows = conn.execute(
+        "SELECT f.symbol, f.model, f.issued_at, f.last_close, f.pred_close, f.q10, f.q90, e.actual_return AS a, "
+        "e.in_band FROM forecast_evals e JOIN forecasts f ON f.id = e.forecast_id "
+        "WHERE f.bar_size = '1d' AND f.horizon_bars = ? AND e.status IN ('scored', 'no_trade') "
+        "AND e.actual_return IS NOT NULL AND f.q10 IS NOT NULL AND f.q90 IS NOT NULL AND f.target_ts >= ?",
+        (horizon, since)).fetchall()
+    loss = {}
+    for r in rows:
+        c = r["last_close"]
+        loss[(r["symbol"], r["model"], r["issued_at"])] = (
+            pinball(r["a"], r["q10"] / c - 1, 0.1) + pinball(r["a"], r["pred_close"] / c - 1, 0.5)
+            + pinball(r["a"], r["q90"] / c - 1, 0.9)) / 3
+    agg: dict = {}
+    for r in rows:
+        base = loss.get((r["symbol"], "naive", r["issued_at"]))
+        if base is None:
+            continue
+        a = agg.setdefault(r["model"], {"n": 0, "hit": 0, "loss": 0.0, "base": 0.0, "stocks": {}})
+        mine = loss[(r["symbol"], r["model"], r["issued_at"])]
+        a["n"] += 1
+        a["hit"] += r["in_band"] or 0
+        a["loss"] += mine
+        a["base"] += base
+        s = a["stocks"].setdefault(r["symbol"], [0.0, 0.0])
+        s[0] += mine
+        s[1] += base
+    out = [{"model": m, "n": a["n"], "coverage": a["hit"] / a["n"], "skill": 1 - a["loss"] / a["base"],
+            "stocks": len(a["stocks"]), "stocks_ahead": sum(1 for x, y in a["stocks"].values() if x < y)}
+           for m, a in agg.items() if a["n"] and a["base"] > 0]
+    return sorted(out, key=lambda r: -r["skill"])
+
+
 def _has_skill(s: dict) -> bool:
     """Closer than naive and than the constant-drift forecast with a real lead (p <= CHAMPION_SKILL_P), and
     closer than seasonal_naive. A yardstick with nothing to compare (``None``: too few bars or no seasonal

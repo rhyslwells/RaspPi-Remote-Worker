@@ -21,9 +21,12 @@ def daily_features(bars: pd.DataFrame, tz) -> pd.DataFrame:
     """One row per (symbol, local date): ``rv``, ``late_mom``, ``n_bars``.
 
     ``bars`` has symbol, ts (UTC, ISO text or datetime) and close. ``tz`` is an IANA name for every symbol,
-    or a dict symbol -> name. rv is the sum of squared log returns between consecutive hourly closes inside
-    the local day (the overnight gap is not in it); late_mom is the log return over the last two hourly
-    bars. A day with fewer than HOURLY_MIN_BARS bars has NaN for both."""
+    or a dict symbol -> name. rv is the realized variance of the day's close-to-close return: the squared log
+    returns between consecutive hourly closes inside the local day plus the squared return from the previous
+    day's last hourly close to this day's first hourly close (the overnight gap and the first hour; without it
+    about two thirds of the variance is missing and every band built on it is too narrow). The first day of a
+    symbol has no previous close, so its rv is NaN. late_mom is the log return over the last two hourly bars.
+    A day with fewer than HOURLY_MIN_BARS bars has NaN for both."""
     cols = ["symbol", "date", "rv", "late_mom", "n_bars"]
     if bars.empty:
         return pd.DataFrame(columns=cols)
@@ -34,13 +37,16 @@ def daily_features(bars: pd.DataFrame, tz) -> pd.DataFrame:
         frame = pd.DataFrame({"date": ts.dt.date.astype(str).to_numpy(), "ts": ts.to_numpy(),
                               "close": part["close"].to_numpy(dtype=float)})
         frame = frame[frame["close"] > 0].sort_values("ts")
+        prev_last = np.nan  # log of the previous day's last hourly close
         for day, g in frame.groupby("date"):
             logc = np.log(g["close"].to_numpy())
             n = len(logc)
-            if n < config.HOURLY_MIN_BARS:
+            if n < config.HOURLY_MIN_BARS or not np.isfinite(prev_last):
                 out.append((sym, day, np.nan, np.nan, n))
             else:
-                out.append((sym, day, float(np.sum(np.diff(logc) ** 2)), float(logc[-1] - logc[-3]), n))
+                rv = float(np.sum(np.diff(logc) ** 2)) + float((logc[0] - prev_last) ** 2)
+                out.append((sym, day, rv, float(logc[-1] - logc[-3]), n))
+            prev_last = logc[-1]
     return pd.DataFrame(out, columns=cols)
 
 

@@ -484,6 +484,17 @@ def champion_table(horizon: str) -> list:
     return out
 
 
+def band_table(horizon: str) -> list:
+    """Band and median quality per model for a hold length over the champion window (see standing.band_scores)."""
+    size, n = parse_horizon(horizon)
+    since = (datetime.now(timezone.utc) - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(standing.FMT)
+    try:
+        with _conn() as c:
+            return standing.band_scores(c, since, n)
+    except sqlite3.OperationalError:
+        return []
+
+
 def skill_table(horizon: str) -> list:
     """Every real model on every stock for a hold length, over the champion window: error skill against naive,
     the Diebold-Mariano p, the same against the drift and seasonal_naive yardsticks, and whether it passes the skill test (rules: standing.qualifying). Best skill first."""

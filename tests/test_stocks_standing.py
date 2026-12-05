@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from stocks.collector import db
+from stocks.collector import config, db
 from stocks.forecaster import standing
 
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
@@ -93,8 +93,8 @@ def test_title_is_vacated_when_nobody_qualifies_any_more(tmp_path):
     _trades(conn, "AAPL", "momentum_20", [0.10] * 40, days_ago=10)
     standing.assign(conn, NOW)
     assert _held(conn) == "momentum_20"
-    # Ten months later those trades have left the window and nothing newer exists.
-    later = NOW + timedelta(days=300)
+    # Past the window those trades have left the window and nothing newer exists.
+    later = NOW + timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS + 50)
     assert standing.assign(conn, later)["changed"] == 1
     assert _held(conn) is None
     last = conn.execute("SELECT model, previous_model FROM champion_history ORDER BY id DESC").fetchone()
@@ -103,7 +103,7 @@ def test_title_is_vacated_when_nobody_qualifies_any_more(tmp_path):
 
 def test_old_trades_outside_the_window_are_ignored(tmp_path):
     conn = _conn(tmp_path)
-    _trades(conn, "AAPL", "momentum_20", [0.10] * 40, days_ago=400)
+    _trades(conn, "AAPL", "momentum_20", [0.10] * 40, days_ago=config.CHAMPION_STOCK_WINDOW_DAYS + 50)
     assert standing.assign(conn, NOW)["assigned"] == 0
 
 
@@ -184,3 +184,23 @@ def test_skill_stats_scores_a_model_against_naive_drift_and_seasonal_on_the_same
     assert abs(out["m"]["skill_drift"] - 0.5) < 1e-9 and abs(out["m"]["skill_seas"] - (1 - 0.5 / 0.9)) < 1e-9
     assert abs(out["m"]["rank_skill"] - min(0.5, 1 - 0.5 / 0.9)) < 1e-9
     assert out["seasonal_naive"]["skill_drift"] is None   # no drift error for that series
+
+
+def test_pinball_and_band_scores_reward_a_closer_median_and_report_coverage(tmp_path):
+    assert abs(standing.pinball(0.02, 0.0, 0.9) - 0.018) < 1e-12 and abs(standing.pinball(-0.02, 0.0, 0.9) - 0.002) < 1e-12
+    conn = _conn(tmp_path)
+    ts = "2026-11-19T12:00:00Z"
+    with conn:
+        for model, pred, inband in (("naive", 100.0, 1), ("ridge_stock", 101.0, 1), ("ridge_pooled", 99.0, 0)):
+            cur = conn.execute(
+                "INSERT INTO forecasts (symbol, model, issued_at, horizon_bars, target_ts, last_close, pred_close, q10, "
+                "q90, direction, bar_size) VALUES ('AAPL', ?, '2026-11-18T12:00:00Z', 1, ?, 100, ?, 98, 103, 'long', '1d')",
+                (model, ts, pred))
+            conn.execute(
+                "INSERT INTO forecast_evals (forecast_id, evaluated_at, actual_close, actual_return, abs_error, in_band, "
+                "stake_gbp, cost_bps, pnl_gbp, baseline_long_pnl_gbp, status) VALUES (?, ?, 101, 0.01, 0, ?, 10, 10, 0, 0, 'scored')",
+                (cur.lastrowid, ts, inband))
+    rows = {r["model"]: r for r in standing.band_scores(conn, "2026-01-01T00:00:00Z", 1)}
+    assert rows["ridge_stock"]["skill"] > 0 > rows["ridge_pooled"]["skill"] and rows["naive"]["skill"] == 0
+    assert rows["ridge_stock"]["coverage"] == 1 and rows["ridge_pooled"]["coverage"] == 0
+    assert rows["ridge_stock"]["stocks_ahead"] == 1
