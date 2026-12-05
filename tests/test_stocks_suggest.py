@@ -13,7 +13,7 @@ def _ts(d: date) -> str:
     return datetime(d.year, d.month, d.day, 16, 30, tzinfo=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _fc(conn, model, day, h, pnl, pred=1.01, long_pnl=0.0, scored=True):
+def _fc(conn, model, day, h, pnl, pred=1.01, long_pnl=0.0, scored=True, skill=0.5):
     """One forecast issued on DAY0 + day, target h days later, with a scored trade of pnl (stake 10)."""
     issued, target = DAY0 + timedelta(days=day), DAY0 + timedelta(days=day + h)
     cur = conn.execute(
@@ -21,9 +21,10 @@ def _fc(conn, model, day, h, pnl, pred=1.01, long_pnl=0.0, scored=True):
         "q10, q90, p_up, direction) VALUES ('AAPL', ?, ?, ?, '1d', ?, 100, ?, 99, 103, 0.6, ?)",
         (model, _ts(issued), h, _ts(target), 100 * pred, "no_trade" if pred == 1.0 else "long"))
     if scored:
-        conn.execute("INSERT INTO forecast_evals (forecast_id, evaluated_at, stake_gbp, cost_bps, pnl_gbp, "
-                     "baseline_long_pnl_gbp, status) VALUES (?, ?, 10, 10, ?, ?, 'scored')",
-                     (cur.lastrowid, _ts(target), pnl, long_pnl))
+        actual = 0.01 * (1 + day % 5)  # naive's error; a model is closer by `skill` (naive: 0)
+        conn.execute("INSERT INTO forecast_evals (forecast_id, evaluated_at, actual_return, abs_error, stake_gbp, "
+                     "cost_bps, pnl_gbp, baseline_long_pnl_gbp, status) VALUES (?, ?, ?, ?, 10, 10, ?, ?, 'scored')",
+                     (cur.lastrowid, _ts(target), actual, actual * (1 - skill), pnl, long_pnl))
 
 
 def _db(tmp_path, days=120, h=1, good=0.5):
@@ -31,7 +32,7 @@ def _db(tmp_path, days=120, h=1, good=0.5):
     conn = db.connect(tmp_path / "stocks.db")
     with conn:
         for d in range(days):
-            _fc(conn, "naive", d, h, 0.0, pred=1.0)
+            _fc(conn, "naive", d, h, 0.0, pred=1.0, skill=0.0)
             _fc(conn, "strong", d, h, good)
     return conn
 
@@ -95,7 +96,7 @@ def test_reason_is_stored_as_fields_and_a_sentence(tmp_path):
     assert fields["champion_mean_gbp"] == 0.5 and fields["window_days"] == config.CHAMPION_STOCK_WINDOW_DAYS
     assert last["action"] == "buy" and last["reason_text"].startswith("Buy: strong expects +1.00%")
     first = list(_rows(conn).values())[0]
-    assert first["action"] == "hold" and "No model beat naive" in first["reason_text"]
+    assert first["action"] == "hold" and "No model has shown forecasting skill" in first["reason_text"]
 
 
 def test_a_losing_model_leaves_naive_as_the_labelled_fallback(tmp_path):

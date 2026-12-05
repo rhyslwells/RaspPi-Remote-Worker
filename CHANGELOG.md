@@ -2,6 +2,18 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.32.0 - 2026-12-05
+
+Stocks: champions are picked on forecasting skill, not on profit. No schema, dependency or systemd change.
+
+- **Ranking by error skill against naive.** Per stock and hold length, a model is ranked on `1 - MAE_model / MAE_naive` over every matured forecast in the 250-day window (naive predicts 0, so its error is `|actual return|`; the numbers come from `forecast_evals`, no new columns). It qualifies only with positive skill and a one-sided Diebold-Mariano p of at most `CHAMPION_SKILL_P` (0.10), with Bartlett-weighted autocovariances up to h-1 lags for overlapping targets.
+- **Three yardsticks, not one.** Skill is also measured against a constant-drift forecast (the last 60 sessions' average pace carried forward, `models.drift_60`) so a model cannot look skilled just by leaning long in a rising market, and against `seasonal_naive`. A model needs a real lead (p at most 0.10) over naive and drift and positive skill over seasonal_naive; it is ranked on the smallest of its three skills. A yardstick with nothing to compare (too few bars, no seasonal forecast on the same days) is not held against it.
+- **Profit is now a gate, not the ranking:** 30+ scored trades, a positive average after costs, ahead of always-long and naive. The 20% stickiness now applies to skill.
+- **No skill means no champion:** the suggestion is naive's hold with the reason "No model has shown forecasting skill". The old "relaxed pool" is gone (docs mentioned it; the code no longer had it).
+- Suggestion reasons store `champion_skill_pct` and `champion_skill_p`; the replay uses the same rule. The Ranking notebook and Models page show skill and p.
+- Not changed: the pooled winner on the Models page still ranks on profit. Expect far fewer champions than before until the replay is rerun (`forecast.py replay`).
+- Tests: 141 passed.
+
 ## 0.31.1 - 2026-12-05
 
 Stocks dashboard fixes from first look at 0.31.0. No schema, dependency or systemd change.

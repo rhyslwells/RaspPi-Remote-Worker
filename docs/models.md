@@ -44,7 +44,7 @@ The same checks apply to every model; the per-model sections only add what is sp
 
 1. **Enough trades.** At least `CHAMPION_STOCK_MIN_SAMPLE` (30) scored trades on that stock, or `MIN_SAMPLE` (100) pooled across stocks. Forecasts issued on consecutive days overlap (a 21-day forecast issued today and tomorrow share 20 days), so the real number of independent results is much smaller than the count.
 2. **Profit after costs, not hit rate.** A 55% hit rate loses money if the misses are bigger than the hits. Each trade pays `COST_BPS` (0.10%) of the stake, which matters most at 1 day, where typical moves are around 1 to 2%.
-3. **Ahead of all three yardsticks** on the same days.
+3. **Closer than naive, with significance.** The champion rule ranks on error skill (`1 - MAE_model / MAE_naive`) and needs a Diebold-Mariano p of at most `CHAMPION_SKILL_P` (0.10). Ahead of all three yardsticks on profit is the second gate.
 4. **The live record agrees.** The paper-trade ledger (dashboard Ledger page) holds forecasts made on the night, which no backtest can tune. A model that backtests well but loses in the ledger was probably lucky in the backtest.
 5. **It works on several stocks.** A model that wins on one stock only is more likely noise than skill.
 

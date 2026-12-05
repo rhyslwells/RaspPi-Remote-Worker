@@ -8,18 +8,22 @@ Two picks live here, and the dashboard and the nightly run both go through this 
 
 The assigned model: one per stock and hold length, refreshed after every forecaster run.
 
-For each (stock, daily horizon) the scored forecasts whose target fell in the last
-CHAMPION_STOCK_WINDOW_DAYS days are ranked by net profit per trade. A real model (not a baseline:
-naive, seasonal_naive) qualifies with at least CHAMPION_STOCK_MIN_SAMPLE scored trades, a positive average after costs, and
-a lead over both always-long and naive on the same stock. The sitting champion keeps the title
-unless a challenger beats its average by CHAMPION_MARGIN, so the assignment does not flip on noise.
+For each (stock, daily horizon) the forecasts whose target fell in the last CHAMPION_STOCK_WINDOW_DAYS
+days are ranked by error skill: 1 - MAE(model) / MAE(yardstick) on the return, against naive (predicts 0), drift
+(the trailing 60-session pace carried forward) and seasonal_naive, taking the smallest. A real model (not a baseline: naive, seasonal_naive) qualifies with
+positive skill that a Diebold-Mariano test finds real against naive and against drift (one-sided p <=
+CHAMPION_SKILL_P, overlapping targets allowed for) and positive skill against seasonal_naive, and then must pass the profit gate: at least CHAMPION_STOCK_MIN_SAMPLE scored
+trades, a positive average after costs, and a lead over both always-long and naive. The sitting champion keeps
+the title unless a challenger's skill beats its skill by CHAMPION_MARGIN, so the assignment does not flip on noise.
 Nobody qualifying clears the assignment (the suggestion is then naive's, labelled the fallback).
 Every change is appended to champion_history. Reads forecasts and forecast_evals, writes only
 champions and champion_history.
 """
 
 import logging
+import math
 import sqlite3
+from bisect import bisect_right
 from datetime import datetime, timedelta, timezone
 
 from stocks.collector import config
@@ -27,6 +31,7 @@ from stocks.forecaster.models import BASELINES
 
 logger = logging.getLogger(__name__)
 FMT = "%Y-%m-%dT%H:%M:%SZ"
+DRIFT_DAYS = 60  # sessions of past returns behind the drift yardstick (the same as models.drift_60)
 AUTO_MODEL = "__winner__"  # the model dropdown's "Winner (auto)" value
 
 
@@ -71,8 +76,84 @@ def pick_model(assigned_row, pooled):
     return pooled["model"] if pooled else None
 
 
+def error_skill(diffs: list, naive_abs: list, horizon: int):
+    """
+    (skill, p) of a model against naive over matured forecasts in target order. ``diffs`` is naive's absolute
+    error minus the model's (positive = the model was closer), ``naive_abs`` is naive's absolute error (the
+    absolute actual return). skill = mean(diffs) / mean(naive_abs). p is the one-sided Diebold-Mariano p-value
+    that the model's mean error is below naive's: the variance uses Bartlett-weighted autocovariances up to
+    ``horizon - 1`` lags because a hold of h days shares h-1 days with the next forecast, and the normal
+    distribution is used (no small-sample correction). (None, None) when there is nothing to compare.
+    """
+    n = len(diffs)
+    base = sum(naive_abs) / n if n else 0.0
+    if n < 2 or base <= 0:
+        return None, None
+    mean = sum(diffs) / n
+    dev = [d - mean for d in diffs]
+    lrv = sum(x * x for x in dev) / n
+    for k in range(1, min(horizon, n)):
+        lrv += 2 * (1 - k / horizon) * sum(dev[i] * dev[i - k] for i in range(k, n)) / n
+    skill = mean / base
+    if lrv <= 0:
+        return skill, (0.0 if mean > 0 else 1.0)
+    z = mean / math.sqrt(lrv / n)
+    return skill, 0.5 * math.erfc(z / math.sqrt(2))
+
+
+def drift_loader(conn):
+    """A function (symbol, issued_at, horizon, actual_return) -> the absolute error of a constant-drift forecast,
+    or None. The drift forecast is what ``models.drift_60`` says: the average daily log return of the 60 sessions
+    up to the issue day, carried forward ``horizon`` sessions. It only reads bars on or before the issue day."""
+    cache: dict = {}
+
+    def loader(symbol, issued_at, h, actual):
+        if symbol not in cache:
+            rows = conn.execute("SELECT date, close FROM bars_1d WHERE symbol=? AND close IS NOT NULL AND close > 0 "
+                                "ORDER BY date", (symbol,)).fetchall()
+            cache[symbol] = ([r[0] for r in rows], [r[1] for r in rows])
+        dates, closes = cache[symbol]
+        idx = bisect_right(dates, issued_at[:10]) - 1
+        if idx < DRIFT_DAYS:
+            return None
+        window = closes[idx - DRIFT_DAYS: idx + 1]
+        mean_log = (math.log(window[-1]) - math.log(window[0])) / DRIFT_DAYS
+        return abs(actual - (math.exp(mean_log * h) - 1))
+
+    return loader
+
+
+def skill_stats(h: int, series: dict) -> dict:
+    """
+    {model: {skill, p, skill_drift, p_drift, skill_seas, p_seas, rank_skill, n_err}} for one stock and hold
+    length. ``series`` is {model: [(issued_at, actual_return, abs_error, drift_abs_error or None), ...]} in
+    target order. Each model is scored against three yardsticks on the same issue days: naive (no change),
+    drift (the trailing average pace carried forward, so a model cannot look skilled just by leaning long in a
+    rising market) and seasonal_naive (a short-term reversal bet). ``rank_skill`` is the smallest of the skills
+    that could be worked out: a model is only as good as the hardest yardstick it faces.
+    """
+    seas = {i: err for i, _a, err, _d in series.get("seasonal_naive", [])}
+    out = {}
+    for model, items in series.items():
+        s = {"n_err": len(items)}
+        sets = {
+            "": ([abs(a) - err for _i, a, err, _d in items], [abs(a) for _i, a, _e, _d in items]),
+            "_drift": ([d - err for _i, _a, err, d in items if d is not None],
+                       [d for _i, _a, _e, d in items if d is not None]),
+            "_seas": ([seas[i] - err for i, _a, err, _d in items if i in seas],
+                      [seas[i] for i, _a, _e, _d in items if i in seas]),
+        }
+        for tag, (d, base) in sets.items():
+            s["skill" + tag], s["p" + tag] = error_skill(d, base, h)
+        known = [s[k] for k in ("skill", "skill_drift", "skill_seas") if s[k] is not None]
+        s["rank_skill"] = min(known) if known else None
+        out[model] = s
+    return out
+
+
 def _stats(conn, since: str) -> dict:
-    """{(symbol, horizon): {model: {n, mean, long}}} over scored daily trades since ``since``."""
+    """{(symbol, horizon): {model: {n, mean, long, <skill_stats fields>}}} since ``since``: profit over scored
+    daily trades (n, mean, long, shares of the stake) and error skill over every matured forecast."""
     rows = conn.execute(
         "SELECT f.symbol, f.horizon_bars AS h, f.model, count(*) AS n, "
         "avg(e.pnl_gbp / e.stake_gbp) AS mean, avg(e.baseline_long_pnl_gbp / e.stake_gbp) AS long_ "
@@ -83,27 +164,56 @@ def _stats(conn, since: str) -> dict:
     ).fetchall()
     out: dict = {}
     for r in rows:
-        out.setdefault((r["symbol"], r["h"]), {})[r["model"]] = {"n": r["n"], "mean": r["mean"], "long": r["long_"]}
+        out.setdefault((r["symbol"], r["h"]), {})[r["model"]] = {
+            "n": r["n"], "mean": r["mean"], "long": r["long_"], "skill": None, "p": None, "rank_skill": None, "n_err": 0}
+    errs = conn.execute(
+        "SELECT f.symbol, f.horizon_bars AS h, f.model, f.issued_at, e.actual_return AS a, e.abs_error AS err "
+        "FROM forecast_evals e JOIN forecasts f ON f.id = e.forecast_id "
+        "WHERE f.bar_size = '1d' AND e.status IN ('scored', 'no_trade') AND e.abs_error IS NOT NULL "
+        "AND f.target_ts >= ? ORDER BY f.target_ts, f.issued_at", (since,)).fetchall()
+    drift = drift_loader(conn)
+    series: dict = {}
+    for r in errs:
+        series.setdefault((r["symbol"], r["h"]), {}).setdefault(r["model"], []).append(
+            (r["issued_at"], r["a"], r["err"], drift(r["symbol"], r["issued_at"], r["h"], r["a"])))
+    for key, by_model in series.items():
+        for model, st in skill_stats(key[1], by_model).items():
+            if model in out.get(key, {}):
+                out[key][model].update(st)
     return out
+
+
+def _has_skill(s: dict) -> bool:
+    """Closer than naive and than the constant-drift forecast with a real lead (p <= CHAMPION_SKILL_P), and
+    closer than seasonal_naive. A yardstick with nothing to compare (``None``: too few bars or no seasonal
+    forecasts on the same days) is not held against the model, but naive's test must be there."""
+    if s.get("skill") is None or s["skill"] <= 0 or s.get("p") is None or s["p"] > config.CHAMPION_SKILL_P:
+        return False
+    if s.get("skill_drift") is not None and (s["skill_drift"] <= 0 or s["p_drift"] > config.CHAMPION_SKILL_P):
+        return False
+    return s.get("skill_seas") is None or s["skill_seas"] > 0
 
 
 def qualifying(models: dict) -> list:
     """
-    [(model, stats)] best first: real models (not baselines) with enough trades whose average is positive after
-    costs and ahead of both always-long and naive on the same stock. Empty when none does; the suggestion is
-    then naive's, labelled as the fallback (``suggest``), never the least bad model.
+    [(model, stats)] best first by error skill: real models (not baselines) whose error beats naive's with
+    significance (skill > 0, p <= CHAMPION_SKILL_P) and that pass the profit gate: enough trades, an average
+    positive after costs, ahead of both always-long and naive on the same stock. Empty when none does; the
+    suggestion is then naive's, labelled as the fallback (``suggest``), never the least bad model.
     """
     naive = models.get("naive")
     out = []
     for name, s in models.items():
         if name in BASELINES or s["n"] < config.CHAMPION_STOCK_MIN_SAMPLE or s["mean"] is None or s["mean"] <= 0:
             continue
+        if not _has_skill(s):
+            continue
         if s["long"] is not None and s["mean"] <= s["long"]:
             continue
         if naive and naive["mean"] is not None and s["mean"] <= naive["mean"]:
             continue
         out.append((name, s))
-    return sorted(out, key=lambda x: -x[1]["mean"])
+    return sorted(out, key=lambda x: -x[1]["rank_skill"])
 
 
 def choose(ranked: list, incumbent):
@@ -114,7 +224,7 @@ def choose(ranked: list, incumbent):
     held = next((x for x in ranked if x[0] == incumbent), None)
     if held is None or top[0] == incumbent:
         return top
-    return top if top[1]["mean"] > held[1]["mean"] * (1 + config.CHAMPION_MARGIN) else held
+    return top if top[1]["rank_skill"] > held[1]["rank_skill"] * (1 + config.CHAMPION_MARGIN) else held
 
 
 def assign(conn, now=None) -> dict:

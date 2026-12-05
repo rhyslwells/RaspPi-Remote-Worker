@@ -40,6 +40,24 @@ def _table(rows, first_col, first_key):
     return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
 
 
+def _pct(v):
+    return "n/a" if v is None else f"{v:+.1%}"
+
+
+def _p(v):
+    return "" if v is None else f"{v:.3f}"
+
+
+def _skill_table(rows):
+    head = html.Thead(html.Tr([html.Th(h) for h in ("Stock", "Model", "Forecasts", "vs naive", "p", "vs drift", "p", "vs seasonal", "Real?")]))
+    body = [html.Tr([html.Td(r["ticker"]), html.Td(r["model"]), html.Td(r["n_err"]),
+                     html.Td(_pct(r["skill"])), html.Td(_p(r["p"])), html.Td(_pct(r["skill_drift"])),
+                     html.Td(_p(r["p_drift"])), html.Td(_pct(r["skill_seas"])),
+                     html.Td("yes" if r["real"] else "no")], className="" if r["real"] else "text-muted")
+            for r in rows]
+    return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
+
+
 def _assigned_table(rows):
     head = html.Thead(html.Tr([html.Th(h) for h in ("Stock", "Assigned model", "Since", "Trades", "Net per trade")]))
     body = [html.Tr([html.Td(r["ticker"]),
@@ -58,6 +76,7 @@ def body(horizon, model, _marker):
     if not board:
         return components.empty("Forecasts exist but none are scored yet.")
     per = queries.per_symbol_table(model, horizon) if model else []
+    skill = queries.skill_table(horizon)
     champ = queries.champion(horizon)
     best = champ["model"] if champ else None
     if champ:
@@ -107,10 +126,23 @@ def body(horizon, model, _marker):
         html.H5(f"Assigned model per stock, {queries.horizon_label(horizon)}", className="mt-4"),
         components.info(
             "Each stock gets its own best model: over the last "
-            f"{config.CHAMPION_STOCK_WINDOW_DAYS} days it needs at least {config.CHAMPION_STOCK_MIN_SAMPLE} scored trades, "
-            "a positive average after costs, and a lead over always-long and naive on that stock. It keeps the title "
+            f"{config.CHAMPION_STOCK_WINDOW_DAYS} days its forecasts must be closer than naive's and than a constant-drift forecast (Diebold-Mariano "
+            f"p<={config.CHAMPION_SKILL_P:g}) and than seasonal_naive's, and it must then pass the profit gate: at least "
+            f"{config.CHAMPION_STOCK_MIN_SAMPLE} scored trades, a positive average after costs, and a lead over "
+            "always-long and naive on that stock. Models are ranked by how much closer they are. It keeps the title "
             f"unless a challenger beats it by {config.CHAMPION_MARGIN:.0%}. The ranking is redone after every forecaster "
-            "run and every change is logged. A stock with no assigned model uses the overall winner above.",
+            "run and every change is logged. A stock with no assigned model gets naive's hold.",
             "How models are assigned"),
         _assigned_table(queries.champion_table(horizon)),
+        html.H5(f"Skill against naive, {queries.horizon_label(horizon)}", className="mt-4"),
+        components.info(
+            "How much closer each model's forecast was to the real return than three simple yardsticks, over the last "
+            f"{config.CHAMPION_STOCK_WINDOW_DAYS} days: naive (no change), drift (the last 60 sessions' average pace "
+            "carried forward, which a model that just leans long in a rising market cannot beat) and seasonal_naive. "
+            "Skill of +5% means 5% less average error. p is a Diebold-Mariano test that the lead is not luck; "
+            f"below {config.CHAMPION_SKILL_P:g} against naive and drift counts as real. Rows are ordered by the "
+            "weakest of the three skills. Most rows should be grey: daily stock moves are close to "
+            "random, and with many models and stocks a few look good by chance. " + components.OVERLAP_NOTE,
+            "How to read this"),
+        _skill_table(skill) if skill else components.empty("No scored forecasts in the window yet."),
     ])

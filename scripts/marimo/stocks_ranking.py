@@ -54,11 +54,13 @@ def _(config, mo):
                 {config.CHAMPION_STOCK_WINDOW_DAYS} days:
 
                 1. Baselines (naive, seasonal_naive) never hold the title. They are the bar to beat.
-                2. At least {config.CHAMPION_STOCK_MIN_SAMPLE} scored trades on that stock.
-                3. A positive average after costs ({config.COST_BPS:.0f} bps a trade).
-                4. Ahead of always-long (just buying) and of naive on the same stock. If no model clears this,
-                   the best model that passes 1 to 3 is used instead ("relaxed").
-                5. The sitting model keeps the title unless a challenger beats its average by
+                2. Error skill: its forecasts are closer to the real return than naive's (skill above 0), and a
+                   Diebold-Mariano test says that is real (p at most {config.CHAMPION_SKILL_P:g}). Models are
+                   ranked by skill = 1 - model error / naive error.
+                3. The profit gate: at least {config.CHAMPION_STOCK_MIN_SAMPLE} scored trades on that stock, a
+                   positive average after costs ({config.COST_BPS:.0f} bps a trade), and ahead of always-long
+                   (just buying) and of naive on the same stock. No model clears it: naive is suggested.
+                4. The sitting model keeps the title unless a challenger beats its skill by
                    {config.CHAMPION_MARGIN:.0%}. Ranking happens every night, so this stops it flipping on noise.
 
                 **Pooled winner** (used for a stock with no model of its own): all stocks together, last
@@ -141,7 +143,7 @@ def _(BASELINES, standing, config, held, history, mo, problem, stats, stock, q):
         per_stock = mo.callout(mo.md("No scored trades for this stock and hold in the window yet."), kind="warn")
     else:
         _ranked = standing.qualifying(stats)
-        _pool = {m for m, _ in _ranked}  # strict pool, or the relaxed one when nobody is strict
+        _pool = {m for m, _ in _ranked}
         _naive = stats.get("naive")
 
         def _why(name, s):
@@ -149,19 +151,26 @@ def _(BASELINES, standing, config, held, history, mo, problem, stats, stock, q):
                 return "baseline: never holds the title"
             if s["n"] < config.CHAMPION_STOCK_MIN_SAMPLE:
                 return f"too few trades ({s['n']} of {config.CHAMPION_STOCK_MIN_SAMPLE} needed)"
+            if s.get("skill") is None or s["skill"] <= 0:
+                return "no closer to the truth than naive"
+            if s["p"] is None or s["p"] > config.CHAMPION_SKILL_P:
+                return f"closer than naive, but not significant (p={s['p']:.2f})" if s["p"] is not None else "no error record"
             if s["mean"] is None or s["mean"] <= 0:
                 return "loses money after costs"
             if s["long"] is not None and s["mean"] <= s["long"]:
-                return "behind always-long" + (" (in the relaxed pool)" if name in _pool else "")
+                return "behind always-long"
             if _naive and _naive["mean"] is not None and s["mean"] <= _naive["mean"]:
-                return "behind naive" + (" (in the relaxed pool)" if name in _pool else "")
+                return "behind naive"
             return "passes every rule"
 
-        _lines = ["| Model | Trades | Net per trade | Always-long, same trades | Rank | Why |", "|---|---|---|---|---|---|"]
+        _lines = ["| Model | Trades | Net per trade | Always-long, same trades | Skill vs naive | p | Rank | Why |", "|---|---|---|---|---|---|---|---|"]
         _order = {m: i + 1 for i, (m, _) in enumerate(_ranked)}
-        for _m, _s in sorted(stats.items(), key=lambda x: -(x[1]["mean"] or -1)):
+        for _m, _s in sorted(stats.items(), key=lambda x: -(x[1].get("skill") if x[1].get("skill") is not None else -9)):
             _long = "n/a" if _s["long"] is None else f"{_s['long'] * 1e4:+.1f} bps"
-            _lines.append(f"| {_m} | {_s['n']} | {_s['mean'] * 1e4:+.1f} bps | {_long} | {_order.get(_m, '-')} | "
+            _skill = "n/a" if _s.get("skill") is None else f"{_s['skill']:+.1%}"
+            _pval = "n/a" if _s.get("p") is None else f"{_s['p']:.3f}"
+            _lines.append(f"| {_m} | {_s['n']} | {_s['mean'] * 1e4:+.1f} bps | {_long} | "
+                          f"{_skill} | {_pval} | {_order.get(_m, '-')} | "
                           f"{_why(_m, _s)} |")
         _pick = standing.choose(_ranked, held["model"] if held else None)
         if _pick is None:
@@ -169,12 +178,12 @@ def _(BASELINES, standing, config, held, history, mo, problem, stats, stock, q):
                        "page falls back to the pooled winner (below), or suggests nothing.")
         elif held and _pick[0] == held["model"] and _ranked[0][0] != held["model"]:
             _top = _ranked[0]
-            _bottom = (f"**{held['model']} keeps the title** (held since {held['since'][:10]}). {_top[0]} averages more "
-                       f"({_top[1]['mean'] * 1e4:+.1f} vs {_pick[1]['mean'] * 1e4:+.1f} bps) but not "
+            _bottom = (f"**{held['model']} keeps the title** (held since {held['since'][:10]}). {_top[0]} is closer to the truth "
+                       f"({_top[1]['skill']:+.1%} vs {_pick[1]['skill']:+.1%} skill) but not "
                        f"{config.CHAMPION_MARGIN:.0%} more, so the title does not move on what may be noise.")
         else:
             _since = f" (held since {held['since'][:10]})" if held and held["model"] == _pick[0] else ""
-            _bottom = f"**{_pick[0]} is the assigned model**{_since}: the best average among the qualifying models."
+            _bottom = f"**{_pick[0]} is the assigned model**{_since}: the closest to the truth among the qualifying models."
         _hist = ["| When | New model | Previous |", "|---|---|---|"] + [
             f"| {r['changed_at'][:10]} | {r['model'] or '(none)'} | {r['previous_model'] or '(none)'} |" for r in history]
         per_stock = mo.vstack([

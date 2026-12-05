@@ -126,10 +126,10 @@ def model_note(model, is_auto: bool, horizon: str, symbol=None):
                          f"title since {mine['since'][:10]}. ", dcc.Link("Compare models", href="/models")],
                         className="small text-muted mb-2")
     if is_auto and horizon and symbol:
-        return html.Div(["No model beat naive after costs on this stock for ", queries.horizon_label(horizon),
-                         f" (a model needs {config.CHAMPION_STOCK_MIN_SAMPLE}+ trades in the last "
-                         f"{config.CHAMPION_STOCK_WINDOW_DAYS} days, a positive average, and a lead over always-long "
-                         "and naive), so naive (a hold) is shown. Pick a model to see its forecasts anyway. ",
+        return html.Div(["No model has shown forecasting skill on this stock for ", queries.horizon_label(horizon),
+                         f" (a model must be closer than naive and than a constant-drift forecast, p<={config.CHAMPION_SKILL_P:g}, then make money after costs "
+                         f"over {config.CHAMPION_STOCK_MIN_SAMPLE}+ trades in the last "
+                         f"{config.CHAMPION_STOCK_WINDOW_DAYS} days and beat always-long), so naive (a hold) is shown. Pick a model to see its forecasts anyway. ",
                          dcc.Link("Compare models", href="/models")], className="small text-muted mb-2")
     c = queries.champion(horizon) if is_auto and horizon else None
     if not is_auto:

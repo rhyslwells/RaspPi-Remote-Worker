@@ -19,6 +19,7 @@ import pandas as pd
 from stocks.collector import config, db
 from stocks.dashboard import decision
 from stocks.forecaster import standing
+from stocks.forecaster.models import BASELINES
 from utils import collector_base as base
 
 FMT = base.UTC_FMT
@@ -481,6 +482,30 @@ def champion_table(horizon: str) -> list:
                     "since": row["since"] if row else None, "n_trades": row["n_trades"] if row else None,
                     "mean_pnl": row["mean_pnl"] if row else None})
     return out
+
+
+def skill_table(horizon: str) -> list:
+    """Every real model on every stock for a hold length, over the champion window: error skill against naive,
+    the Diebold-Mariano p, the same against the drift and seasonal_naive yardsticks, and whether it passes the skill test (rules: standing.qualifying). Best skill first."""
+    size, n = parse_horizon(horizon)
+    since = (datetime.now(timezone.utc) - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(standing.FMT)
+    try:
+        with _conn() as c:
+            stats = standing._stats(c, since)
+    except sqlite3.OperationalError:
+        return []
+    names = {s["yahoo"]: s["ticker"] for s in symbols()}
+    out = []
+    for (sym, h), models_ in stats.items():
+        if h != n or sym not in names:
+            continue
+        for m, s in models_.items():
+            if m in BASELINES or s["rank_skill"] is None:
+                continue
+            out.append({"ticker": names[sym], "model": m, "n_err": s["n_err"], "skill": s["skill"], "p": s["p"],
+                        "skill_drift": s["skill_drift"], "p_drift": s["p_drift"], "skill_seas": s["skill_seas"],
+                        "rank_skill": s["rank_skill"], "real": standing._has_skill(s)})
+    return sorted(out, key=lambda r: -r["rank_skill"])
 
 
 def per_symbol_table(model: str, horizon: str) -> list:

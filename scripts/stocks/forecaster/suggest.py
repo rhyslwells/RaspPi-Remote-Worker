@@ -2,7 +2,7 @@
 The suggestion for a stock and hold length on a day, stored with the reason it was made (``suggestions``).
 
 Two writers, one shape:
-- ``replay``: walk-forward over past days. On each issue day t the champion is worked out from the scored
+- ``replay``: walk-forward over past days. On each issue day t the champion is worked out from the matured
   forecasts whose target had arrived by t (the maturity lag: a 5-day call counts only once its target close
   is known) and whose target fell in the last ``window_days`` days, using the same rules as the live
   assignment (``standing.qualifying`` and ``standing.choose``, including the stickiness margin). That day's
@@ -47,6 +47,8 @@ def build(fc, code: str, champ: dict | None, window_days: int, horizon: int) -> 
         "p_up": fc["p_up"], "window_days": window_days,
         "min_sample": config.CHAMPION_STOCK_MIN_SAMPLE,
         "champion_trades": champ["n"] if champ else None,
+        "champion_skill_pct": None if not champ or champ.get("rank_skill") is None else round(100 * champ["rank_skill"], 2),
+        "champion_skill_p": None if not champ or champ.get("p") is None else round(champ["p"], 4),
         "champion_mean_gbp": None if not champ else round(champ["mean"] * stake, 4),
         "always_long_mean_gbp": None if not champ or champ.get("long") is None else round(champ["long"] * stake, 4),
     }
@@ -60,16 +62,18 @@ def build(fc, code: str, champ: dict | None, window_days: int, horizon: int) -> 
                    if fields["q10_pct"] is not None and fields["q90_pct"] is not None else "")
                 + (f", chance of a rise {fc['p_up']:.0%}." if fc["p_up"] is not None else "."))
     if code == "champion" and champ:
-        why = (f" It is this stock's best model for this hold: £{fields['champion_mean_gbp']:+.2f} per trade "
+        skill = (f"Its forecasts are {fields['champion_skill_pct']:.1f}% closer than naive's (p={fields['champion_skill_p']:.2f}). "
+                 if fields["champion_skill_pct"] is not None else "")
+        why = (f" It is this stock's best model for this hold. {skill}It made £{fields['champion_mean_gbp']:+.2f} per trade "
                f"after costs over {champ['n']} trades in the last {window_days} days"
                + (f", ahead of always-long (£{fields['always_long_mean_gbp']:+.2f})." if fields["always_long_mean_gbp"]
                   is not None else "."))
     elif code == "champion_abstained":
         why = " The stock's best model made no forecast that day, so naive is shown."
     else:
-        why = (f" No model beat naive after costs here (it needs {config.CHAMPION_STOCK_MIN_SAMPLE}+ trades in the "
-               f"last {window_days} days, a positive average, and a lead over always-long and naive), "
-               "so naive is shown.")
+        why = (f" No model has shown forecasting skill here: it must be closer than naive and than a constant-drift forecast (p<={config.CHAMPION_SKILL_P:g}), "
+               f"then make money after costs over {config.CHAMPION_STOCK_MIN_SAMPLE}+ trades in the last {window_days} days "
+               "and beat always-long, so naive is shown.")
     return {"action": action, "reason_code": code, "fields": fields, "text": what + why}
 
 
@@ -94,8 +98,10 @@ def replay(conn, symbols: list[str] | None = None, window_days: int | None = Non
     window_days = window_days or config.CHAMPION_STOCK_WINDOW_DAYS
     rows = conn.execute(
         "SELECT f.id, f.symbol, f.horizon_bars, f.model, f.issued_at, f.target_ts, f.last_close, f.pred_close, "
-        "f.q10, f.q90, f.p_up, f.direction, e.status, e.pnl_gbp, e.baseline_long_pnl_gbp, e.stake_gbp "
+        "f.q10, f.q90, f.p_up, f.direction, e.status, e.pnl_gbp, e.baseline_long_pnl_gbp, e.stake_gbp, "
+        "e.actual_return, e.abs_error "
         "FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id WHERE f.bar_size = '1d'").fetchall()
+    drift = standing.drift_loader(conn)
     groups: dict = defaultdict(list)
     for r in rows:
         if symbols is None or r["symbol"] in symbols:
@@ -113,7 +119,10 @@ def replay(conn, symbols: list[str] | None = None, window_days: int | None = Non
             scored = sorted((r for r in grp if r["status"] == "scored"), key=lambda r: r["target_ts"])
             live: dict = defaultdict(deque)  # model -> (target_ts, pnl share, always-long share) inside the window
             sums: dict = defaultdict(lambda: [0.0, 0.0])
-            nxt, incumbent = 0, None
+            errs_all = sorted((r for r in grp if r["status"] in ("scored", "no_trade") and r["abs_error"] is not None),
+                              key=lambda r: (r["target_ts"], r["issued_at"]))
+            errs: dict = defaultdict(deque)  # model -> (target_ts, issued_at, actual, error, drift error) in the window
+            nxt, nxt_err, incumbent = 0, 0, None
             for day in sorted(by_day):
                 while nxt < len(scored) and scored[nxt]["target_ts"] <= day:  # matured by this day
                     r = scored[nxt]
@@ -122,14 +131,26 @@ def replay(conn, symbols: list[str] | None = None, window_days: int | None = Non
                     live[r["model"]].append(item)
                     sums[r["model"]][0] += item[1]
                     sums[r["model"]][1] += item[2]
+                while nxt_err < len(errs_all) and errs_all[nxt_err]["target_ts"] <= day:
+                    r = errs_all[nxt_err]
+                    nxt_err += 1
+                    errs[r["model"]].append((r["target_ts"], r["issued_at"], r["actual_return"], r["abs_error"],
+                                             drift(symbol, r["issued_at"], h, r["actual_return"])))
                 cutoff = (datetime.strptime(day, FMT) - timedelta(days=window_days)).strftime(FMT)
+                for q in errs.values():
+                    while q and q[0][0] < cutoff:
+                        q.popleft()
                 for m, q in live.items():
                     while q and q[0][0] < cutoff:
                         old = q.popleft()
                         sums[m][0] -= old[1]
                         sums[m][1] -= old[2]
-                stats = {m: {"n": len(q), "mean": sums[m][0] / len(q), "long": sums[m][1] / len(q)}
-                         for m, q in live.items() if q}
+                skills = standing.skill_stats(h, {m: [e[1:] for e in q] for m, q in errs.items() if q})
+                stats = {}
+                for m, q in live.items():
+                    if q:
+                        stats[m] = {"n": len(q), "mean": sums[m][0] / len(q), "long": sums[m][1] / len(q),
+                                    **skills.get(m, {"skill": None, "p": None, "rank_skill": None, "n_err": 0})}
                 pick = standing.choose(standing.qualifying(stats), incumbent)
                 incumbent = pick[0] if pick else None
                 models = by_day[day]
