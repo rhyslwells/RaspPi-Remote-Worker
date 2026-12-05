@@ -69,11 +69,8 @@ def status():
     out = _tail(result.stdout or result.stderr)
     leftovers = _grid_units()
     if leftovers:
-        out += ("
-
-WARNING: retired grid units are still installed: " + ", ".join(leftovers)
-                + "
-Run pi_sync action remove_grid to remove them.")
+        out += ("\n\nWARNING: retired grid units are still installed: " + ", ".join(leftovers)
+                + "\nRun pi_sync action remove_grid to remove them.")
     return (result.returncode == 0, "Timer status", out)
 
 
@@ -94,14 +91,11 @@ def remove_grid():
     for unit in units:
         result = _run([SUDO, "-n", "/usr/bin/rm", "-f", str(UNIT_DIR / unit)], timeout=30)
         if result.returncode != 0:
-            return (False, f"Could not remove {unit}", _tail(result.stderr) + "
-Needs passwordless sudo")
+            return (False, f"Could not remove {unit}", _tail(result.stderr) + "\nNeeds passwordless sudo")
         steps.append(unit)
     _run([SUDO, "-n", SYSTEMCTL, "daemon-reload"], timeout=60)
     _run([SUDO, "-n", SYSTEMCTL, "reset-failed"], timeout=30)
-    return (True, f"Removed {len(steps)} grid units", "
-".join(steps) + "
-data/grid.db and logs were left in place.")
+    return (True, f"Removed {len(steps)} grid units", "\n".join(steps) + "\ndata/grid.db and logs were left in place.")
 
 
 def dependencies(add: tuple = ()):

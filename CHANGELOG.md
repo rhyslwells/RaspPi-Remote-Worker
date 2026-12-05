@@ -2,6 +2,11 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.30.1 - 2026-12-05
+
+- **Fixed `scripts/pi_sync.py`:** three string literals had real line breaks inside them (a syntax error), so the file would not import and `pi_sync` could not run. They are `
+` escapes again; the three `pi_sync` tests pass and the full suite is green (124).
+
 ## 0.30.0 - 2026-12-05
 
 Stocks phone notifications (ntfy; setup is in 0.29.0). **New systemd units: re-run `install_stocks` once** (`pi_sync` action `install_stocks`). No schema or dependency change.
