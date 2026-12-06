@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly backup of stocks.db (5m history cannot be re-downloaded once it ages out)
+Description=Weekly backup of stocks.db (hourly bars older than Yahoo's 730 days cannot be re-downloaded)
 
 [Timer]
 OnCalendar=Sun *-*-* 04:00:00

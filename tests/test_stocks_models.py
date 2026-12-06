@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from stocks.forecaster import features, models
+from stocks.forecaster import features, models, standing
 
 H = (1, 2, 5, 10, 21)
 
@@ -57,17 +57,14 @@ def test_no_look_ahead(name):
     assert fn(closes_changed_after_i[: i + 1], H) == pytest.approx(early)
 
 
-def test_rules_by_hand():
+def test_baselines_and_the_drift_yardstick_by_hand():
     closes = np.array([100.0] * 40 + [110.0])  # flat, then a jump on the last day
     assert models.naive(closes, 5) == 0.0
     assert models.seasonal_naive(closes, 1) == pytest.approx(100 / 110 - 1)  # back to last week's price
     assert models.seasonal_naive(closes, 5) == 0.0  # a whole week ahead is the same weekday: naive
-    assert models.momentum_20(closes, 10) == pytest.approx(0.10 * 10 / 20)
-    mean20 = (19 * 100 + 110) / 20
-    assert models.mean_reversion_20(closes, 20) == pytest.approx(mean20 / 110 - 1)
-    assert models.mean_reversion_20(closes, 40) == pytest.approx(mean20 / 110 - 1)  # capped at the full gap
-    rising = 100 * np.exp(0.01 * np.arange(30))  # exactly 1% a day in log terms
-    assert models.trend_21(rising, 5) == pytest.approx(math.exp(0.05) - 1)
+    rising = 100 * np.exp(0.01 * np.arange(standing.DRIFT_DAYS + 1))  # exactly 1% a day in log terms
+    assert standing.drift_forecast(rising, 5) == pytest.approx(math.exp(0.05) - 1)
+    assert standing.drift_forecast(np.full(standing.DRIFT_DAYS + 1, 100.0), 21) == 0.0  # flat: no drift
 
 
 def test_ridge_models_answer_every_horizon_and_the_ensemble_is_their_mean():

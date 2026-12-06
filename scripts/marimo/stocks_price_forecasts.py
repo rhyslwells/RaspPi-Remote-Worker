@@ -48,7 +48,7 @@ def _(config, mo, q):
     else:
         _with = q.latest_forecast_dates()  # only stocks that have forecasts
         _syms = [s["yahoo"] for s in q.symbols() if s["yahoo"] in _with]
-        _hs = [k for k in q.horizons() if q.is_daily(k)]
+        _hs = q.horizons()
         if not _syms or not _hs:
             problem = "No daily forecasts yet. Run a backtest or a live run first."
     if problem:

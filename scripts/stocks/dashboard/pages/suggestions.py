@@ -53,10 +53,6 @@ def _side(idea):
     return "Long (buy)" if idea["sign"] == 1 else "Short (sell)"
 
 
-def _when(local, daily):
-    return f"{local:%a %d %b}" if daily else f"{local:%a %H:%M}"
-
-
 @dash.callback(
     Output("s-horizon", "value"),
     Input("url", "search"), prevent_initial_call=False,
@@ -90,7 +86,6 @@ def body(horizon, stake, min_conf, _marker):
         return components.empty("No forecasts in the database yet, so there are no suggestions. "
                                 "Run stocks_forecast (run or backtest) to create forecasts.")
     stake = float(stake) if stake and stake > 0 else float(config.STAKE_GBP)
-    daily = queries.is_daily(horizon)
     result = queries.suggestions(None, horizon, stake)  # each stock uses its own assigned model
     records = {}  # the stock's record for its model, in the window the assignment was made on
 
@@ -104,13 +99,12 @@ def body(horizon, stake, min_conf, _marker):
     # Background on how models are chosen: closed by default, one tap to read.
     note = components.info(
         f"Each stock uses its own best model for a {queries.horizon_label(horizon)} hold, re-ranked after every "
-        "forecaster run (a stock with no assigned model uses the overall winner; with neither it shows naive, a hold, "
-        "labelled as the fallback; see Assignments on the Models page).\n\n"
+        "forecaster run. A stock where no model has earned the title shows naive, a hold, labelled as the "
+        "fallback (see Assignments on the Models page).\n\n"
         f"{assigned} of {len(queries.symbols())} stocks have an assigned model for this hold length. Evidence "
         f"counts each stock's scored trades over the last {config.CHAMPION_STOCK_WINDOW_DAYS} days (at least "
         f"{config.CHAMPION_STOCK_MIN_SAMPLE} to be proven). Prices are in pounds, converted at the exchange "
         "rate on the day the forecast was issued.", "How models are chosen")
-    coverage = None
     unassigned = (html.Div(["No model beat naive after costs, so naive (hold) is shown for: ",
                             ", ".join(result["fallback"])], className="small text-muted mt-2")
                   if result["fallback"] else None)
@@ -142,7 +136,7 @@ def body(horizon, stake, min_conf, _marker):
             html.Div([
                 html.Div(f"{idea['action']} at {entry}"),
                 html.Div(f"{'Sell' if idea['sign'] == 1 else 'Buy back'} by "
-                         f"{_when(queries.to_local(fc['target_ts'], sym['tz']), daily)} · {fc['model']}"),
+                         f"{queries.to_local(fc['target_ts'], sym['tz']):%a %d %b} · {fc['model']}"),
                 html.Div(f"{components.pct(idea['p_win'], 0)} chance of gain"),
                 html.Div(f"Expected move {move:+.2f}%"
                          + (f" ({components.money(cases[2]['pnl'])} to {components.money(cases[0]['pnl'])})"
@@ -158,7 +152,7 @@ def body(horizon, stake, min_conf, _marker):
             html.Td(fc["model"]),
             html.Td(dbc.Badge(_side(idea), color="secondary")),
             html.Td(entry),
-            html.Td(_when(queries.to_local(fc["target_ts"], sym["tz"]), daily)),
+            html.Td(f"{queries.to_local(fc['target_ts'], sym['tz']):%a %d %b}"),
             html.Td(components.pct(idea["p_win"], 0)),
             html.Td(f"{move:+.2f}%"),
             html.Td(components.money(exp), className="text-success-emphasis" if (exp or 0) > 0 else "text-danger-emphasis"),
@@ -177,7 +171,6 @@ def body(horizon, stake, min_conf, _marker):
     skipped = len(result["trades"]) - len(trades)
     return html.Div([
         note,
-        coverage,
         html.H5(f"Upcoming trade ideas ({len(trades)})", className="mt-3"),
         components.info(
             "Each stock's latest forecast that has not reached its target time yet, as a trade: open at the price "

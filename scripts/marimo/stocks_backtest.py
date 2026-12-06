@@ -4,7 +4,8 @@
 #   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_backtest.py
 #
 # Reads daily and hourly bars from data/stocks.db read-only (STOCKS_DB overrides the path) and replays
-# the old rule models and ridge_stock from scripts/stocks/forecaster/models.py in memory. Nothing is written.
+# the old rule models (defined in this notebook) and ridge_stock (scripts/stocks/forecaster/models.py) in memory.
+# Nothing is written.
 
 import marimo
 
@@ -23,9 +24,9 @@ def _():
     sys.path.insert(0, str(mo.notebook_dir().parent))
     from stocks import explore
     from stocks.collector import config, db
-    from stocks.forecaster import engine, models
+    from stocks.forecaster import engine, models, standing
 
-    return config, db, engine, explore, go, mo, models, np
+    return config, db, engine, explore, go, mo, models, np, standing
 
 
 @app.cell
@@ -69,13 +70,13 @@ def _(config, db, engine):
 
 
 @app.cell
-def _(closes_by, config, mo, problem):
+def _(RULE_FNS, closes_by, config, mo, problem):
     # The old rule models take milliseconds, so the page can replay years of days. They are no longer issued
     # by the nightly run (the dashboard uses naive, seasonal_naive and the ridge models); they stay here as
     # simple models to break on purpose. ridge_stock uses the hourly features and refits every 21 issue days,
     # so it is slower and abstains until the stock has 120 days with hourly data (about 700 days of 1h bars).
     # ridge_pooled and ensemble need every stock's features at once and are not replayed here.
-    RULES = ["ridge_stock", "momentum_20", "mean_reversion_20", "trend_21", "drift_60", "seasonal_naive"]
+    RULES = ["ridge_stock", *RULE_FNS]
     if problem:
         stock = hold = rule = None
         controls = mo.callout(mo.md(problem), kind="warn")
@@ -89,7 +90,7 @@ def _(closes_by, config, mo, problem):
 
 
 @app.cell
-def _(bars_by, models):
+def _(RULE_FNS, bars_by, models):
     _books = {}
 
     def model_fn(name, symbol):
@@ -97,7 +98,7 @@ def _(bars_by, models):
         hourly features (row ``len(closes) - 1`` of the stock's bars) and returns 0 (no trade) where it
         abstains; the rules only need the closes."""
         if name != "ridge_stock":
-            return getattr(models, name)
+            return RULE_FNS[name]
         if symbol not in _books:
             _books[symbol] = models.RidgeBook()
             _books[symbol].add(symbol, bars_by[symbol])
@@ -132,10 +133,34 @@ def _(config, models, np):
         return np.array(idx, dtype=int), gross, gross - cost
 
     def momentum(lookback):
-        """momentum_20 with another lookback: the last ``lookback`` sessions' return, scaled to h."""
+        """The momentum rule: the last ``lookback`` sessions' return, scaled to h. ``momentum_20`` is 20."""
         return lambda c, h: float((c[-1] / c[-1 - lookback] - 1) * h / lookback)
 
     return momentum, replay
+
+
+@app.cell
+def _(models, momentum, np, standing):
+    # The old rule models, each ``f(closes, h)`` -> the median simple return over h sessions from the closes up
+    # to the issue day. The nightly run used to issue them; this notebook is their only user, so they live here.
+    def mean_reversion_20(closes, h):
+        """The price drifts back toward its 20-session average, closing the gap over 20 sessions
+        (all of it by h = 20, a share h / 20 before that). The opposite bet to momentum."""
+        return float(np.mean(closes[-20:]) / closes[-1] - 1) * min(h, 20) / 20
+
+    def trend_21(closes, h):
+        """A straight line fitted to the last 21 log closes (about a month), extended h sessions."""
+        y = np.log(closes[-21:])
+        return float(np.exp(np.polyfit(np.arange(len(y)), y, 1)[0] * h) - 1)
+
+    def drift_60(closes, h):
+        """The average daily return of the last 60 sessions carried forward h sessions: the dashboard's
+        drift yardstick, ``standing.drift_forecast``."""
+        return standing.drift_forecast(closes[-standing.DRIFT_DAYS - 1:], h)
+
+    RULE_FNS = {"momentum_20": momentum(20), "mean_reversion_20": mean_reversion_20, "trend_21": trend_21,
+                "drift_60": drift_60, "seasonal_naive": models.seasonal_naive}
+    return (RULE_FNS,)
 
 
 @app.cell

@@ -96,20 +96,3 @@ def test_load_bars_joins_hourly_features_and_survives_a_pre_v7_database(tmp_path
     assert math.isnan(bars.loc[0, "rv"]) and math.isfinite(bars.loc[1, "rv"]) and math.isnan(bars.loc[2, "rv"])
     conn.execute("DROP TABLE bars_1h")  # a database from before schema v7
     assert engine.load_bars(conn, entry)["rv"].isna().all()
-
-
-def test_extra_features_by_hand_and_volume_uses_only_earlier_days():
-    day1 = _hourly("AAPL", "2026-11-02", [100.0, 101.0, 100.0, 102.0, 103.0])
-    day2 = _hourly("AAPL", "2026-11-03", [104.0, 103.0, 105.0, 106.0, 105.0])
-    for k, r in enumerate(day1 + day2):
-        r.update(high=r["close"] + 1, low=r["close"] - 1, volume=1000.0 if k < 5 else 2000.0)
-    out = features.daily_features(pd.DataFrame(day1 + day2), "America/New_York").set_index("date")
-    r = out.loc["2026-11-03"]
-    logc = np.log([104.0, 103.0, 105.0, 106.0, 105.0])
-    gap = logc[0] - np.log(103.0)
-    sq = np.diff(logc) ** 2
-    assert r["gap_ret"] == pytest.approx(gap) and r["day_ret"] == pytest.approx(logc[-1] - logc[0])
-    assert r["down_share"] == pytest.approx((sq[np.diff(logc) < 0].sum()) / (sq.sum() + gap**2))
-    assert r["range"] == pytest.approx(np.log(107.0 / 102.0))
-    assert math.isnan(r["vol_rel"])  # day 1 has no volume history behind it, so day 2 has none to compare with
-    assert math.isnan(out.loc["2026-11-02", "gap_ret"])  # first day: no previous close

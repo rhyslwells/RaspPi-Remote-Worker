@@ -18,10 +18,6 @@ dash.register_page(__name__, path="/decide", name="Decide", order=1)
 TRENDS = [("30 days", 30), ("90 days", 90), ("6 months", 180), ("1 year", 365)]
 
 
-def _when(dt, daily):
-    return f"{dt:%a %d %b}" if daily else f"{dt:%a %H:%M}"
-
-
 def layout(**_query):  # Dash passes the URL query string as keyword arguments; from_link reads it
     return html.Div(
         [
@@ -74,26 +70,6 @@ def _add_forecast(fig, fc, x0, x1, hover: str):
             marker=dict(size=1, color=colour),
             error_y=dict(type="data", symmetric=False, array=[fc["q90"] - fc["pred_close"]],
                          arrayminus=[fc["pred_close"] - fc["q10"]], color=colour, thickness=2, width=8)))
-
-
-def _chart(sym: str, fc):
-    info = queries.symbol_info(sym)
-    bars = queries.bars_5m(sym, 5)
-    if bars.empty:
-        return components.style(go.Figure())
-    # Show the last three sessions.
-    days = sorted(bars["local"].dt.date.unique())[-3:]
-    bars = bars[bars["local"].dt.date.isin(days)]
-    fig = go.Figure(go.Scatter(x=bars["local"], y=bars["close"], mode="lines", name="Close",
-                               line=dict(color="#5c6bc0", width=1.5),
-                               hovertemplate="%{x|%a %H:%M}: %{y:.2f}<extra></extra>"))
-    if fc:
-        _add_forecast(fig, fc, queries.to_local(fc["issued_at"], info["tz"]),
-                      queries.to_local(fc["target_ts"], info["tz"]), "%{x|%a %H:%M}: %{y:.2f}<extra></extra>")
-    components.hide_gaps(fig, info["exchange"])
-    components.now_line(fig, bars["local"].iloc[-1],
-                        queries.to_local(fc["target_ts"], info["tz"]) if fc else None)
-    return components.style(fig, 360, info["currency"] or "price")
 
 
 def _date_ticks(dates, count: int = 4):
@@ -149,7 +125,7 @@ def _trend_section(sym: str, days: int, fc=None):
         head,
         components.info("Daily closes over the chosen window, with a 5-day moving average and a straight-line "
                         "(constant % per session) trend fitted to them. This describes what has already "
-                        "happened, to give the 5-minute forecasts context. It is not a forecast, and trends "
+                        "happened, to give the forecast context. It is not a forecast, and trends "
                         "fitted to a few weeks of data often reverse." + (
                             " The dotted line runs from the close when the forecast was issued to the model's median "
                             "at the target date; the bar is its 10th to 90th percentile range." if fc is not None else ""),
@@ -168,8 +144,7 @@ def _trade_plan(fc, stake, info, horizon):
     idea = decision.trade_idea(fc, stake)
     tz = info["tz"]
     t_in, t_out = queries.to_local(fc["issued_at"], tz), queries.to_local(fc["target_ts"], tz)
-    daily = queries.is_daily(horizon)
-    when_in, when_out = _when(t_in, daily), _when(t_out, daily)
+    when_in, when_out = f"{t_in:%a %d %b}", f"{t_out:%a %d %b}"
     cur = info["currency"]
     expired = queries.minutes_since(fc["target_ts"])
     stale = (components.note(f"This forecast's target ({when_out}) has passed. "
@@ -196,8 +171,7 @@ def _trade_plan(fc, stake, info, horizon):
         for r in rows
     ])
     steps = dbc.Row([
-        components.tile(f"1. {idea['action']} now", queries.price_text(idea["entry"], cur, day),
-                        f"{when_in}{'' if daily else ' local'}"),
+        components.tile(f"1. {idea['action']} now", queries.price_text(idea["entry"], cur, day), when_in),
         components.tile(f"2. {close.capitalize()} by", when_out, f"hold {queries.horizon_label(horizon)}"),
         components.tile("Chance of a gain", conf, "price on the right side of entry"),
         components.tile("Expected profit", components.money(rows[1]["pnl"]) if len(rows) > 1 else "n/a",
@@ -317,19 +291,6 @@ def body(sym, model, horizon, stake, trend_days, _marker):
     issued = (html.Div(f"Forecast issued {fc['issued_at'].replace('T', ' ')[:16]} UTC · model version "
                        f"{fc['model_version'] or 'n/a'}", className="small text-muted mb-2") if fc else None)
 
-    daily = queries.is_daily(horizon)
-    chart = [
-        html.H5(f"{info['ticker']}: recent prices and the forecast", className="mt-4"),
-        components.info(
-            "The line is the last three sessions of 5-minute closes. The dotted line runs from the "
-            "price when the forecast was issued to the model's median at the target time; the bar is "
-            "the model's 10th to 90th percentile range. A wide band means the model is unsure."
-        ),
-        components.chart(_chart(sym, fc), f"{info['ticker']} price over the last three sessions"
-                         + (f", with a {fc['direction']} forecast from {fc['last_close']:,.2f} to {fc['pred_close']:,.2f}"
-                            + (f", range {fc['q10']:,.2f} to {fc['q90']:,.2f}" if fc["q10"] is not None
-                               and fc["q90"] is not None else "") if fc else "") + "."),
-    ]
     return html.Div(
         [
             components.model_note(model, auto, horizon, sym),
@@ -344,8 +305,8 @@ def body(sym, model, horizon, stake, trend_days, _marker):
                 "About this idea") if fc else None,
             _trade_plan(fc, stake, info, horizon) if fc else None,
             issued,
-            # Then the evidence: the chart and the longer trend.
-            *(_trend_section(sym, trend_days, fc) if daily else chart + _trend_section(sym, trend_days)),
+            # Then the evidence: the daily chart with the forecast on it.
+            *_trend_section(sym, trend_days, fc),
             html.H5("Recent forecasts", className="mt-3"),
             _history_table(queries.recent_forecasts(sym, model, horizon, 20, auto=auto)),
         ]

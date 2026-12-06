@@ -44,7 +44,7 @@ def _(config, mo, q):
     if not q.database_available():
         problem = f"No stock data yet: {config.DB_PATH.name} does not exist."
     else:
-        _hs = [k for k in q.horizons() if q.is_daily(k)]
+        _hs = q.horizons()
         _with = q.latest_forecast_dates()  # only stocks that have forecasts
         _syms = [s["yahoo"] for s in q.symbols() if s["yahoo"] in _with]
         if not _hs or not _syms:

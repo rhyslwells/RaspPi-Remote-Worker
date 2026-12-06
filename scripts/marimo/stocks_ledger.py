@@ -67,7 +67,7 @@ def _(config, db, q):
     else:
         _conn = db.connect_ro()
         try:
-            daily = [k for k in q.horizons() if q.is_daily(k)]
+            daily = q.horizons()
             # Every scored daily forecast, split into live (in the ledger) and backtest (not in it).
             _rows = [dict(r) for r in _conn.execute(
                 "SELECT f.model, f.horizon_bars AS h, substr(f.issued_at, 1, 10) AS day, e.status, "

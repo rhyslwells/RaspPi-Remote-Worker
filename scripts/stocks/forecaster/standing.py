@@ -3,8 +3,9 @@ Which model to trust: a model's standing, and the rules that turn it into a pick
 
 Two picks live here, and the dashboard and the nightly run both go through this module:
 - the assigned model, one per stock and hold length (``assign``, ``assigned``), and
-- the pooled winner, all stocks together (``pooled_winner``), the fallback for a stock with no assignment.
-``pick_model`` is that fallback order. ``AUTO_MODEL`` is the dropdown value that means "use that pick".
+- the pooled winner, all stocks together (``pooled_winner``), the pick when no stock is chosen. A stock with no
+  assignment is never given the pooled winner: its suggestion is naive, a hold, labelled the fallback.
+``pick_model`` is the order of those two picks. ``AUTO_MODEL`` is the dropdown value that means "use that pick".
 
 The assigned model: one per stock and hold length, refreshed after every forecaster run.
 
@@ -31,7 +32,7 @@ from stocks.forecaster.models import BASELINES
 
 logger = logging.getLogger(__name__)
 FMT = "%Y-%m-%dT%H:%M:%SZ"
-DRIFT_DAYS = 60  # sessions of past returns behind the drift yardstick (the same as models.drift_60)
+DRIFT_DAYS = 60  # sessions of past returns behind the drift yardstick
 AUTO_MODEL = "__winner__"  # the model dropdown's "Winner (auto)" value
 
 
@@ -101,10 +102,17 @@ def error_skill(diffs: list, naive_abs: list, horizon: int):
     return skill, 0.5 * math.erfc(z / math.sqrt(2))
 
 
+def drift_forecast(window, h: int) -> float:
+    """The drift yardstick's forecast: the average daily log return across ``window`` (DRIFT_DAYS + 1 closes,
+    oldest first, the last one the issue day's), carried forward ``h`` sessions, as a simple return."""
+    mean_log = (math.log(window[-1]) - math.log(window[0])) / (len(window) - 1)
+    return math.exp(mean_log * h) - 1
+
+
 def drift_loader(conn):
     """A function (symbol, issued_at, horizon, actual_return) -> the absolute error of a constant-drift forecast,
-    or None. The drift forecast is what ``models.drift_60`` says: the average daily log return of the 60 sessions
-    up to the issue day, carried forward ``horizon`` sessions. It only reads bars on or before the issue day."""
+    or None. The drift forecast is ``drift_forecast``: the average daily log return of the 60 sessions up to the
+    issue day, carried forward ``horizon`` sessions. It only reads bars on or before the issue day."""
     cache: dict = {}
 
     def loader(symbol, issued_at, h, actual):
@@ -116,9 +124,7 @@ def drift_loader(conn):
         idx = bisect_right(dates, issued_at[:10]) - 1
         if idx < DRIFT_DAYS:
             return None
-        window = closes[idx - DRIFT_DAYS: idx + 1]
-        mean_log = (math.log(window[-1]) - math.log(window[0])) / DRIFT_DAYS
-        return abs(actual - (math.exp(mean_log * h) - 1))
+        return abs(actual - drift_forecast(closes[idx - DRIFT_DAYS: idx + 1], h))
 
     return loader
 

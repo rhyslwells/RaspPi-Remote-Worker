@@ -118,13 +118,14 @@ def models() -> list:
 
 def horizons() -> list:
     """
-    Horizon keys 'bar_size:bars', daily ones first (shortest first), then 5-minute.
-    A key like '1d:5' is five daily bars ahead; '5m:12' is twelve 5-minute bars ahead.
+    Horizon keys 'bar_size:bars' of the daily forecasts, shortest first. A key like '1d:5' is five daily bars
+    (a trading week) ahead. Forecasts at any other bar size (5 minutes, before 0.19.0) stay in the table but
+    are not offered.
     """
     with _conn() as c:
-        rows = c.execute("SELECT DISTINCT bar_size, horizon_bars FROM forecasts").fetchall()
-    rows = sorted(((r[0], r[1]) for r in rows), key=lambda r: (r[0] != "1d", r[1]))
-    return [f"{size}:{n}" for size, n in rows]
+        rows = c.execute("SELECT DISTINCT horizon_bars FROM forecasts WHERE bar_size = '1d' "
+                         "ORDER BY horizon_bars").fetchall()
+    return [f"1d:{r[0]}" for r in rows]
 
 
 def parse_horizon(key) -> tuple:
@@ -136,17 +137,9 @@ _DAY_NAMES = {1: "1 day", 2: "2 days", 5: "1 week", 10: "2 weeks", 21: "1 month"
 
 
 def horizon_label(key) -> str:
-    size, n = parse_horizon(key)
-    if size == "1d":
-        name = _DAY_NAMES.get(n, f"{n} days")
-        return name if name == f"{n} days" or n == 1 else f"{name} ({n} trading days)"
-    minutes = n * 5
-    text = f"{minutes // 60} h" if minutes % 60 == 0 else f"{minutes} min"
-    return f"{text} ({n} bars)"
-
-
-def is_daily(key) -> bool:
-    return parse_horizon(key)[0] == "1d"
+    n = parse_horizon(key)[1]
+    name = _DAY_NAMES.get(n, f"{n} days")
+    return name if name == f"{n} days" or n == 1 else f"{name} ({n} trading days)"
 
 
 # --- freshness ---------------------------------------------------------------------
@@ -176,22 +169,6 @@ def freshness() -> dict:
 
 
 # --- prices ------------------------------------------------------------------------
-
-def bars_5m(symbol: str, days: int) -> pd.DataFrame:
-    """Last ``days`` calendar days of 5m bars, with a local (exchange) time column."""
-    since = (_utc_now() - timedelta(days=days)).strftime(FMT)
-    with _conn() as c:
-        rows = c.execute(
-            "SELECT ts, open, high, low, close, volume FROM bars_5m WHERE symbol=? AND ts>=? ORDER BY ts",
-            (symbol, since),
-        ).fetchall()
-    df = pd.DataFrame([dict(r) for r in rows], columns=["ts", "open", "high", "low", "close", "volume"])
-    if df.empty:
-        return df
-    tz = ZoneInfo(symbol_info(symbol)["tz"])
-    df["local"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert(tz).dt.tz_localize(None)
-    return df
-
 
 def bars_1d(symbol: str, days: int) -> pd.DataFrame:
     since = (_utc_now() - timedelta(days=days)).date().isoformat()

@@ -2,6 +2,23 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.35.1 - 2026-12-06
+
+Cleanup from the stocks redundancy audit, Batch 1: code and wording that nothing used any more. **No behaviour change**, and no schema, dependency, script-contract or systemd change (the backup timer's description line is comment text). The dashboard needs a restart for the Python changes.
+
+- **5-minute leftovers removed from the dashboard (A1).** `queries.bars_5m`, `queries.is_daily`, `components.hide_gaps` and the Decide page's 5-minute chart are gone. That chart was built on every Decide load from a table nothing has filled since 0.19.0, then never shown (every horizon is daily). `queries.horizons()` now lists the daily horizons only and `horizon_label` is days only; forecasts with another bar size stay in the table but are not offered. The `bars_5m` table and `forecasts.bar_size` stay (they are schema). Five notebooks lost their `q.is_daily` filter. The 5-minute wording on Decide and in `stocks-backup.timer`'s description now says what is true (the history that cannot be re-downloaded is hourly bars older than Yahoo's 730 days).
+- **Unused hourly summaries no longer computed (A3).** `features.EXTRA_FEATURES` (gap, intraday return, downside share, range, relative volume), `config.AG_COVARIATES` and its plumbing in `ag.business_days` are removed, and `engine.load_bars` reads only `symbol, ts, close` from `bars_1h` instead of also high, low and volume. `rv`, `late_mom` and `n_bars` are computed exactly as before.
+- **One drift definition (B1, A2).** The drift yardstick is now `standing.drift_forecast`, the formula `drift_loader` already used; `models.drift_60`, its twin that only the backtest notebook called, is gone. `momentum_20`, `mean_reversion_20` and `trend_21` (retired from the nightly run in 0.27.0) moved out of `models.py` into the `stocks_backtest` notebook, their only user. They are moved, not deleted: whether to drop that notebook with them (audit decision 4) is still open.
+- **Stale promises corrected (A5).** The Suggestions page, `docs/stocks.md` and the `standing.py` docstring said a stock with no model of its own falls back to the pooled winner. It never has: that stock shows naive, a hold, labelled the fallback. The text now says so. A dead `coverage` variable on that page is gone.
+
+Not done, waiting on decisions in the audit (`debug/stocks/redundancy-audit-2026-12-06.md`): the pooled winner and the two meanings of "proven" (C1, B2), the two paths to one suggestion (B3), Vintages' 21-step cost (C2), the explainer notebooks (C3), page overlap (C4), and dropping `statsmodels` and `requests` (A6, a dependency change).
+
+Checked on a scratch copy of the real `stocks.db` (21 stocks, 10 with hourly features), old tree against new: `load_bars` and the AutoGluon series are identical for all 21; the drift yardstick is exactly equal on 6,000 scored forecasts; the Decide and Suggestions bodies (70 combinations of stock, model and hold) differ only in the reworded text and one dropped `None`; the six touched notebooks export headless with identical output (the backtest notebook plus its new cell), and its rules match the old functions at 6,565 stock, day and hold points. Not checked: the pages in a browser or on a phone, and the nightly run on the Pi.
+
+Deploy: pull and restart `stocks-dashboard.service`. Nothing to run on the Pi; the next nightly run just reads less from `bars_1h`.
+
+Tests: 175 passed (one removed with the code it tested: the extra-features test; the rule-function test now checks the baselines and the drift yardstick).
+
 ## 0.35.0 - 2026-12-06
 
 Forecast vintages for the stocks dashboard: every night's forecast is now kept as a full path, so a forecast made earlier can be redrawn exactly and set beside a later one. Scope: `debug/stocks/ARCHIVE/stocks-forecast-vintages-scope.md`. **Schema v9** (one new table, applied the first time the forecaster or collector opens the database), no dependency, script-contract or systemd change. The dashboard needs a restart for the new page; the forecaster picks the change up at the next nightly run.

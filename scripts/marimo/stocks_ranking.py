@@ -82,7 +82,7 @@ def _(config, q):
     else:
         try:
             stocks = q.symbols()
-            daily = [k for k in q.horizons() if q.is_daily(k)]
+            daily = q.horizons()
         except Exception as exc:
             problem = f"Could not read the database: {exc}"
         if problem is None and not daily:

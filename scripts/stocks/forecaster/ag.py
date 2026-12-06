@@ -42,18 +42,14 @@ def business_days(bars: pd.DataFrame) -> pd.DataFrame:
     """One stock's closes on a Monday-to-Friday calendar (AutoGluon needs a regular frequency).
     A holiday repeats the previous close, which reads as a day with no move. When ``bars`` carries the hourly
     features the series starts at the first day that has them, so the model learns from the same history as
-    the ridge models. Columns named in AG_COVARIATES (none by default) ride along: DirectTabular cannot use
-    past covariates, so hourly features do not reach the model."""
-    cov = [c for c in config.AG_COVARIATES if c in bars.columns]
+    the ridge models. Only the close goes in: DirectTabular cannot use past covariates, so hourly features
+    do not reach the model."""
     if "rv" in bars.columns:
         first = bars["rv"].first_valid_index()
         if first is None:
-            return pd.DataFrame({"timestamp": pd.to_datetime([]), "target": [], **{c: [] for c in cov}})
+            return pd.DataFrame({"timestamp": pd.to_datetime([]), "target": []})
         bars = bars.loc[first:]
-    data = {"target": bars["close"].to_numpy(), **{c: bars[c].to_numpy() for c in cov}}
-    s = pd.DataFrame(data, index=pd.to_datetime(bars["date"])).asfreq("B").ffill()
-    if cov:
-        s[cov] = s[cov].fillna(0.0)
+    s = pd.DataFrame({"target": bars["close"].to_numpy()}, index=pd.to_datetime(bars["date"])).asfreq("B").ffill()
     return s.rename_axis("timestamp").reset_index()
 
 

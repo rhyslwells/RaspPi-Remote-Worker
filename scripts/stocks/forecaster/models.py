@@ -8,8 +8,9 @@ Issued models:
   day without features (fewer than 4 hourly bars) or with too little training data
 - ``ensemble``: the mean of the two ridges; it abstains when either abstains
 
-The rule functions below (``drift_60``, ``momentum_20``, ``mean_reversion_20``, ``trend_21``) are no longer
-issued; the marimo backtest notebook still replays them.
+The old rule models (``drift_60``, ``momentum_20``, ``mean_reversion_20``, ``trend_21``) are no longer issued
+and no longer live here: the marimo backtest notebook defines the ones it replays, and the drift yardstick is
+``standing.drift_forecast``.
 
 Walk-forward and no look-ahead: a model only sees rows up to the issue day. Ridge fits use rows whose target
 close is on or before the last refit day, which is never after the issue day. The spread (q10 to q90 band)
@@ -52,35 +53,6 @@ def seasonal_naive(closes: np.ndarray, h: int) -> float:
     is the same as naive; at other lengths it bets on the last few days reversing."""
     k = math.ceil(h / SEASON)
     return float(closes[-1 + h - SEASON * k] / closes[-1] - 1)
-
-
-# --- rules -----------------------------------------------------------------------------------
-
-
-def drift_60(closes: np.ndarray, h: int) -> float:
-    """The average daily return of the last 60 sessions, carried forward h sessions."""
-    mean_log = float(np.mean(np.diff(np.log(closes[-WARMUP:]))))
-    return math.exp(mean_log * h) - 1
-
-
-def momentum_20(closes: np.ndarray, h: int) -> float:
-    """The last 20 sessions' pace carried forward: that return, scaled to h sessions."""
-    past = closes[-1] / closes[-21] - 1
-    return float(past * h / 20)
-
-
-def mean_reversion_20(closes: np.ndarray, h: int) -> float:
-    """The price drifts back toward its 20-session average, closing the gap over 20 sessions
-    (all of it by h = 20, a share h / 20 before that). The opposite bet to momentum."""
-    gap = float(np.mean(closes[-20:]) / closes[-1] - 1)
-    return gap * min(h, 20) / 20
-
-
-def trend_21(closes: np.ndarray, h: int) -> float:
-    """A straight line fitted to the last 21 log closes (about a month), extended h sessions."""
-    y = np.log(closes[-21:])
-    slope = float(np.polyfit(np.arange(len(y)), y, 1)[0])
-    return math.exp(slope * h) - 1
 
 
 # name -> (model, version recorded with each forecast). Change a model's maths: bump its version.

@@ -239,16 +239,6 @@ def now_line(fig: go.Figure, x, until=None) -> go.Figure:
     return fig
 
 
-def hide_gaps(fig: go.Figure, exchange: str) -> go.Figure:
-    """Remove weekends and the overnight gap from a time axis."""
-    open_h, close_h = config.SESSIONS.get(exchange, (0, 24))
-    breaks = [dict(bounds=["sat", "mon"])]
-    if (open_h, close_h) != (0, 24):
-        breaks.append(dict(pattern="hour", bounds=[close_h, open_h]))
-    fig.update_xaxes(rangebreaks=breaks)
-    return fig
-
-
 def fmt(value, digits: int = 1, suffix: str = "") -> str:
     return "n/a" if value is None else f"{value:,.{digits}f}{suffix}"
 
