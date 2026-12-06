@@ -103,6 +103,29 @@ def test_the_oracle_is_crowned_for_real_but_its_placebo_is_not(tmp_path):
         assert r["share"] < 0.05
 
 
+def test_a_tighter_champion_bar_crowns_no_more_and_the_bar_is_put_back(tmp_path):
+    conn, entry, _ = _source(tmp_path / "s.db")
+    bar = (config.CHAMPION_SKILL_P, config.CHAMPION_STOCK_MIN_SAMPLE)
+    out = pl.experiment(conn, [entry], 2, [(0.10, 30), (1e-9, 30), (0.10, 1000)])
+    assert (config.CHAMPION_SKILL_P, config.CHAMPION_STOCK_MIN_SAMPLE) == bar  # only changed while measuring
+    loose, strict, many = out["sweep"]
+    assert out["real"] is loose["real"] and out["rounds"] is loose["rounds"]  # the first bar is the report's
+    assert all(len(item["rounds"]) == 2 for item in out["sweep"])
+    assert strict["real"]["ever"] <= loose["real"]["ever"] and loose["real"]["ever"] >= 4
+    assert many["real"]["ever"] == 0 and all(r["ever"] == 0 for r in many["rounds"])  # more trades than exist
+    text = pl.sweep_report(out["sweep"])
+    assert "Champion bar sweep" in text and "1e-09" in text and text.count("of 2") == 3
+
+
+def test_main_sweeps_the_bar_when_given_several_and_does_not_when_not(tmp_path, capsys):
+    src = tmp_path / "stocks.db"
+    _source(src)[0].close()
+    assert pl.main(["--source", str(src), "--rounds", "2", "--symbol", "AAPL", "--skill-p", "0.1", "0.01"]) == 0
+    assert "Champion bar sweep" in capsys.readouterr().out
+    assert pl.main(["--source", str(src), "--rounds", "2", "--symbol", "AAPL"]) == 0
+    assert "Champion bar sweep" not in capsys.readouterr().out
+
+
 def test_main_only_reads_the_source_and_prints_a_report(tmp_path, capsys):
     src = tmp_path / "stocks.db"
     conn, _, _ = _source(src)

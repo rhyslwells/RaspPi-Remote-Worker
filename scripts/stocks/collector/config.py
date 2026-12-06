@@ -55,6 +55,7 @@ CHAMPION_STOCK_WINDOW_DAYS = 600  # per-stock assignment: about 400 trading days
 CHAMPION_STOCK_MIN_SAMPLE = 30    # per-stock assignment: scored trades a model needs in that window
 CHAMPION_SKILL_P = 0.10          # a model must beat naive's error with one-sided Diebold-Mariano p at or below this
 CHAMPION_MARGIN = 0.2           # a lead over the runner-up smaller than this share is flagged "narrow"
+HEADLINE_MIN_TRADES = 30        # the headline measure needs this many independent (non-overlapping) trades per hold length
 
 DAILY_LOOKBACK_DAYS = 10  # daily bars re-fetched each run (longer if a ticker's newest bar is older)
 DAILY_BACKFILL_MAX_DAYS = 1500  # ceiling for that gap-fill and the default of `backfill`

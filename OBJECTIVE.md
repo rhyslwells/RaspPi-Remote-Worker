@@ -29,7 +29,7 @@ This is the open objective and the reason the stocks subsystem exists. Status: *
 
 ### How progress is judged
 
-1. **Headline measure:** followed-suggestions profit against buy-and-hold and against cash, per hold length, walk-forward, with an overlap-aware confidence interval. It is not built yet; it is the first row under "Stocks: champions" in ideas.md that every other change is meant to be judged by.
+1. **Headline measure:** followed-suggestions profit against buy-and-hold and against cash, per hold length, walk-forward, with an overlap-aware confidence interval. Built in 0.36.0: `python scripts/stocks/forecast.py headline` and the top of the dashboard's Ledger page ([docs/stocks.md](docs/stocks.md#the-headline-what-following-the-suggestions-earned)). Every other change is judged by it. Buy-and-hold here owns the stock and pays no cost; always-long pays the cost every window, so against it a 1-day gap looks better than it is.
 2. **Proof order:** champions that survive the 400-day backtest, then the live ledger. A change that only improves the in-sample picture does not count. A change to the champion rule also has to survive the placebo run (`tools/stocks_placebo.py`): it must not crown more lucky champions.
 3. **Honesty over hit-rate:** a suggestion shows how much evidence stands behind it (capability) separately from how large the expected move is against costs (the call).
 
@@ -37,7 +37,7 @@ This is the open objective and the reason the stocks subsystem exists. Status: *
 
 For a hold length, on the live ledger (on the 400-day walk-forward until the ledger has enough trades):
 
-- followed-suggestions net profit is above cash and above buy-and-hold, and the lower end of an overlap-aware 80% interval on the gap to buy-and-hold is above zero;
+- followed-suggestions net profit is above cash and above buy-and-hold (owning the stock, no repeat cost), and the lower end of an overlap-aware 80% interval on the gap to buy-and-hold is above zero (the headline's verdict checks this and the next two);
 - at least 30 non-overlapping trades back it across the stocks, and the sells earn on their own, not carried by the buys;
 - the placebo run at the same champion bar crowns at most about one lucky pair in 50.
 
@@ -55,8 +55,9 @@ One hold length passing is a first win; the objective is met when the hold lengt
 
 ### Current focus *(placeholder)*
 
-1. **Build the headline measure** (ideas.md, "Stocks: champions"). The stored `replay` suggestions already hold the data, and without it no change can be called progress.
-2. **Then set the significance bar with the placebo run** (the first row there; cost S, no new data). It answers the third question above with a number.
+1. ~~Build the headline measure~~ Done in 0.36.0.
+2. **Set the significance bar with the placebo run** (`tools/stocks_placebo.py --skill-p ... --min-trades ...`, built in 0.36.0). It answers the third question above with a number: the loosest bar where the placebo rounds crown about one pair or none, and how many real champions survive it. The first full sweep (p 0.10, 0.05, 0.01, 0.002 against 30 and 60 trades, 12 rounds) was still running when 0.36.0 was committed, so its result is not recorded yet.
+3. **Then the first real attempt to move the headline** from "Stocks: champions" in [docs/ideas.md](docs/ideas.md): judge champions on timing alpha with buys and sells separately, or prove a model across stocks before assigning it per stock. The headline says why: buys cannot beat buy-and-hold, and the sells lose at long holds.
 
 Take them in this order unless the user says otherwise.
 
@@ -72,6 +73,7 @@ Take them in this order unless the user says otherwise.
 Walk-forward replay, 10 stocks, 19,482 suggestions of £10 each, net of costs:
 
 - 93% of suggestions were holds. Followed suggestions trail buy-and-hold at 5, 10 and 21 days (21 days: +0.22% against +0.98% per suggestion).
+- **Headline** (`forecast.py headline`, 0.36.0), gap of followed minus buy-and-hold (owning the stock, no repeat cost), % of the stake per suggestion, 80% interval: 1 day -0.05 (-0.11 to +0.00), 2 days -0.11 (-0.20 to -0.01), 5 days -0.33 (-0.56 to -0.11), 10 days -0.42 (-0.82 to -0.02), 21 days -0.85 (-1.66 to -0.04). **Following the suggestions trails owning the stocks at every hold length, with the interval's upper end at or below zero, and none of the five meets the four tests.** The earlier "trails buy-and-hold at 5, 10 and 21 days" compared with always-long, which pays the cost in every window; against buy-and-hold the 1 and 2 day holds trail too. Independent trades: 68, 31, 40, 52 and 37. The sells lose at 2, 10 and 21 days (-1.0% each over 11, -1.1% over 55, -4.9% over 84; overlapping calls on a few stocks, so a pattern to look at, not a proof).
 - Buys made £147 in a rising market; the 167 sells lost £46 (34% won).
 - Only `ag_direct` sits above naive on forecast error, by +0.0% (1 day) to +1.1% (21 days).
 - 7 of 50 stock/hold pairs hold a champion locally. **Placebo run** (12 rounds): models with no skill put through the same replay crown 4.4 of the 50 pairs on average (1 to 10), so the 7 cannot be told from luck. Following placebo suggestions earns about what cash does (21 days: +0.05% against the real +0.22%, placebo range -0.10 to +0.36).

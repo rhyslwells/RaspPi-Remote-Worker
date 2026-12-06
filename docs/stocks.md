@@ -40,7 +40,9 @@ python scripts/stocks/forecast.py ag-backtest --symbol AAPL --holdout-days 60   
 python scripts/stocks/forecast.py replay [--symbol AAPL] [--window-days 600]   # rebuild the walk-forward suggestions
 python scripts/stocks/forecast.py wipe --yes              # delete all forecasts, scores, ledger rows and champions (bars kept, no backup)
 python scripts/stocks/forecast.py status                  # is every model writing? (read-only)
+python scripts/stocks/forecast.py headline [--source replay|live]   # what following the suggestions earned, against cash and buy-and-hold (read-only)
 python tools/stocks_placebo.py [--rounds 12] [--symbol AAPL]   # how many champions come from luck alone (scratch copy, read-only on stocks.db)
+python tools/stocks_placebo.py --skill-p 0.10 0.01 --min-trades 30 60   # the same, trying several champion bars
 python scripts/stocks/collect.py backup                   # copy stocks.db to data/backups/
 python scripts/stocks/collect.py prune                    # trim run history
 ```
@@ -88,11 +90,23 @@ The suggestion for a stock and hold length on a day is stored in `suggestions` w
 
 The *Stocks: why this model* notebook shows these rules applied to each stock.
 
+### The headline: what following the suggestions earned
+
+`forecast.py headline` (read-only, and the top of the dashboard's Ledger page) is the number every change to the champion rule is judged by ([OBJECTIVE.md](../OBJECTIVE.md)). For each hold length it takes every stored suggestion of one source (`replay` by default, or `live`) whose call has been scored, and shows, as a share of the stake after costs:
+
+- **followed**: what following every suggestion earned. A hold earns 0, so cash is 0.
+- **always-long**: buying on the same days and paying the cost every window. This is what the champion rule scores against.
+- **buy-and-hold**: owning the stock over the same windows with no cost, since it buys once. At short holds it sits a cost above always-long, so judging against always-long would flatter a strategy that simply trades less.
+- **gap**: followed minus buy-and-hold, with an 80% interval. Suggestions are issued every day and a 5-day hold shares its window with the next four, so they are not counted as independent: the interval averages the gap over the stocks on each issue day (they move together) and takes a Newey-West standard error over the hold length.
+- **independent trades**: buys and sells that could be taken one after another on each stock, and the **sells** on their own (a buy earns what buy-and-hold earns less its cost, so only a sell or a well-timed hold can make the gap).
+
+The verdict applies the first four tests of "Done when" in OBJECTIVE.md: above cash; above buy-and-hold with the interval's lower end above zero; at least `HEADLINE_MIN_TRADES` (30) independent trades; sells that earn on their own. The fifth, that luck alone crowns about one lucky pair in 50, is the placebo run below. The replay is the walk-forward rule on stored history; only the `live` source is out of sample.
+
 ### Is a champion luck? The placebo run
 
 `tools/stocks_placebo.py` answers the question the champion rule cannot answer about itself: how many champions does it crown, and what does following them earn, when no model has any skill? It copies `stocks.db` to a scratch file (the original is only read), measures the real models with the real replay, then repeats the replay with every real model swapped for a **placebo**: that model's own forecasts moved in time, so on each issue day it makes the call the model made `shift` days later (wrapping round). Size, direction mix, run-lengths and bands are the model's own; only the link to what followed is cut. One shift is used for every stock, hold and model in a round, so the models still agree with each other and the stocks still move together: the number of independent bets stays the real one. Placebo forecasts are written by `engine.insert_forecast` and scored by `engine.evaluate` (same costs, stake and always-long), and `suggest.replay` picks champions walk-forward, so the only thing that changes is the models.
 
-The report sets the real models beside the placebo rounds: pairs holding a champion on the last day and on some day, the share of suggestion-days that came from a champion, and, per hold length, what following every suggestion earned against always-long (a hold earns 0), with the sells shown separately. If the placebo rounds crown about as many champions as the real models do, the real champions cannot be told from luck. Rounds use shifts spread over the middle half of the history, so they are not independent draws: read the middle as the answer and the range as indicative. `--rounds` sets how many (12 by default; about a minute each for 10 stocks); `--symbol` limits the stocks; `--keep PATH` keeps the scratch database. A model with under 168 days of forecasts for some stock is refused, since it cannot be shifted clear of a 21-day hold.
+The report sets the real models beside the placebo rounds: pairs holding a champion on the last day and on some day, the share of suggestion-days that came from a champion, and, per hold length, what following every suggestion earned against always-long (a hold earns 0), with the sells shown separately. If the placebo rounds crown about as many champions as the real models do, the real champions cannot be told from luck. Rounds use shifts spread over the middle half of the history, so they are not independent draws: read the middle as the answer and the range as indicative. `--skill-p` and `--min-trades` take one or several values: with several, the same forecasts and placebo rounds are replayed at every combination of champion bar and a table sets the real champion count beside the placebo's at each, which is how the bar is chosen. `--rounds` sets how many (12 by default; about a minute each for 10 stocks); `--symbol` limits the stocks; `--keep PATH` keeps the scratch database. A model with under 168 days of forecasts for some stock is refused, since it cannot be shifted clear of a 21-day hold.
 
 ## The ledger
 
@@ -114,7 +128,7 @@ Pages, in order:
 - **What if**: replay the scored forecasts for a stock (or all), model, hold, stake and period: net result, wins, best and worst trade, worst dip, and a P&L curve against always-long and naive.
 - **Models**: the leaderboard per hold length (hit rate, band coverage, net per trade), the pooled winner and each stock's assigned model.
 - **Vintages**: what a model said on an earlier day against what it says now and what happened: compare two days, overlay the recent ones, or follow one target date. Defaults to the stock's assigned model. [vintages.md](vintages.md).
-- **Ledger**: what following the suggestions has made live, the suggestions with their outcome, and every model's live record.
+- **Ledger**: the headline measure (what following the suggestions earned against cash and buy-and-hold, for the replay and live), what following the suggestions has made live, the suggestions with their outcome, and every model's live record.
 - **Status**: last fetch, forecast and backtest; each stock's newest daily and hourly bar and newest forecast with a STALE mark; model versions; collector runs.
 
 **Pounds.** Money is shown in pounds. Profit and cost are stake times return, so they are pounds already; share prices are converted with `fx_1d` at the rate on the forecast's issue day (pence divided by 100) and shown as `£163.74 (195.64 EUR)`, or in local currency alone when no rate is stored. Forecasts and scores stay in local currency, so currency moves are not modelled.

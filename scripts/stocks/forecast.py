@@ -10,6 +10,7 @@ Daily forecaster and evaluator for the stocks dashboard.
     python scripts/stocks/forecast.py replay [--symbol AAPL] [--window-days 600]   # rebuild the walk-forward suggestions
     python scripts/stocks/forecast.py wipe --yes                             # delete every forecast, score, ledger row and champion
     python scripts/stocks/forecast.py status                                 # is every model writing? (read-only)
+    python scripts/stocks/forecast.py headline [--source replay|live]        # what following the suggestions earned (read-only)
     python scripts/stocks/forecast.py notify [--symbol AAPL]                 # phone notification of the champion models' suggestions
 
 backtest issues forecasts on each of the last N trading days (each using only the closes up to its
@@ -31,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from stocks.collector import config, db  # noqa: E402
 from stocks.collector.cli import select  # noqa: E402
-from stocks.forecaster import ag, engine, models, standing, suggest  # noqa: E402
+from stocks.forecaster import ag, engine, headline, models, standing, suggest  # noqa: E402
 from utils.notify import notify  # noqa: E402
 
 
@@ -56,6 +57,10 @@ def main(argv=None) -> int:
     r.add_argument("--window-days", type=int, default=config.CHAMPION_STOCK_WINDOW_DAYS,
                    help=f"days of matured trades the champion is picked from (default {config.CHAMPION_STOCK_WINDOW_DAYS})")
     sub.add_parser("status", help="is every model writing forecasts, scores and ledger rows? (read-only)")
+    h = sub.add_parser("headline", help="what following the suggestions earned against cash and buy-and-hold (read-only)")
+    h.add_argument("--source", choices=headline.SOURCES, default="replay",
+                   help="replay: the walk-forward replay (default); live: the nightly run's own suggestions")
+    h.add_argument("--symbol", nargs="+", help="tickers or Yahoo symbols; without it every stock")
     n = sub.add_parser("notify", help="send the champion models' latest suggestions to the phone (ntfy)")
     n.add_argument("--symbol", help="one ticker or Yahoo symbol; without it every stock")
     args = p.parse_args(argv)
@@ -69,6 +74,8 @@ def main(argv=None) -> int:
         return replay(args.symbol, args.window_days)
     if args.job == "notify":
         return notify_suggestions(args.symbol)
+    if args.job == "headline":
+        return show_headline(args.source, args.symbol)
 
     if args.job.startswith("ag-") and not ag.available():
         print(f"{args.job}: skipped, AutoGluon is not installed (pi_sync action install_autogluon, "
@@ -157,6 +164,17 @@ def replay(symbols, window_days) -> int:
     firsts = ", ".join(f"{s} {d[:10]}" for s, d in sorted(out["first_champion"].items())) or "none yet"
     print(f"replay: wrote {out['written']} suggestions ({out['champion_days']} from a champion, "
           f"{out['fallback_days']} naive fallback); window {window_days} days; first champion day per stock: {firsts}")
+    return 0
+
+
+def show_headline(source, symbols) -> int:
+    """Print the headline measure for the stored suggestions of one source. Read-only."""
+    conn = db.connect_ro()
+    try:
+        yahoo = [e["yahoo"] for e in select(symbols)] if symbols else None
+        print(headline.report(headline.measure(conn, source, yahoo), source))
+    finally:
+        conn.close()
     return 0
 
 

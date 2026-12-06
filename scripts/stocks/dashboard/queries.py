@@ -18,7 +18,7 @@ import pandas as pd
 
 from stocks.collector import config, db
 from stocks.dashboard import decision, vintages
-from stocks.forecaster import standing
+from stocks.forecaster import headline, standing
 from stocks.forecaster.models import BASELINES
 from utils import collector_base as base
 
@@ -650,6 +650,16 @@ def ledger_by_model(horizon: str) -> list:
         "WHERE f.bar_size = ? AND f.horizon_bars = ? GROUP BY f.model "
         "ORDER BY mean_ret IS NULL, mean_ret DESC",
         (size, n))
+
+
+def headline_measure(source: str) -> list:
+    """The headline per hold length for the stored suggestions of one source ('replay' or 'live'): what following
+    them earned against cash and buy-and-hold (``forecaster/headline.py``). Empty when none are scored yet."""
+    try:
+        with _conn() as c:
+            return headline.measure(c, source)
+    except sqlite3.OperationalError:  # no suggestions table yet
+        return []
 
 
 def ledger_suggestions(horizon: str, limit: int = 50) -> list:

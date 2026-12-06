@@ -5,6 +5,7 @@ when no model has any skill?
 
     python tools/stocks_placebo.py                          # 12 placebo rounds on a scratch copy of data/stocks.db
     python tools/stocks_placebo.py --rounds 10 --symbol AAPL MSFT
+    python tools/stocks_placebo.py --skill-p 0.10 0.05 0.01 0.002 --min-trades 30 60   # sweep the champion bar
     python tools/stocks_placebo.py --source D:/copy/stocks.db --keep D:/scratch/placebo.db
 
 The database in use (data/stocks.db, or STOCKS_DB, or --source) is only read: it is copied once to a scratch file
@@ -22,6 +23,7 @@ draws: read the range as indicative, and the middle as the answer.
 """
 
 import argparse
+import itertools
 import sqlite3
 import sys
 import tempfile
@@ -128,6 +130,18 @@ def measure(conn) -> dict:
     return out
 
 
+def measure_at(conn, skill_p: float, min_trades: int) -> dict:
+    """``measure`` with the champion bar set to ``skill_p`` (the Diebold-Mariano p a model must reach) and
+    ``min_trades`` (scored trades it needs on a stock), put back afterwards. Only the bar changes: the same
+    forecasts, scores, costs and replay."""
+    old = config.CHAMPION_SKILL_P, config.CHAMPION_STOCK_MIN_SAMPLE
+    config.CHAMPION_SKILL_P, config.CHAMPION_STOCK_MIN_SAMPLE = skill_p, min_trades
+    try:
+        return measure(conn)
+    finally:
+        config.CHAMPION_SKILL_P, config.CHAMPION_STOCK_MIN_SAMPLE = old
+
+
 def drop_models(conn, names: list[str]) -> None:
     """Delete these models' forecasts and scores (and every suggestion, which points at them)."""
     marks = ",".join("?" * len(names))
@@ -210,13 +224,39 @@ def report(real: dict, assigned: int, rounds: list[dict], span: int, tested: lis
     return "\n".join(lines)
 
 
+def sweep_report(sweep: list[dict]) -> str:
+    """One line per champion bar: how many pairs hold a champion on the last day and on some day, and the share of
+    suggestion-days from one, for the real models and (mean and range) the placebo rounds. The bar to want is
+    the loosest where the placebo crowns about one pair or none and the real models still crown some."""
+    lines = ["Champion bar sweep. Same forecasts and replay each time; only the bar changes. 'last' is pairs holding a "
+             "champion on the last day, 'ever' on some day, 'days' the share of suggestion-days from one.", "",
+             f"{'skill p <=':>10}{'trades >=':>10}   {'real last':>9}{'ever':>6}{'days':>7}   "
+             f"{'placebo last':<17}{'ever':<8}{'days':<8}{'rounds >= real'}"]
+    for item in sweep:
+        (p, n), real, rounds = item["setting"], item["real"], item["rounds"]
+        last, ever = [r["last"] for r in rounds], [r["ever"] for r in rounds]
+        share = [100 * r["share"] for r in rounds]
+        lines.append(f"{p:>10g}{n:>10}   {real['last']:>9}{real['ever']:>6}{100 * real['share']:>6.1f}%   "
+                     f"{spread(last):<17}{sum(ever) / len(ever):<8.1f}{sum(share) / len(share):<7.1f}%"
+                     f" {sum(x >= real['last'] for x in last)} of {len(rounds)}")
+    return "\n".join(lines)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Placebo run for the stocks champion rule (the database is only read)")
     p.add_argument("--source", type=Path, default=config.DB_PATH, help="database to read (default: data/stocks.db or STOCKS_DB)")
     p.add_argument("--rounds", type=int, default=12, help="placebo rounds (default 12)")
     p.add_argument("--symbol", nargs="+", help="tickers to include; default every stock with forecasts")
     p.add_argument("--keep", type=Path, help="keep the scratch database at this path (default: a temporary file)")
+    p.add_argument("--skill-p", type=float, nargs="+", metavar="P",
+                   help=f"champion bar to try: the Diebold-Mariano p a model must reach (default {config.CHAMPION_SKILL_P:g}); "
+                        "give several to sweep")
+    p.add_argument("--min-trades", type=int, nargs="+", metavar="N",
+                   help=f"champion bar to try: scored trades a model needs on a stock (default {config.CHAMPION_STOCK_MIN_SAMPLE}); "
+                        "give several to sweep")
     args = p.parse_args(argv)
+    settings = list(itertools.product(args.skill_p or [config.CHAMPION_SKILL_P],
+                                      args.min_trades or [config.CHAMPION_STOCK_MIN_SAMPLE]))
     if not args.source.exists():
         print(f"placebo: no database at {args.source}")
         return 1
@@ -234,16 +274,20 @@ def main(argv=None) -> int:
             return 1
         conn = db.connect(dest)
         try:
-            return run(conn, entries, args.rounds, assigned)
+            return run(conn, entries, args.rounds, assigned, settings)
         finally:
             conn.close()
 
 
-def experiment(conn, entries: list[dict], rounds: int) -> dict:
+def experiment(conn, entries: list[dict], rounds: int, settings: list[tuple[float, int]] | None = None) -> dict:
     """The real models measured, then ``rounds`` placebo rounds on the same database: {"real", "rounds" (one
-    ``measure`` result per round), "span" (calls in the shortest model history), "tested", "shifts"}. The real
-    models' forecasts are deleted from ``conn`` once measured. Raises ValueError when there is nothing to copy
-    or a model's history is too short to shift clear of the longest hold."""
+    ``measure`` result per round), "span" (calls in the shortest model history), "tested", "shifts", "sweep"}.
+    ``settings`` are champion bars as (skill p, minimum trades), the current ones by default; each is measured
+    for the real models and for every round on the same placebo forecasts (written once per round), and
+    "real" and "rounds" are those of the first. "sweep" holds all of them as {"setting", "real", "rounds"}. The
+    real models' forecasts are deleted from ``conn`` once measured. Raises ValueError when there is nothing to
+    copy or a model's history is too short to shift clear of the longest hold."""
+    settings = settings or [(config.CHAMPION_SKILL_P, config.CHAMPION_STOCK_MIN_SAMPLE)]
     tested = [r[0] for r in conn.execute("SELECT DISTINCT model FROM forecasts WHERE bar_size = '1d' ORDER BY model")
               if r[0] not in models.BASELINES]
     if not tested:
@@ -258,27 +302,32 @@ def experiment(conn, entries: list[dict], rounds: int) -> dict:
                          f"shift clear of a {max(config.DAILY_HORIZONS)}-day hold; build its history first")
     span = min(len(v) for v in calls.values())
     shifts = round_shifts(rounds, span)
-    real = measure(conn)
-    print(f"placebo: real models measured ({real['pairs']} pairs); {rounds} placebo rounds", file=sys.stderr)
+    sweep = [{"setting": s, "real": measure_at(conn, *s), "rounds": []} for s in settings]
+    print(f"placebo: real models measured ({sweep[0]['real']['pairs']} pairs, {len(settings)} champion bar"
+          f"{'s' if len(settings) != 1 else ''}); {rounds} placebo rounds", file=sys.stderr)
     drop_models(conn, tested)
-    results = []
     for k, shift in enumerate(shifts, 1):
         write_placebos(conn, by_symbol, bars, calls, shift)
-        results.append(measure(conn))
-        print(f"placebo: round {k} of {rounds} (shift {shift}): {results[-1]['last']} champion pairs on the last day",
-              file=sys.stderr)
+        for item in sweep:
+            item["rounds"].append(measure_at(conn, *item["setting"]))
+        print(f"placebo: round {k} of {rounds} (shift {shift}): {sweep[0]['rounds'][-1]['last']} champion pairs on "
+              f"the last day", file=sys.stderr)
         drop_models(conn, [PREFIX + m for m in tested])
-    return {"real": real, "rounds": results, "span": span, "tested": tested, "shifts": shifts}
+    return {"real": sweep[0]["real"], "rounds": sweep[0]["rounds"], "span": span, "tested": tested, "shifts": shifts,
+            "sweep": sweep}
 
 
-def run(conn, entries: list[dict], rounds: int, assigned: int) -> int:
-    """Run the experiment and print the report. 1 when it cannot run, with the reason."""
+def run(conn, entries: list[dict], rounds: int, assigned: int, settings: list[tuple[float, int]] | None = None) -> int:
+    """Run the experiment and print the report (and the sweep table when several champion bars were given).
+    1 when it cannot run, with the reason."""
     try:
-        out = experiment(conn, entries, rounds)
+        out = experiment(conn, entries, rounds, settings)
     except ValueError as exc:
         print(f"placebo: {exc}")
         return 1
     print(report(out["real"], assigned, out["rounds"], out["span"], out["tested"], len(entries)))
+    if len(out["sweep"]) > 1:
+        print("\n" + sweep_report(out["sweep"]))
     return 0
 
 

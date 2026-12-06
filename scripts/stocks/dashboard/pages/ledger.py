@@ -24,12 +24,65 @@ ABOUT = (
 )
 
 
+HEADLINE_ABOUT = (
+    "**What this is.** The number every change to the champion rule is judged by: what following *every* "
+    f"suggestion earned, as a share of the £{config.STAKE_GBP:g} stake after the {config.COST_BPS:g} bps cost. A hold "
+    "earns nothing (cash). **Buy-and-hold** owns the stock over the same windows and pays no cost; **always-long** "
+    "pays the cost every window, as the champion rule scores it, so at short holds it sits a cost below buy-and-hold. "
+    "The **gap** is followed minus buy-and-hold.\n\n"
+    "**How to read it.** The interval is 80%, from the gap averaged over the stocks on each day with a standard error "
+    "that allows for the overlap (a suggestion is issued every day, and a 5-day hold shares its window with the next "
+    f"4). *Independent* trades are buys and sells that could be taken one after another. The tests are the first four "
+    f"of OBJECTIVE.md's *Done when*: above cash, above buy-and-hold with the interval's lower end above zero, "
+    f"{config.HEADLINE_MIN_TRADES}+ independent trades, and sells that earn on their own. The fifth, that luck alone "
+    "crowns about one lucky pair in 50, is the placebo run (`tools/stocks_placebo.py`).\n\n"
+    "**What it does not tell you.** The replay is the walk-forward champion rule on stored history: honest about "
+    "what the rule would have picked, but not live. The live row is the only out-of-sample one, and it needs a few "
+    "weeks of nights before it means anything."
+)
+
+
 def layout(**_query):
     return html.Div([
         components.horizon_select("lg-horizon"),
         components.info(ABOUT, "About the ledger"),
         html.Div(id="lg-body"),
     ])
+
+
+def _signed(value, digits: int = 2) -> str:
+    return "n/a" if value is None else f"{100 * value:+.{digits}f}%"
+
+
+def _headline_table(results):
+    head = html.Thead(html.Tr([html.Th(h) for h in (
+        "Hold", "Scored", "Followed", "Always-long", "Buy-and-hold", "Gap to buy-and-hold (80%)", "Followed, total",
+        "Independent trades", "Sells", "Tests")]))
+    body = []
+    for r in results:
+        sells = "none" if not r["sells"] else f"{_signed(r['sell_mean'], 1)} x {r['sells']}"
+        interval = "" if r["gap_lo"] is None else f" ({_signed(r['gap_lo'])} to {_signed(r['gap_hi'])})"
+        tests = (dbc.Badge("meets the four tests", color="success") if r["verdict"] else
+                 html.Span([dbc.Badge("not yet", color="secondary", className="me-1"),
+                            html.Span("; ".join(r["failures"]), className="small text-muted")]))
+        body.append(html.Tr([
+            html.Td(queries.horizon_label(f"1d:{r['hold']}")), html.Td(r["n"]), html.Td(_signed(r["followed"])),
+            html.Td(_signed(r["long"])), html.Td(_signed(r["buy_hold"])), html.Td(_signed(r["gap"]) + interval),
+            html.Td(components.money(r["followed_gbp"])), html.Td(r["independent"]), html.Td(sells), html.Td(tests)]))
+    return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
+
+
+def _headline_section():
+    parts = [html.H5("The headline: following the suggestions against cash and buy-and-hold"),
+             components.info(HEADLINE_ABOUT, "How to read the headline"),
+             html.P("Per suggestion, as a share of the stake, after costs; a hold earns 0.", className="small text-muted")]
+    for source, title in (("replay", "Walk-forward replay of the champion rule"), ("live", "Live: the nightly run's own")):
+        results = queries.headline_measure(source)
+        parts.append(html.H6(title, className="mt-2"))
+        parts.append(_headline_table(results) if results else
+                     components.empty("No scored suggestions yet." if source == "live" else
+                                      "No replay yet: run forecast.py replay."))
+    return html.Div(parts, className="mb-4")
 
 
 def _models_table(rows):
@@ -66,11 +119,12 @@ def _suggestions_table(rows):
 def body(horizon, _marker):
     if not horizon:
         return components.empty("No forecasts yet.")
+    headline = _headline_section()
     by_model = queries.ledger_by_model(horizon)
     if not by_model:
-        return components.empty(
+        return html.Div([headline, components.empty(
             "Nothing recorded yet. The ledger starts with the first live forecast run (the nightly timer, "
-            "stocks_update or stocks_forecast run); backtests never add to it.")
+            "stocks_update or stocks_forecast run); backtests never add to it.")])
     picks = queries.ledger_suggestions(horizon)
     scored = [r for r in picks if r["status"] == "scored"]
     total = sum(r["pnl_gbp"] for r in scored)
@@ -82,6 +136,7 @@ def body(horizon, _marker):
                         f"£{config.STAKE_GBP:g} a trade, after costs"),
     ])
     return html.Div([
+        headline,
         tiles,
         html.H5("The suggestions", className="mt-3"),
         html.P("What the dashboard suggested (each stock's assigned model), newest first. Prices in the "
