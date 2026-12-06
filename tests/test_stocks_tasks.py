@@ -228,8 +228,10 @@ def test_models_page_shows_the_band_quality_table(stocks_db):
     from stocks.dashboard.pages import models as models_page
 
     _backtested(stocks_db)
-    page = str(models_page.body("1d:5", "naive", None))
+    body, status = models_page.body("1d:5", "naive", None)
+    page = str(body)
     assert "Band quality" in page and "In the band (aim 80%)" in page and "Pinball skill vs naive" in page
+    assert "winner" in status.lower()  # the hidden status line says who is winning (or that nobody is yet)
 
 
 def test_suggestions_report_trades_no_trade_and_fallback_only(stocks_db):

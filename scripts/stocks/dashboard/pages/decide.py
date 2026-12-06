@@ -2,6 +2,8 @@
 its low, middle and high outcome, the bigger-picture price trend and the recent calls. How well
 the model has done overall lives on Models; replaying a stake over the past on What if."""
 
+from datetime import datetime
+
 import dash
 import dash_bootstrap_components as dbc
 import plotly.graph_objects as go
@@ -39,6 +41,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                     className="ctl d-flex align-items-center mb-2 ms-md-4",
                 ),
             ]),
+            components.status_line("dc-status"),
             html.Div(id="dc-body"),
         ]
     )
@@ -93,6 +96,18 @@ def _chart(sym: str, fc):
     return components.style(fig, 360, info["currency"] or "price")
 
 
+def _date_ticks(dates, count: int = 4):
+    """
+    Evenly spaced tick values on a category axis of ISO dates, with short labels ("08 Sep"; the heading says
+    how far back the chart goes). Plotly's own choice, "2026-09-08", is about 75px wide, so four of them touch
+    at phone width and overlap at 320px.
+    """
+    last = len(dates) - 1
+    picks = sorted({round(i * last / (count - 1)) for i in range(count)})
+    values = [dates[i] for i in picks]
+    return values, [datetime.strptime(v, "%Y-%m-%d").strftime("%d %b") for v in values]
+
+
 def _trend_section(sym: str, days: int, fc=None):
     """Longer-term context from the daily bars: what the price has been doing, not a forecast."""
     days = days or 30
@@ -110,7 +125,8 @@ def _trend_section(sym: str, days: int, fc=None):
                              line=dict(color="#ff9800", width=1.5)))
     fig.add_trace(go.Scatter(x=df["date"], y=df["fitted"], mode="lines", name="Fitted trend",
                              line=dict(color="#78909c", dash="dot")))
-    fig.update_xaxes(type="category", nticks=8)
+    tick_vals, tick_text = _date_ticks(list(df["date"]))
+    fig.update_xaxes(type="category", tickmode="array", tickvals=tick_vals, ticktext=tick_text, tickangle=0)
     until = None
     if fc is not None:
         d0 = queries.to_local(fc["issued_at"], info["tz"]).date().isoformat()
@@ -156,17 +172,17 @@ def _trade_plan(fc, stake, info, horizon):
     when_in, when_out = _when(t_in, daily), _when(t_out, daily)
     cur = info["currency"]
     expired = queries.minutes_since(fc["target_ts"])
-    stale = (dbc.Alert(f"This forecast's target ({when_out}) has passed. "
-                       "Wait for the next forecast before acting.", color="secondary", className="py-2")
+    stale = (components.note(f"This forecast's target ({when_out}) has passed. "
+                             "Wait for the next forecast before acting.", "secondary", "py-2")
              if expired is not None and expired > 0 else None)
     if idea is None:
         move = (fc["pred_close"] / fc["last_close"] - 1) * 100
         return html.Div([
             stale,
-            dbc.Alert([html.H5("No trade suggested", className="alert-heading mb-1"),
-                       html.Div(f"The median move to {when_out} is {move:+.2f}%, inside the "
-                                f"{config.DIRECTION_THRESHOLD_BPS / 100:g}% threshold, so the model sees nothing "
-                                f"worth the {config.COST_BPS / 100:g}% cost of trading.")], color="secondary"),
+            components.note([html.H5("No trade suggested", className="alert-heading mb-1"),
+                             html.Div(f"The median move to {when_out} is {move:+.2f}%, inside the "
+                                      f"{config.DIRECTION_THRESHOLD_BPS / 100:g}% threshold, so the model sees nothing "
+                                      f"worth the {config.COST_BPS / 100:g}% cost of trading.")], "secondary"),
         ])
     close = "sell" if idea["sign"] == 1 else "buy back"
     conf = components.pct(idea["p_win"], 0)
@@ -266,11 +282,12 @@ def from_link(search):
 
 
 @dash.callback(
-    Output("dc-body", "children"),
+    Output("dc-body", "children"), Output("dc-status", "children"),
     Input("sym", "value"), Input("model", "value"), Input("horizon", "value"),
     Input("dc-stake", "value"), Input("dc-trend", "value"), Input("latest", "data"),
 )
 def body(sym, model, horizon, stake, trend_days, _marker):
+    """The page body, and the one sentence for the hidden status line (the verdict, when there is one)."""
     stake = float(stake) if stake and stake > 0 else float(config.STAKE_GBP)
     model, auto = queries.resolve_model(model, horizon, sym)
     if sym and not (model and horizon):
@@ -280,20 +297,20 @@ def body(sym, model, horizon, stake, trend_days, _marker):
             components.empty("No forecasts in the database yet; they start with the forecaster. "
                              "Run stocks_forecast (run or backtest) to create forecasts."),
             *_trend_section(sym, trend_days),
-        ])
+        ]), "No forecast to show for this choice."
     if not sym:
-        return components.empty("No tickers in the database yet. Run the collector.")
+        return components.empty("No tickers in the database yet. Run the collector."), ""
     info = queries.symbol_info(sym)
     fc = queries.latest_forecast(sym, model, horizon)
     rec = queries.track_record(sym, model, horizon)
     v = decision.verdict(fc, rec)
 
-    verdict_card = dbc.Alert(
+    verdict_card = components.note(
         [html.H4(v["label"], className="alert-heading mb-1"), html.Div(v["why"]),
          html.Div(["Full track record and ranking of every model: ", dcc.Link("Models", href="/models"),
                    ". Replay a stake over past forecasts: ", dcc.Link("What if", href="/what-if"), "."],
                   className="small mt-2")],
-        color=v["colour"],
+        v["colour"],
     )
     # The entry price, median, band and chance of a gain are all in the trade idea above, so the only
     # thing left to say about the forecast itself is when it was issued and by which model version.
@@ -332,4 +349,4 @@ def body(sym, model, horizon, stake, trend_days, _marker):
             html.H5("Recent forecasts", className="mt-3"),
             _history_table(queries.recent_forecasts(sym, model, horizon, 20, auto=auto)),
         ]
-    )
+    ), f"{info['ticker']}: {v['label']}. {v['why']}"

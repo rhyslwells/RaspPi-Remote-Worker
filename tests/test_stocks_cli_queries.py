@@ -307,6 +307,9 @@ def test_every_dashboard_page_and_the_app_import(stocks_db):
 
     app_module = importlib.import_module("stocks.dashboard.app")
     assert app_module.app is not None or hasattr(app_module, "server")
+    # Dash's template has a bare <html>; the dashboard sets the page language (WCAG 3.1.1). A Dash upgrade that
+    # changes the template would make that replace match nothing.
+    assert '<html lang="en">' in app_module.app.index_string
 
 
 def test_suggestions_and_faq_pages_render_with_stored_reasons(stocks_db):

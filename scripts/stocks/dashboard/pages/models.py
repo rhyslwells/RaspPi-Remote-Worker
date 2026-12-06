@@ -16,6 +16,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
         [
             html.Div([components.horizon_select("m-horizon"), components.model_select("m-model")],
                      className="d-flex flex-wrap align-items-center"),
+            components.status_line("md-status"),
             html.Div(id="md-body"),
         ]
     )
@@ -75,14 +76,15 @@ def _assigned_table(rows):
     return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
 
 
-@dash.callback(Output("md-body", "children"), Input("m-horizon", "value"), Input("m-model", "value"),
-               Input("latest", "data"))
+@dash.callback(Output("md-body", "children"), Output("md-status", "children"),
+               Input("m-horizon", "value"), Input("m-model", "value"), Input("latest", "data"))
 def body(horizon, model, _marker):
+    """The page body, and the one sentence for the hidden status line (who is winning)."""
     if not horizon:
-        return components.empty("No forecasts in the database yet.")
+        return components.empty("No forecasts in the database yet."), ""
     board = queries.leaderboard(horizon)
     if not board:
-        return components.empty("Forecasts exist but none are scored yet.")
+        return components.empty("Forecasts exist but none are scored yet."), ""
     per = queries.per_symbol_table(model, horizon) if model else []
     skill = queries.skill_table(horizon)
     bands = queries.band_table(horizon)
@@ -90,7 +92,7 @@ def body(horizon, model, _marker):
     best = champ["model"] if champ else None
     if champ:
         row = champ["row"]
-        callout = dbc.Alert(
+        callout = components.note(
             [html.H5(f"Winner for {queries.horizon_label(horizon)}: {best}", className="alert-heading mb-1"),
              html.Div(f"Over the last {champ['days']} days: {components.money(row['mean_pnl'], 3)} net per trade over "
                       f"{row['n_trades']} trades (hit rate {components.pct(row['hit_rate'], 0)}), against "
@@ -98,13 +100,15 @@ def body(horizon, model, _marker):
                       "and What if use when their Model box says Winner (auto). It is re-worked from the latest "
                       "scored forecasts every time, so it can change."
                       + (f" The lead over {champ['runner_up']} is narrow." if champ["narrow"] else ""))],
-            color="success")
+            "success")
+        status = f"Winner for {queries.horizon_label(horizon)}: {best}."
     else:
-        callout = dbc.Alert(
+        callout = components.note(
             f"No winner yet for {queries.horizon_label(horizon)}. To win, a model needs at least {config.MIN_SAMPLE} "
             f"scored trades in the last {config.CHAMPION_WINDOW_DAYS} days, a positive average after costs, and to beat "
             "both always-long and naive. Until one does, Suggestions shows nothing. The table below covers all stored "
-            "history and is still mostly noise.", color="warning")
+            "history and is still mostly noise.", "warning")
+        status = f"No winner yet for {queries.horizon_label(horizon)}."
     names = [r["model"] for r in board]
     vals = [r["mean_pnl"] or 0 for r in board]
     fig = go.Figure(go.Bar(
@@ -161,4 +165,4 @@ def body(horizon, model, _marker):
             "above 0 is better than naive. Stocks ahead counts the stocks where that skill is positive. All stocks "
             f"together, over the last {config.CHAMPION_STOCK_WINDOW_DAYS} days.", "How to read this"),
         _band_table(bands) if bands else components.empty("No scored forecasts with a band in the window yet."),
-    ])
+    ]), status

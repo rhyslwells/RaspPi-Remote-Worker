@@ -2,6 +2,37 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.34.0 - 2026-12-06
+
+Interface review fixes for the web UI and the stocks dashboard (the findings are in `debug/stocks/ARCHIVE/2026-12-06-interface-review.md`: 7 HIGH, 8 MEDIUM). No schema, dependency, script-contract or systemd change. The web UI page is read from disk on every request, so reload it; the stocks dashboard needs a restart for the Python changes.
+
+Web UI (`scripts/web/static/index.html`):
+
+- **Reboot asks first.** Run on `restart_pi` with mode `reboot` now shows "Reboot the Pi? It will be offline for about a minute." and does nothing on Cancel. It is a check in the page, so the script contract is unchanged; a per-parameter confirmation for any script would be a contract change and is not done.
+- **Dark mode buttons are readable.** The dark blue was 3.68:1 under white text on every Run button and the active tab and segment. It is now `#2563eb` (5.2:1); links and ghost buttons use a separate lighter token (`--link`), Stop is `#dc2626` (4.8:1) and the error box a fixed `#b91c1c` (6.5:1; it had borrowed the light red text colour, 2.8:1). The colour tokens and what each is for are listed at the top of the style block.
+- **Inputs, selects and the off switch have a visible edge** (3.4 to 3.9:1, was about 1.2:1) through a new `--ctl` token; `--line` stays for dividers.
+- **Reduced motion is respected.** The arrow and switch transitions only run under `prefers-reduced-motion: no-preference`, and the two smooth scrolls (the error box and the links between docs) are instant.
+- **Recent runs rows are buttons:** Tab reaches them, Enter or Space opens and closes the output, `aria-expanded` says which, and each is 44px tall. The list no longer wraps "ok 7d ago" onto two lines on a phone.
+- **Nothing is rebuilt on every poll any more.** Recent runs, the Pi health card and its two button rows update in place, so keyboard focus stays on the button just pressed and an open output keeps its scroll. The script cards had the same fault: they were re-appended on every poll (every 1.5 to 5 seconds), which took the focus out of a parameter field you were typing in.
+- **Selected state is in the markup:** `aria-current` on the active tab, `aria-pressed` on the Pi health metric and range buttons. The range highlight moves at once instead of after the reply, and an older reply can no longer overwrite a newer pick.
+- **The error box is an alert** (`role="alert"`) and no longer hides itself after 9 seconds; it stays until the next Run or Stop clears it.
+- **The Pi health chart is legible on a phone.** It is drawn as wide as its card, so the axis text is 12px (it was about 6px at 390px), and it is redrawn when the width changes. Its label now says what it shows: "CPU temp, 24h. CPU temperature (C): low 41, high 52, latest 45".
+
+Stocks dashboard:
+
+- **Alerts pass contrast.** Flatly puts white text on pale fills (2.2 to 3.8:1 in every verdict state). Secondary, success and danger now use darker fills under white text (5.2 to 5.6:1) and warning and info use dark text (7.0 and 4.9:1); links inside an alert follow the text colour.
+- **The focus ring is visible on the nav links and the Dark mode switch.** Bootstrap's faint tinted shadow (1.05:1 on the dark navbar) is replaced by the browser's own ring.
+- **The active nav link in dark mode is 5.1:1** (was 3.8:1); the comment in `style.css` that claimed 4.5:1 is corrected.
+- **The page language is set** (`<html lang="en">`, WCAG 3.1.1). A test checks the replace still matches after a Dash upgrade.
+- **Callouts no longer announce as errors.** `dbc.Alert` always sets `role="alert"` and has no `role` option, so the verdict card was read out as an error on every control change and a changed result was never announced. Callouts are now plain `div.alert` (`components.note`), and Decide and Models have a hidden `role="status"` line that gives the verdict ("AAPL: No trade. ...") or the winner when the result changes. `decide.body` and `models.body` now return the page and that sentence. The "database not found" notice stays an alert; it is an error.
+- **Chart date labels no longer run into the legend at phone width.** The 8 rotated labels now are 4 level ones (`components.style`). The Decide trend chart chooses four evenly spaced dates and labels them short ("08 Sep"), because the full ISO dates touched at 390px and overlapped at 320px.
+
+Checked in headless Chrome on the real pages: the web UI at 390 and 320px, light and dark, all five tabs; the dashboard's 7 pages at 390, 320 and 1280px in both themes. No text under 4.5:1 (3:1 for large text), no horizontal overflow at 320px, a Tab walk, Enter and Space on the new buttons, focus kept across polls, and reduced-motion emulation. The contrast check was first shown to flag known-bad pairings (the old success alert, the old dark `--btn`). The Pi health chart was checked with 288 made-up samples because the laptop has none. Not checked: the real chart on the Pi, a real phone, a screen reader, and `/better-interface` itself has not been re-run.
+
+Not done: the LOW findings parked in the review (text under 12px, `...` typed as three dots, tabular numbers on the web UI tiles, 20px `summary` rows on the dashboard, a loading cue on Suggestions) and the "Writing" domain of the review.
+
+Tests: 163 passed (two edited: the Models page test now unpacks the page and status line, and the app import test checks the language attribute).
+
 ## 0.33.0 - 2026-12-06
 
 Code-quality pass over `scripts/`: duplicated code folded into one place each, dead code removed, and one dashboard section that the docs promised but nothing drew. No schema, dependency or systemd change. `scripts/web/` and `scripts/utils/` changed, so the web UI needs a restart after the pull (`restart_pi` mode `web`; `git_pull_update` says so), and the stocks dashboard needs one to show the Models page change.

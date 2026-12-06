@@ -35,6 +35,10 @@ app = Dash(
 )
 server = app.server  # gunicorn entry point
 
+# Dash's page template has a bare <html>; screen readers need the page language (WCAG 3.1.1).
+# tests/ checks this still matches after a Dash upgrade.
+app.index_string = app.index_string.replace("<html>", '<html lang="en">', 1)
+
 
 def _navbar():
     links = [

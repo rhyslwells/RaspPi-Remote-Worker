@@ -56,6 +56,8 @@ body { background: #f6f7f9; }
 }
 .navbar .nav-link.active { font-weight: 600; text-decoration: underline; text-underline-offset: 0.35em; }
 .navbar .form-check-label { color: var(--bs-body-color); }
+/* Bootstrap swaps the focus outline for a faint tinted shadow (1.05:1 on the dark navbar); keep the browser's ring. */
+.navbar .nav-link:focus-visible, .form-check-input:focus-visible { outline: revert; box-shadow: none; }
 
 /* date pickers: natural width instead of stretching across the row */
 #gen-date { width: 12rem; max-width: 100%; }
@@ -118,11 +120,21 @@ body { background: #f6f7f9; }
 
 /* Contrast (WCAG 1.4.3). Flatly's pale status hues fail 4.5:1 as text on white, so: darker badge fills
    under white text (5.2 to 5.6:1), dark text on the orange warning badge (7.0:1), and a darker link colour
-   in light mode (5.2:1; hover 7.7:1). Dark mode keeps Flatly's own link colours (4.5:1 or better). */
+   in light mode (5.2:1; hover 7.7:1). Dark mode uses Flatly's greys for links (4.5:1 on cards, 5.2:1 on the
+   page); the navbar is lighter (3.8:1), so its active link takes the hover grey (5.1:1), the last rule of this block. */
 .badge.bg-success { background-color: #0f7b63 !important; }
 .badge.bg-danger { background-color: #c0392b !important; }
 .badge.bg-secondary { background-color: #5c6b6d !important; }
 .badge.bg-warning { color: #212529 !important; }
+/* Alerts follow the same palette. Flatly paints white text on its pale fills (2.2 to 3.8:1), in both themes:
+   darker fills under white text for secondary, success and danger (5.2 to 5.6:1), dark text on the
+   orange warning (7.0:1) and blue info (4.9:1) fills. Links inside an alert keep the alert's text colour. */
+.alert.alert-secondary { background-color: #5c6b6d; }
+.alert.alert-success { background-color: #0f7b63; }
+.alert.alert-danger { background-color: #c0392b; }
+.alert.alert-warning, .alert.alert-info { color: #212529; }
+.alert.alert-warning a, .alert.alert-warning .alert-link,
+.alert.alert-info a, .alert.alert-info .alert-link { color: #212529; }
 :root, [data-bs-theme="light"] {
   --bs-link-color: #0f7b63; --bs-link-color-rgb: 15, 123, 99;
   --bs-link-hover-color: #0a5e4c; --bs-link-hover-color-rgb: 10, 94, 76;
@@ -131,6 +143,7 @@ body { background: #f6f7f9; }
   --bs-link-color: #808b96; --bs-link-color-rgb: 128, 139, 150;
   --bs-link-hover-color: #99a2ab; --bs-link-hover-color-rgb: 153, 162, 171;
 }
+[data-bs-theme="dark"] .navbar { --bs-navbar-active-color: var(--bs-link-hover-color); }
 
 /* Numbers that refresh or line up in columns keep one digit width, so nothing shifts. */
 td, .tile-value, .fc-big { font-variant-numeric: tabular-nums; }

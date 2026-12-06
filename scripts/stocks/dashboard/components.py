@@ -136,12 +136,12 @@ def model_note(model, is_auto: bool, horizon: str, symbol=None):
         return html.Div([html.Strong(model), " (chosen by you). ", dcc.Link("Compare models", href="/models"), "."],
                         className="small text-muted mb-2")
     if not c:
-        return dbc.Alert(
+        return note(
             [html.Strong("No winning model yet. "),
              f"A model has to score at least {config.MIN_SAMPLE} trades over the last {config.CHAMPION_WINDOW_DAYS} days, "
              "average a profit after costs and beat both always-long and naive before it is used here. "
              "Until then nothing is suggested; pick a model yourself to see its forecasts anyway. ",
-             dcc.Link("Models", href="/models"), "."], color="warning", className="py-2")
+             dcc.Link("Models", href="/models"), "."], "warning", "py-2")
     r = c["row"]
     bits = [html.Strong(c["model"]), f" is the winner for {queries.horizon_label(horizon)}: "
             f"{money(r['mean_pnl'], 3)} net per trade over {r['n_trades']} trades in the last {c['days']} days. "]
@@ -157,6 +157,20 @@ def horizon_select(component_id: str = "horizon", default=None, persistence=True
     value = default if default in hs else default_horizon()
     return _select(component_id, "Hold for", options, value, "mb-2", persistence=persistence,
                    placeholder="No forecasts yet")
+
+
+def note(children, color: str = "secondary", className: str = "") -> html.Div:
+    """
+    A coloured callout. dbc.Alert always adds role="alert" (and has no role prop), so a callout that
+    changes with a control would be announced as an error every time; this is the same look with no role.
+    Pair it with a status_line so a changed result is announced once, politely.
+    """
+    return html.Div(children, className=f"alert alert-{color} {className}".strip())
+
+
+def status_line(component_id: str) -> html.Div:
+    """Invisible live region: a page callback fills it with one short sentence when the result changes."""
+    return html.Div(id=component_id, role="status", className="visually-hidden")
 
 
 def tile(label: str, value: str, sub: str = "", colour: str = "") -> dbc.Col:
@@ -198,6 +212,8 @@ def style(fig: go.Figure, height: int = 380, ytitle: str = "") -> go.Figure:
         hovermode="x unified",
         font=dict(size=12),
     )
+    # Few, level date labels: Plotly rotates a crowded axis at phone width and the labels run into the legend.
+    fig.update_xaxes(nticks=4, tickangle=0)
     return fig
 
 
@@ -249,8 +265,8 @@ def too_few(n: int):
     """Warning shown wherever a number rests on fewer scored forecasts than MIN_SAMPLE."""
     if n >= config.MIN_SAMPLE:
         return None
-    return dbc.Alert(
+    return note(
         f"Too few to judge: {n} scored forecasts (at least {config.MIN_SAMPLE} wanted). "
         "Treat every figure below as noise.",
-        color="warning", className="py-2",
+        "warning", "py-2",
     )

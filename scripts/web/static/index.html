@@ -10,12 +10,20 @@
 :root {
   --bg: #f6f7f9; --card: #ffffff; --fg: #14181f; --mut: #6b7280; --line: #e5e7eb;
   --ok: #15803d; --bad: #b91c1c; --run: #b45309; --btn: #1d4ed8; --btn-fg: #ffffff;
+  --link: #1d4ed8; --ctl: #80868f; --err-bg: #b91c1c;
   --stop: #b91c1c; --code-bg: #0b0d10; --code-fg: #d6dae0;
 }
+/* Colour tokens, each with its job:
+   --btn / --btn-fg   a filled control (Run, active tab or segment, switch on) and the text on it: 4.5:1 or more
+   --link             text or lines drawn straight on the card or page (links, ghost buttons, chart line)
+   --ctl              the edge of an input, select or switch that is off: 3:1 or more on the card and page
+   --line             dividers and card edges only (decorative, so it may be faint)
+   --bad / --ok / --run  status text on the card;  --err-bg / --stop  filled red under white text */
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0f1216; --card: #181c22; --fg: #e8eaed; --mut: #9aa1ac; --line: #2a2f37;
-    --ok: #4ade80; --bad: #f87171; --run: #fbbf24; --btn: #3b82f6; --stop: #ef4444;
+    --ok: #4ade80; --bad: #f87171; --run: #fbbf24; --btn: #2563eb; --stop: #dc2626;
+    --link: #60a5fa; --ctl: #6b7280;
   }
 }
 * { box-sizing: border-box; }
@@ -44,7 +52,7 @@ details.params summary {
   align-items: center; gap: 8px; font-size: .92rem;
 }
 details.params summary::-webkit-details-marker { display: none; }
-details.params summary::before { content: "\25B8"; color: var(--mut); transition: transform .15s; }
+details.params summary::before { content: "\25B8"; color: var(--mut); }
 details.params[open] summary::before { transform: rotate(90deg); }
 .psum { color: var(--mut); font-size: .84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 details.params[open] .psum { display: none; }
@@ -54,17 +62,23 @@ details.params[open] .psum { display: none; }
 .field.check label { margin: 0; font-size: .95rem; color: var(--fg); }
 input[type=text], input[type=number], input[type=date], select {
   width: 100%; min-height: 44px; font-size: 1rem; padding: 8px 10px; border-radius: 10px;
-  border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  border: 1px solid var(--ctl); background: var(--bg); color: var(--fg);
 }
 /* on/off switch */
 .switch { display: inline-flex; align-items: center; gap: 8px; color: var(--mut); font-size: .85rem; }
 .switch input {
   appearance: none; -webkit-appearance: none; width: 46px; height: 28px; border-radius: 99px;
-  background: var(--line); position: relative; cursor: pointer; transition: background .15s; margin: 0;
+  background: var(--ctl); position: relative; cursor: pointer; margin: 0;
 }
 .switch input::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
-  background: #fff; transition: transform .15s;
+  background: #fff;
+}
+/* motion only for people who have not asked for less of it */
+@media (prefers-reduced-motion: no-preference) {
+  details.params summary::before { transition: transform .15s; }
+  .switch input { transition: background .15s; }
+  .switch input::after { transition: transform .15s; }
 }
 .switch input:checked { background: var(--btn); }
 .switch input:checked::after { transform: translateX(18px); }
@@ -76,7 +90,7 @@ button {
   background: var(--btn); color: var(--btn-fg); cursor: pointer;
 }
 button.stop { background: var(--stop); }
-button.ghost { background: transparent; color: var(--btn); border: 1px solid var(--line); }
+button.ghost { background: transparent; color: var(--link); border: 1px solid var(--line); }
 button:disabled { opacity: .45; cursor: default; }
 
 /* output, inside the card */
@@ -87,13 +101,19 @@ pre {
   background: var(--code-bg); color: var(--code-fg); padding: 10px; border-radius: 10px; margin: 8px 0 0;
   overflow: auto; max-height: 45vh; font-size: .78rem; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.hist { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); font-size: .9rem; cursor: pointer; }
-.hist:first-child { border-top: 0; }
-.error { background: var(--bad); color: #fff; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; font-size: .9rem; }
+/* a Recent runs row is a button (keyboard and screen reader reachable); undo the global button look */
+.histitem + .histitem { border-top: 1px solid var(--line); }
+.hist {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 44px;
+  padding: 10px 0; border: 0; border-radius: 0; background: transparent; color: inherit;
+  font: inherit; font-size: .9rem; text-align: left;
+}
+.hist .histr { white-space: nowrap; }
+.error { background: var(--err-bg); color: #fff; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; font-size: .9rem; }
 .error ul { margin: 6px 0 0; padding-left: 18px; }
 .help { font-size: .78rem; color: var(--mut); margin-top: 4px; }
 details.about { margin-top: 4px; }
-details.about summary { cursor: pointer; font-size: .84rem; color: var(--btn); min-height: 28px; list-style: none; }
+details.about summary { cursor: pointer; font-size: .84rem; color: var(--link); min-height: 28px; list-style: none; }
 details.about summary::-webkit-details-marker { display: none; }
 details.about summary::before { content: "\25B8 "; }
 details.about[open] summary::before { content: "\25BE "; }
@@ -110,17 +130,17 @@ details.about[open] summary::before { content: "\25BE "; }
 .seg button { min-height: 34px; padding: 4px 12px; font-size: .85rem; background: transparent; color: var(--mut); border: 1px solid var(--line); }
 .seg button.on { color: var(--btn-fg); background: var(--btn); border-color: var(--btn); }
 .chart { width: 100%; height: auto; display: block; margin-top: 8px; }
-.chart text { fill: var(--mut); font-size: 11px; font-family: inherit; }
+.chart text { fill: var(--mut); font-size: 12px; font-family: inherit; }   /* the viewBox is as wide as the card (see drawChart), so this is 12 real px */
 .chart .grid { stroke: var(--line); stroke-width: 1; }
-.chart .s0 { stroke: var(--btn); } .chart .s1 { stroke: var(--run); }
+.chart .s0 { stroke: var(--link); } .chart .s1 { stroke: var(--run); }
 .chart polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .legend { font-size: .8rem; color: var(--mut); display: flex; gap: 14px; margin-top: 4px; }
 .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
-.legend .s0 { background: var(--btn); } .legend .s1 { background: var(--run); }
+.legend .s0 { background: var(--link); } .legend .s1 { background: var(--run); }
 .dashlink[hidden], .viewlink[hidden] { display: none; }
 .dashlink { display: block; margin: 0 0 10px; padding: 12px; text-align: center; border: 1px solid var(--line);
-  border-radius: 12px; background: var(--card); color: var(--btn); text-decoration: none; font-weight: 600; min-height: 20px; }
-.viewlink { font-size: .9rem; color: var(--btn); text-decoration: none; align-self: center; margin-left: auto; }
+  border-radius: 12px; background: var(--card); color: var(--link); text-decoration: none; font-weight: 600; min-height: 20px; }
+.viewlink { font-size: .9rem; color: var(--link); text-decoration: none; align-self: center; margin-left: auto; }
 .tabs { margin-top: 10px; display: flex; overflow-x: auto; }
 .tabs button { flex: 1; min-height: 44px; font-size: .95rem; white-space: nowrap; }
 details.doc > summary, details.sec > summary { cursor: pointer; font-weight: 600; min-height: 28px; display: flex; align-items: center; }
@@ -137,11 +157,11 @@ details.sec > summary { padding: 8px 12px; font-size: .92rem; }
 .docbody code { background: var(--line); border-radius: 4px; padding: 0 4px; font-size: .85em; }
 .docbody pre { overflow-x: auto; font-size: .78rem; }
 .docbody blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--mut); }
-.docbody a { color: var(--btn); }
+.docbody a { color: var(--link); }
 .tbl { overflow-x: auto; margin: 6px 0; }
 .docbody table { border-collapse: collapse; font-size: .8rem; }
 .docbody th, .docbody td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
-.nbopen { font-weight: 600; color: var(--btn); text-decoration: none; padding: 10px 12px; min-height: 24px; }
+.nbopen { font-weight: 600; color: var(--link); text-decoration: none; padding: 10px 12px; min-height: 24px; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -160,7 +180,7 @@ details.sec > summary { padding: 8px 12px; font-size: .92rem; }
   </div>
 </header>
 
-<div id="error" class="error" hidden></div>
+<div id="error" class="error" role="alert" hidden></div>
 <a id="dashlink" class="dashlink" target="_blank" rel="noopener" hidden></a>
 <section id="health"></section>
 <section id="scripts"></section>
@@ -204,14 +224,19 @@ async function call(path, opts) {
   return data;
 }
 
+// The error box stays until the next Run or Stop clears it (no timer: a slow reader or a screen reader
+// would lose the message). It has role="alert", so it is read out when it appears.
 function showError(e) {
   const box = document.getElementById("error");
   box.replaceChildren(String(e.message || e));
   if (e.errors && e.errors.length) box.append(h("ul", {}, e.errors.map(m => h("li", {}, m))));
   box.hidden = false;
-  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  clearTimeout(showError.t);
-  showError.t = setTimeout(() => { box.hidden = true; }, 9000);
+  box.scrollIntoView({ block: "nearest" });
+}
+function clearError() {
+  const box = document.getElementById("error");
+  box.hidden = true;
+  box.replaceChildren();
 }
 
 // Times from the server are naive local strings; compare them with the server's own
@@ -373,11 +398,16 @@ function updateCard(card, info) {
 
 async function runScript(card) {
   const info = card.info;
+  const params = readParams(card);
+  // A reboot cannot be undone from the phone (only "sudo shutdown -c" over SSH), so ask first.
+  if (info.name === "restart_pi" && params.mode === "reboot" &&
+      !confirm("Reboot the Pi? It will be offline for about a minute.")) return;
+  clearError();
   card.runBtn.disabled = true;
   try {
     const run = await call("/run/" + info.name, {
       method: "POST",
-      body: JSON.stringify({ params: readParams(card) }),
+      body: JSON.stringify({ params }),
     });
     openLog(card, run.id);
   } catch (e) {
@@ -387,6 +417,7 @@ async function runScript(card) {
 }
 
 async function stopScript(card) {
+  clearError();
   card.stopBtn.disabled = true;
   try { await call("/stop/" + card.info.name, { method: "POST", body: "{}" }); }
   catch (e) { showError(e); }
@@ -448,8 +479,16 @@ function svg(tag, attrs, text) {
 
 function fmt(v, unit) { return v == null ? "n/a" : v + (unit || ""); }
 
+// The drawing is as wide as the card, so one SVG unit is one real pixel and the axis text stays 12px
+// (a fixed 600-wide viewBox shrank it to about 6px on a phone). Body padding 2 x 16 plus card padding
+// and border 2 x 13, body capped at 680.
+function chartWidth() { return Math.max(260, Math.min(680, document.documentElement.clientWidth) - 58); }
+let chartW = 0;   // the width the chart was last drawn at
+const round1 = v => Math.round(v * 10) / 10;
+
 function drawChart(data, metric) {
-  const W = 600, H = 220, L = 40, R = 10, T = 10, B = 26;
+  const W = chartWidth(), H = 220, L = 44, R = 10, T = 10, B = 26;
+  chartW = W;
   const pts = data.points;
   const def = METRICS[metric];
   const t = r => parseTs(r[0]).getTime();
@@ -471,11 +510,17 @@ function drawChart(data, metric) {
   const x = ms => L + (ms - t0) / (t1 - t0) * (W - L - R);
   const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
 
-  const el = svg("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": def.label + " over time" });
+  // What the picture says, for a screen reader: the range chosen and each line's low, high and latest value.
+  const rangeLbl = (RANGE_LABELS.find(([hrs]) => hrs === data.hours) || [])[1] || data.hours + "h";
+  const says = def.series.map(s => {
+    const v = pts.map(r => r[s.i]).filter(x => x != null);
+    return v.length ? `${s.name}: low ${round1(Math.min(...v))}, high ${round1(Math.max(...v))}, latest ${round1(v[v.length - 1])}` : null;
+  }).filter(Boolean).join("; ");
+  const el = svg("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${def.label}, ${rangeLbl}. ${says}` });
   for (let k = 0; k <= 4; k++) {
     const v = lo + (hi - lo) * k / 4, yy = y(v);
     el.append(svg("line", { class: "grid", x1: L, x2: W - R, y1: yy, y2: yy }));
-    el.append(svg("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, (Math.round(v * 10) / 10).toString()));
+    el.append(svg("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, round1(v).toString()));
   }
   const dayFmt = ms => {
     const d = new Date(ms), p = n => String(n).padStart(2, "0");
@@ -499,37 +544,68 @@ function drawChart(data, metric) {
   return wrap;
 }
 
-function renderHealth() {
-  const box = document.getElementById("health");
-  const d = healthData;
-  if (!d) return;
-  const n = d.now;
-  const sched = d.schedule === "active" ? ["sampling", "ok"] : d.schedule === "inactive" ? ["not sampling", "mut"] : null;
-  const power = n.throttled == null ? "n/a" : (n.throttled & 0x5 ? "Throttled (0x" + n.throttled.toString(16) + ")" : "OK");
-  const tile = (k, v) => h("div", { class: "tile" }, h("div", { class: "k" }, k), h("div", { class: "v" }, v));
-  const badge = sched ? h("span", { class: "badge " + sched[1] }, sched[0]) : null;
-  const last = d.last_sample ? "Last stored sample " + ago(d.last_sample, d.server_time) + "." : "No samples stored yet.";
-
-  const card = h("div", { class: "card" },
-    h("div", { class: "row" }, h("span", { class: "name" }, "Pi health"), badge),
-    h("div", { class: "desc" }, "Live reading from this machine, and the samples Pulse Monitor has stored. " + last),
-    h("div", { class: "tiles" },
-      tile("CPU temp", fmt(n.cpu_temp_c, " C")), tile("Load (1 min)", fmt(n.load_1m)),
-      tile("Memory used", fmt(n.mem_used_pct, "%")), tile("Disk used", fmt(n.disk_used_pct, "%")),
-      tile("Uptime", fmt(n.uptime_h, " h")), tile("Power", power)),
-    n.warnings.length ? h("ul", { class: "warnings" }, n.warnings.map(w => h("li", {}, w))) : null,
-    h("div", { class: "row", style: "margin-top:12px; justify-content: space-between" },
-      h("div", { class: "seg" }, Object.entries(METRICS).map(([key, m]) =>
-        h("button", { class: key === healthMetric ? "on" : "", onclick: () => { healthMetric = key; renderHealth(); } }, m.label))),
-      h("div", { class: "seg" }, RANGE_LABELS.map(([hrs, lbl]) =>
-        h("button", { class: hrs === healthHours ? "on" : "", onclick: () => { healthHours = hrs; refreshHealth(); } }, lbl)))),
-    drawChart(d, healthMetric));
-  box.replaceChildren(card);
+// A row of buttons where one is selected (aria-pressed says which, not just the .on look). The buttons are
+// built once; pick() changes the state and mark() repaints them in place, so a keyboard user's focus stays put.
+function segment(items, isOn, pick) {
+  const mark = () => items.forEach(([key], i) => {
+    const on = isOn(key);
+    btns[i].classList.toggle("on", on);
+    btns[i].setAttribute("aria-pressed", String(on));   // a string: h() and setAttribute would drop or misread false
+  });
+  const btns = items.map(([key, label]) => h("button", { type: "button", onclick: () => { pick(key); mark(); } }, label));
+  mark();
+  return h("div", { class: "seg" }, btns);
 }
 
+// The card is built once and its parts are updated on each reading; only the chart box is redrawn.
+const healthUi = (() => {
+  const labels = ["CPU temp", "Load (1 min)", "Memory used", "Disk used", "Uptime", "Power"];
+  const ui = {
+    badge: h("span", { class: "badge" }),
+    desc: h("div", { class: "desc" }),
+    vals: labels.map(() => h("div", { class: "v" })),
+    warn: h("ul", { class: "warnings", hidden: true }),
+    chart: h("div"),
+  };
+  ui.el = h("div", { class: "card" },
+    h("div", { class: "row" }, h("span", { class: "name" }, "Pi health"), ui.badge),
+    ui.desc,
+    h("div", { class: "tiles" }, ui.vals.map((v, i) => h("div", { class: "tile" }, h("div", { class: "k" }, labels[i]), v))),
+    ui.warn,
+    h("div", { class: "row", style: "margin-top:12px; justify-content: space-between" },
+      segment(Object.entries(METRICS).map(([key, m]) => [key, m.label]), key => key === healthMetric,
+        key => { healthMetric = key; renderHealth(); }),
+      segment(RANGE_LABELS, hrs => hrs === healthHours, hrs => { healthHours = hrs; refreshHealth(); })),
+    ui.chart);
+  return ui;
+})();
+
+function renderHealth() {
+  const d = healthData;
+  if (!d) return;
+  const ui = healthUi, n = d.now;
+  const sched = d.schedule === "active" ? ["sampling", "ok"] : d.schedule === "inactive" ? ["not sampling", "mut"] : null;
+  const power = n.throttled == null ? "n/a" : (n.throttled & 0x5 ? "Throttled (0x" + n.throttled.toString(16) + ")" : "OK");
+  const last = d.last_sample ? "Last stored sample " + ago(d.last_sample, d.server_time) + "." : "No samples stored yet.";
+  ui.badge.hidden = !sched;
+  if (sched) { ui.badge.textContent = sched[0]; ui.badge.className = "badge " + sched[1]; }
+  ui.desc.textContent = "Live reading from this machine, and the samples Pulse Monitor has stored. " + last;
+  [fmt(n.cpu_temp_c, " C"), fmt(n.load_1m), fmt(n.mem_used_pct, "%"), fmt(n.disk_used_pct, "%"),
+    fmt(n.uptime_h, " h"), power].forEach((text, i) => { ui.vals[i].textContent = text; });
+  ui.warn.hidden = !n.warnings.length;
+  ui.warn.replaceChildren(...n.warnings.map(w => h("li", {}, w)));
+  ui.chart.replaceChildren(drawChart(d, healthMetric));
+  if (!ui.el.isConnected) document.getElementById("health").append(ui.el);
+}
+// The chart is drawn at the card's width, so redraw when that changes (a phone also fires "resize" while scrolling).
+window.addEventListener("resize", () => { if (chartWidth() !== chartW) renderHealth(); });
+
 async function refreshHealth() {
+  const hours = healthHours;
   try {
-    healthData = await call("/health?hours=" + healthHours);
+    const data = await call("/health?hours=" + hours);
+    if (hours !== healthHours) return;   // another range was picked meanwhile; its own answer is on the way
+    healthData = data;
     renderHealth();
   } catch (e) { /* the card keeps its last picture; the connection badge shows problems */ }
 }
@@ -728,7 +804,7 @@ async function loadDocs() {
     if (!a) return;
     ev.preventDefault();
     const target = docCards[a.dataset.doc];
-    if (target) { target.open = true; target.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    if (target) { target.open = true; target.scrollIntoView({ block: "start" }); }
   });
 }
 
@@ -746,7 +822,11 @@ function applyTab() {
   const base = dashboardBase(tab, first && first.info.dashboard_base);
   dl.hidden = !base;
   if (base) { dl.href = base + "/"; dl.textContent = "Open " + tab + " dashboard ↗"; }
-  for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === tab);
+  for (const b of document.querySelectorAll("#tabs button")) {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle("on", on);
+    if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  }
   renderHistory(historyRows);
 }
 function setTab(t) {
@@ -758,19 +838,51 @@ function setTab(t) {
 }
 try { const t = localStorage.getItem("tab"); if (TABS.includes(t)) tab = t; } catch (e) {}
 
+// Put `els` into `box` in this order and touch only what is out of place. Appending a node that is already
+// there takes it out of the page for a moment, and a field or button with keyboard focus loses it.
+function placeInOrder(box, els) {
+  els.forEach((el, i) => { if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null); });
+}
+
+// Recent runs: one item per run id, kept between polls and updated in place. Rebuilding the list on every
+// poll dropped keyboard focus and reset the scroll of an open output. Each row is a button that opens or
+// closes that run's output.
+const histItems = new Map();   // run id -> { item, row, arrow, name, badge, ago, pre }
+function histItem(r) {
+  let o = histItems.get(r.id);
+  if (!o) {
+    o = { arrow: h("span", { "aria-hidden": "true" }), name: h("span"), badge: h("span", { class: "badge" }), ago: h("span", { class: "mut" }), pre: h("pre") };
+    o.row = h("button", { type: "button", class: "hist", "aria-expanded": "false", onclick: () => toggleRun(r.id) },
+      h("span", {}, o.arrow, o.name), h("span", { class: "histr" }, o.badge, " ", o.ago));
+    o.item = h("div", { class: "histitem" }, o.row);
+    histItems.set(r.id, o);
+  }
+  const isOpen = openRuns.has(r.id);
+  o.arrow.textContent = isOpen ? "▾ " : "▸ ";
+  o.name.textContent = cards[r.script] ? cards[r.script].info.label : r.script;
+  setBadge(o.badge, r.status);
+  o.ago.textContent = ago(r.started_at, serverNow);
+  o.row.setAttribute("aria-expanded", String(isOpen));
+  if (isOpen) {
+    const text = openRuns.get(r.id);
+    if (o.pre.textContent !== text) o.pre.textContent = text;
+    if (!o.pre.isConnected) o.item.append(o.pre);
+  } else if (o.pre.isConnected) {
+    o.pre.remove();
+  }
+  return o.item;
+}
+
 function renderHistory(rows) {
   rows = rows.filter(r => inTab(r.script, tab)).slice(0, 15);
   const box = document.getElementById("history");
   if (!rows.length) { box.replaceChildren(h("span", { class: "mut" }, "No runs yet")); return; }
-  box.replaceChildren(...rows.map(r => {
-    const badge = h("span", { class: "badge" });
-    setBadge(badge, r.status);
-    const isOpen = openRuns.has(r.id);
-    const row = h("div", { class: "hist", onclick: () => toggleRun(r.id) },
-      h("span", {}, (isOpen ? "▾ " : "▸ ") + (cards[r.script] ? cards[r.script].info.label : r.script)),
-      h("span", {}, badge, " ", h("span", { class: "mut" }, ago(r.started_at, serverNow))));
-    return isOpen ? h("div", {}, row, h("pre", {}, openRuns.get(r.id))) : row;
-  }));
+  const items = rows.map(histItem);
+  const keep = new Set(items);
+  for (const child of [...box.children]) if (!keep.has(child)) child.remove();   // "No runs yet", rows that dropped out
+  placeInOrder(box, items);
+  const live = new Set(rows.map(r => r.id));
+  for (const id of histItems.keys()) if (!live.has(id)) histItems.delete(id);
 }
 
 async function toggleRun(id) {
@@ -797,9 +909,10 @@ async function refresh() {
         // Opening the page while a script is running: show its output straight away.
         if (info.state === "running" && info.run_id) openLog(cards[info.name], info.run_id);
       }
-      list.append(cards[info.name].el);  // appending again keeps the fixed order
       updateCard(cards[info.name], info);
     }
+    // The fixed order; cards already in place are left alone, so a field being typed in keeps its focus.
+    placeInOrder(list, sorted.map(info => cards[info.name].el));
     applyTab();
     historyRows = await call("/runs?limit=60");
     renderHistory(historyRows);
