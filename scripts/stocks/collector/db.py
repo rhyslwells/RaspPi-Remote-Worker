@@ -195,6 +195,30 @@ MIGRATIONS = [
     );
     CREATE INDEX idx_suggestions_lookup ON suggestions (symbol, horizon_bars, issued_at);
     """,
+    # 9: forecast vintages. One row per step of each forecast path: what a model said on an issue day for each
+    # of the next trading days (median and band), kept for good so a past forecast can be redrawn exactly and
+    # set beside a later one. Append-only: nothing here is updated. ``trained_at`` is the close of the last day
+    # the model was fitted on (a retrain changes it; a new issue day alone does not). source 'live' is what the
+    # nightly run issued on the day; 'backfill' was issued after the fact (a backtest, or a catch-up for nights
+    # the Pi was off) and is the only kind a rebuild deletes. Actual prices are joined from bars_1d when read.
+    """
+    CREATE TABLE forecast_paths (
+        symbol        TEXT NOT NULL,
+        model         TEXT NOT NULL,
+        issued_at     TEXT NOT NULL,      -- UTC close of the issue day; the model only saw bars up to it
+        step          INTEGER NOT NULL,   -- trading days ahead, 1 to PATH_STEPS
+        target_date   TEXT NOT NULL,      -- exchange-local trading day predicted
+        model_version TEXT NOT NULL,
+        trained_at    TEXT NOT NULL,      -- UTC close of the newest day the model was fitted on
+        source        TEXT NOT NULL,      -- 'live' | 'backfill'
+        last_close    REAL NOT NULL,      -- close on the issue day (where the path starts)
+        pred_close    REAL NOT NULL,      -- median
+        q10 REAL NOT NULL, q90 REAL NOT NULL,
+        recorded_at   TEXT NOT NULL,      -- UTC wall clock when the row was written
+        PRIMARY KEY (symbol, model, issued_at, step)
+    ) WITHOUT ROWID;
+    CREATE INDEX idx_paths_target ON forecast_paths (symbol, model, target_date, issued_at);
+    """,
 ]
 
 

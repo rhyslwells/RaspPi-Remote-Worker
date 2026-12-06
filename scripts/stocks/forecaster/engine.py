@@ -72,14 +72,19 @@ def load_bars(conn, entry: dict) -> pd.DataFrame:
     return bars.merge(feats, on="date", how="left")
 
 
+def target_day(bars: pd.DataFrame, i: int, h: int) -> str:
+    """The trading day ``h`` bars after row ``i``: the real bar's date when it exists, else ``h`` weekdays on."""
+    j = i + h
+    return bars["date"].iloc[j] if j < len(bars) else add_weekdays(bars["date"].iloc[i], h)
+
+
 def insert_forecast(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model: str, version: str,
                     median: float, q10: float, q90: float, p_up: float) -> int:
     """Write one daily forecast issued at the close of bars row ``i`` for ``h`` trading days ahead (prices, not
     returns). The call (long, short or no trade) comes from the median move and DIRECTION_THRESHOLD_BPS. Every
     forecaster writes through here, so all models' rows mean the same thing. Returns 1 if new, 0 if it existed."""
     date = bars["date"].iloc[i]
-    j = i + h
-    target = close_ts(bars["date"].iloc[j] if j < len(bars) else add_weekdays(date, h), entry)
+    target = close_ts(target_day(bars, i, h), entry)
     last_close = float(bars["close"].iloc[i])
     ret = median / last_close - 1
     thr = config.DIRECTION_THRESHOLD_BPS / 10_000
@@ -92,7 +97,38 @@ def insert_forecast(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model
     return cur.rowcount
 
 
-def issue(conn, entry: dict, bars: pd.DataFrame, i: int, book: models.RidgeBook | None = None) -> int:
+def insert_path(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model: str, version: str, trained_at: str,
+                source: str, median: float, q10: float, q90: float) -> int:
+    """Write step ``h`` of the forecast path issued at the close of bars row ``i``. Append-only: a row that
+    exists is never changed, with one exception: a 'live' row replaces a 'backfill' one for the same issue day
+    and step (a backtest run earlier the same day must not hide the forecast the nightly run really made).
+    Returns 1 if a row was written."""
+    return conn.execute(
+        "INSERT INTO forecast_paths (symbol, model, issued_at, step, target_date, model_version, trained_at, "
+        "source, last_close, pred_close, q10, q90, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT (symbol, model, issued_at, step) DO UPDATE SET target_date=excluded.target_date, "
+        "model_version=excluded.model_version, trained_at=excluded.trained_at, source=excluded.source, "
+        "last_close=excluded.last_close, pred_close=excluded.pred_close, q10=excluded.q10, q90=excluded.q90, "
+        "recorded_at=excluded.recorded_at WHERE forecast_paths.source='backfill' AND excluded.source='live'",
+        (entry["yahoo"], model, close_ts(bars["date"].iloc[i], entry), h, target_day(bars, i, h), version,
+         trained_at, source, float(bars["close"].iloc[i]), median, q10, q90,
+         _iso(datetime.now(timezone.utc)))).rowcount
+
+
+def write_forecast(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model: str, version: str, trained_at: str,
+                   source: str, median: float, q10: float, q90: float, p_up: float) -> int:
+    """The one place a model's forecast for ``h`` days ahead is stored. It goes to ``forecasts`` when ``h`` is a
+    stored horizon (what is scored and ranked) and to ``forecast_paths`` when ``h`` is within PATH_STEPS (what
+    the vintage page draws). Returns the ``forecasts`` rows inserted."""
+    if h <= config.PATH_STEPS:
+        insert_path(conn, entry, bars, i, h, model, version, trained_at, source, median, q10, q90)
+    if h in config.DAILY_HORIZONS:
+        return insert_forecast(conn, entry, bars, i, h, model, version, median, q10, q90, p_up)
+    return 0
+
+
+def issue(conn, entry: dict, bars: pd.DataFrame, i: int, book: models.RidgeBook | None = None,
+          source: str = "backfill") -> int:
     """Forecasts issued at the close of bars row ``i`` (only rows <= i are used). Without a ``book`` only the
     baselines forecast. Every model uses hourly data: with a ``book``, a day without hourly features (too few
     hourly bars) gets no forecast from any model, so all models cover the same days. A feature model that
@@ -103,19 +139,25 @@ def issue(conn, entry: dict, bars: pd.DataFrame, i: int, book: models.RidgeBook 
         return 0
     closes = bars["close"].to_numpy()[: i + 1]
     last_close = float(closes[-1])
-    ridge = book.predict(entry["yahoo"], i, config.DAILY_HORIZONS) if book is not None else None
-    preds = models.forecast_all(closes, config.DAILY_HORIZONS, ridge)
+    steps = config.forecast_steps()
+    ridge = book.predict(entry["yahoo"], i, steps) if book is not None else None
+    preds = models.forecast_all(closes, steps, ridge)
     ewma = book.ewma(entry["yahoo"], i) if book is not None else float("nan")
+    issued = close_ts(bars["date"].iloc[i], entry)
+    fitted = close_ts(book.fit_day(entry["yahoo"], i), entry) if book is not None else issued
     n = 0
-    for h in config.DAILY_HORIZONS:
+    for h in steps:
         sig = models.sigma(closes, h, ewma)
         for name, (by_h, version) in preds.items():
             if h not in by_h:
                 continue
             ret = by_h[h]
-            n += insert_forecast(conn, entry, bars, i, h, name, version, last_close * (1 + ret),
-                                 last_close * (1 + ret - Z90 * sig), last_close * (1 + ret + Z90 * sig),
-                                 phi(ret / sig) if sig else 0.5)
+            # The baselines have nothing to fit: they are "trained" on the issue day. The ridge models and the
+            # ensemble were fitted on the book's last refit day.
+            trained = fitted if name in (*models.RIDGE, models.ENSEMBLE[0]) else issued
+            n += write_forecast(conn, entry, bars, i, h, name, version, trained, source, last_close * (1 + ret),
+                                last_close * (1 + ret - Z90 * sig), last_close * (1 + ret + Z90 * sig),
+                                phi(ret / sig) if sig else 0.5)
     return n
 
 
@@ -164,6 +206,9 @@ def rebuild_clear(conn, symbols: list[str], names: list[str] | None = None) -> i
     picked = (f"SELECT id FROM forecasts WHERE bar_size='1d' AND symbol IN ({marks}) AND model IN ({nm}) "
               "AND id NOT IN (SELECT forecast_id FROM paper_trades)")
     conn.execute(f"DELETE FROM forecast_evals WHERE forecast_id IN ({picked})", args)
+    # Vintages issued live are the record of what the models said on the day and are never deleted; the
+    # reconstructions (backtests and catch-up fills) go, because the rebuild issues them again.
+    conn.execute(f"DELETE FROM forecast_paths WHERE source='backfill' AND symbol IN ({marks}) AND model IN ({nm})", args)
     return conn.execute(f"DELETE FROM forecasts WHERE id IN ({picked})", args).rowcount
 
 
@@ -220,7 +265,8 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_a
                 continue
             first = catch_up_from(conn, e, bars) if live else max(0, len(bars) - issue_days)
             for i in range(first, len(bars)):
-                out["issued"] += issue(conn, e, bars, i, book)
+                # Only the newest close of a live run is a forecast made on the day; the rest are filled in after.
+                out["issued"] += issue(conn, e, bars, i, book, "live" if live and i == len(bars) - 1 else "backfill")
             if live:
                 out["live_ids"] += [r[0] for r in conn.execute(
                     "SELECT id FROM forecasts WHERE symbol=? AND bar_size='1d' AND issued_at=?",
@@ -236,6 +282,8 @@ def save_params(conn, book: models.RidgeBook) -> int:
     now = _iso(datetime.now(timezone.utc))
     n = 0
     for (model, who, h), (_day, fit) in book.latest.items():
+        if h not in config.DAILY_HORIZONS:  # the in-between path steps are not stored fits
+            continue
         params = {"features": features.FEATURE_NAMES, "alpha": fit["alpha"], "mu": fit["mu"].tolist(),
                   "sd": fit["sd"].tolist(), "ym": fit["ym"], "beta": fit["beta"].tolist()}
         conn.execute("INSERT OR REPLACE INTO model_params (model, symbol, horizon_bars, fitted_at, n_rows, params) "

@@ -88,6 +88,17 @@ Cheapest first. The model docs are in [models.md](models.md).
 | More AutoGluon models through `AG_HYPERPARAMETERS` (PerStepTabular, Chronos-Bolt): config only, but heavier on the Pi. Measure the current one (`ag_direct`) on the Pi first | S |
 | Anything from a new library (statsforecast, `arch` for GARCH bands, scikit-learn) | M, Ask |
 
+## Stocks: vintages
+
+Built: [vintages.md](vintages.md). Not built:
+
+| # | Idea | Why | Cost |
+|---|---|---|---|
+| S31 | Run the previous model version on the new day's data, so a retrain is compared with the same inputs | Day to day, the model and the data it has seen both change; this separates the two. Doubles the daily forecast work | L |
+| S32 | A retention policy for `forecast_paths` (keep every vintage for the assigned models and a thinned set for the rest) | About 140 MB a year for the full watchlist and the weekly backup copies it | M |
+| S33 | Alert when a forecast shifts sharply between two vintages | A jump with no new information is worth a look | S |
+| S34 | Judge calibration from the earlier stated band width, not only coverage | Shows whether a wider band at issue time meant a harder day | M |
+
 ## Stocks: dashboard and phone
 
 | # | Idea | Why | Cost |

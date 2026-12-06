@@ -48,7 +48,7 @@ The control panel jobs take the same choices: `stocks_collect` (fetch, backfill 
 
 ## Data
 
-`stocks.db` (SQLite, WAL, schema v8; migrations are append-only in `collector/db.py`):
+`stocks.db` (SQLite, WAL, schema v9; migrations are append-only in `collector/db.py`):
 
 | Table | Holds |
 |---|---|
@@ -58,6 +58,7 @@ The control panel jobs take the same choices: `stocks_collect` (fetch, backfill 
 | `model_params` | the newest fit of each ridge model (per stock and hold length, or `ALL` for the pooled one), written by live runs |
 | `fx_1d` | daily GBP exchange rates (`FX_PAIRS`), for showing prices in pounds |
 | `forecasts` | append-only: one row per stock, model, issue time and hold length, with the median, q10, q90, chance of a rise and the call (long, short or no trade) |
+| `forecast_paths` | append-only: every step 1 to 21 of each model's forecast path per stock and issue day (median, q10, q90, `trained_at`, `model_version`, `live` or `backfill`); what the Vintages page draws. See [vintages.md](vintages.md) |
 | `forecast_evals` | one scored simulated trade per forecast once its target day has a bar |
 | `suggestions` | one row per stock, hold length, day and source (`live`: written by the nightly run; `replay`: the walk-forward replay): action (buy, sell, hold), model, reason code, the reason as JSON and as a sentence |
 | `champions`, `champion_history` | each stock's assigned model per hold length, and every change of it |
@@ -105,6 +106,7 @@ Pages, in order:
 - **Decide**: one stock: the latest forecast with a verdict, the trade idea, the price with the forecast drawn on it, a longer-term chart (descriptive, not a forecast) and the recent calls. Model defaults to Winner (auto).
 - **What if**: replay the scored forecasts for a stock (or all), model, hold, stake and period: net result, wins, best and worst trade, worst dip, and a P&L curve against always-long and naive.
 - **Models**: the leaderboard per hold length (hit rate, band coverage, net per trade), the pooled winner and each stock's assigned model.
+- **Vintages**: what a model said on an earlier day against what it says now and what happened: compare two days, overlay the recent ones, or follow one target date. Defaults to the stock's assigned model. [vintages.md](vintages.md).
 - **Ledger**: what following the suggestions has made live, the suggestions with their outcome, and every model's live record.
 - **Status**: last fetch, forecast and backtest; each stock's newest daily and hourly bar and newest forecast with a STALE mark; model versions; collector runs.
 

@@ -8,7 +8,7 @@ from dash import Input, Output, html
 from stocks.collector import config
 from stocks.dashboard import components, queries
 
-dash.register_page(__name__, path="/ledger", name="Ledger", order=4)
+dash.register_page(__name__, path="/ledger", name="Ledger", order=5)
 
 ABOUT = (
     "**What this is.** Each night the forecast run records every forecast it makes from the newest close, for "

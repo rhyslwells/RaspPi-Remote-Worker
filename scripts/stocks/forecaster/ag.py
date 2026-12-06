@@ -57,7 +57,8 @@ def business_days(bars: pd.DataFrame) -> pd.DataFrame:
     return s.rename_axis("timestamp").reset_index()
 
 
-def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: dict[str, pd.DataFrame]) -> dict:
+def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: dict[str, pd.DataFrame],
+                 live: bool = False) -> dict:
     """Issue AutoGluon forecasts for each symbol on each of its ``dates`` (trading days present in its bars),
     refitting every AG_REFIT_DAYS dates on data up to the block's first date only. Returns counts."""
     from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
@@ -109,14 +110,16 @@ def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: d
                     i, entry = row_of[s][d], by_symbol[s]
                     closes = bars[s]["close"].to_numpy()[: i + 1]
                     last_close = float(closes[-1])
-                    for h in config.DAILY_HORIZONS:
+                    source = "live" if live and i == len(bars[s]) - 1 else "backfill"
+                    trained = engine.close_ts(block[0], entry)  # the fit saw bars up to the block's first date
+                    for h in config.forecast_steps():
                         median = float(frame["0.5"].iloc[h - 1])
                         if not math.isfinite(median):
                             continue
                         sig = models.sigma(closes, h, float(ewma[s][i]))
                         ret = median / last_close - 1
-                        out["issued"] += engine.insert_forecast(
-                            conn, entry, bars[s], i, h, name, version, median,
+                        out["issued"] += engine.write_forecast(
+                            conn, entry, bars[s], i, h, name, version, trained, source, median,
                             last_close * (1 + ret - engine.Z90 * sig), last_close * (1 + ret + engine.Z90 * sig),
                             engine.phi(ret / sig) if sig else 0.5)
             conn.commit()
@@ -154,7 +157,7 @@ def run(conn, entries: list[dict], issue_days: int, live: bool = False, rebuild:
         tail = b.iloc[first:]  # only days with hourly features, like every other model
         dates[e["yahoo"]] = tail.loc[tail["rv"].notna(), "date"].tolist()
     if dates:
-        result = walk_forward(conn, entries, dates, bars)
+        result = walk_forward(conn, entries, dates, bars, live)
         for key in ("issued", "fits", "failed_fits"):
             out[key] += result[key]
     with conn:

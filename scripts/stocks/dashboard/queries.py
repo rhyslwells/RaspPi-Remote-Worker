@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from stocks.collector import config, db
-from stocks.dashboard import decision
+from stocks.dashboard import decision, vintages
 from stocks.forecaster import standing
 from stocks.forecaster.models import BASELINES
 from utils import collector_base as base
@@ -686,3 +686,84 @@ def ledger_suggestions(horizon: str, limit: int = 50) -> list:
         "WHERE p.assigned = 1 AND f.direction != 'no_trade' AND f.bar_size = ? AND f.horizon_bars = ? "
         "ORDER BY p.recorded_at DESC, f.symbol LIMIT ?",
         (size, n, limit))
+
+
+# --- forecast vintages --------------------------------------------------------------
+
+def _path_rows(sql: str, args: tuple = ()) -> list:
+    try:
+        with _conn() as c:
+            return [dict(r) for r in c.execute(sql, args).fetchall()]
+    except sqlite3.OperationalError:  # a database from before schema v9 has no forecast_paths yet
+        return []
+
+
+def vintage_models(symbol: str) -> list:
+    """Models that have a stored path for this stock, the one with the newest vintage first."""
+    return [r["model"] for r in _path_rows(
+        "SELECT model FROM forecast_paths WHERE symbol=? GROUP BY model ORDER BY max(issued_at) DESC, model", (symbol,))]
+
+
+def vintage_auto(symbol: str) -> dict:
+    """The model the Vintages page shows when the box says Winner (auto), and why: {model, why, hold}.
+
+    The stock's assigned (champion) model that has stored vintages, taking the hold length nearest the default
+    one first (a stock can have a different champion at each hold). If it has none yet, the real (non-baseline)
+    model with the newest vintages, else any model with vintages. ``why`` is 'assigned' or 'available', and
+    ``model`` is None when nothing is stored for the stock."""
+    have = vintage_models(symbol)
+    if not have:
+        return {"model": None, "why": None, "hold": None}
+    want = parse_horizon(horizons_default())[1]
+    for n in sorted(config.DAILY_HORIZONS, key=lambda h: (abs(h - want), h)):
+        row = stock_champions(f"1d:{n}").get(symbol)
+        if row and row["model"] in have:
+            return {"model": row["model"], "why": "assigned", "hold": n}
+    return {"model": next((m for m in have if m not in BASELINES), have[0]), "why": "available", "hold": None}
+
+
+def horizons_default() -> str:
+    """The hold length the dashboard defaults to: a couple of days ahead if forecasts exist for it."""
+    hs = horizons()
+    return "1d:2" if "1d:2" in hs else (hs[0] if hs else "1d:2")
+
+
+def vintage_days(symbol: str, model: str, limit: int = 120) -> list:
+    """The issue days that have a stored path for this stock and model, newest first: issued_at, trained_at,
+    model_version, source."""
+    return _path_rows(
+        "SELECT issued_at, min(trained_at) AS trained_at, min(model_version) AS model_version, min(source) AS source "
+        "FROM forecast_paths WHERE symbol=? AND model=? GROUP BY issued_at ORDER BY issued_at DESC LIMIT ?",
+        (symbol, model, limit))
+
+
+def vintage_paths(symbol: str, model: str, issued: list) -> pd.DataFrame:
+    """Every step of the stored paths issued at these times (``issued_at`` values), by issue day then step."""
+    marks = ",".join("?" * len(issued))
+    rows = _path_rows(
+        f"SELECT {', '.join(vintages.PATH_COLUMNS)} FROM forecast_paths WHERE symbol=? AND model=? "
+        f"AND issued_at IN ({marks}) ORDER BY issued_at, step", (symbol, model, *issued)) if issued else []
+    return pd.DataFrame(rows, columns=vintages.PATH_COLUMNS)
+
+
+def vintage_target_dates(symbol: str, model: str, limit: int = 60) -> list:
+    """Target dates that at least two vintages predicted, newest first, with how many did: target_date, n."""
+    return _path_rows(
+        "SELECT target_date, count(*) AS n FROM forecast_paths WHERE symbol=? AND model=? GROUP BY target_date "
+        "HAVING count(*) >= 2 ORDER BY target_date DESC LIMIT ?", (symbol, model, limit))
+
+
+def vintage_for_target(symbol: str, model: str, target_date: str) -> pd.DataFrame:
+    """What each vintage predicted for one target date, oldest issue first."""
+    rows = _path_rows(
+        f"SELECT {', '.join(vintages.PATH_COLUMNS)} FROM forecast_paths WHERE symbol=? AND model=? AND target_date=? "
+        "ORDER BY issued_at", (symbol, model, target_date))
+    return pd.DataFrame(rows, columns=vintages.PATH_COLUMNS)
+
+
+def closes_since(symbol: str, since: str) -> dict:
+    """{date: close} of the daily bars from ``since`` on."""
+    with _conn() as c:
+        rows = c.execute("SELECT date, close FROM bars_1d WHERE symbol=? AND date>=? AND close IS NOT NULL "
+                         "ORDER BY date", (symbol, since)).fetchall()
+    return {r["date"]: r["close"] for r in rows}

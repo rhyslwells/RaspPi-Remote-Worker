@@ -160,12 +160,13 @@ def replay(symbols, window_days) -> int:
     return 0
 
 
-WIPE_TABLES = ("suggestions", "forecast_evals", "paper_trades", "champion_history", "champions", "forecasts")  # children first
+WIPE_TABLES = ("suggestions", "forecast_evals", "paper_trades", "champion_history", "champions", "forecast_paths",
+               "forecasts")  # children first
 
 
 def wipe(confirmed: bool) -> int:
-    """Delete every row of the forecast tables (not the bars). No backup: for starting the record again
-    while the models are in development."""
+    """Delete every row of the forecast tables, including the stored forecast paths (not the bars). No backup:
+    for starting the record again while the models are in development."""
     if not confirmed:
         print("wipe: refused, pass --yes to delete all forecasts, scores, paper trades and champions")
         return 1

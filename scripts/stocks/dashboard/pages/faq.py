@@ -6,7 +6,7 @@ from dash import dcc, html
 
 from stocks.collector import config
 
-dash.register_page(__name__, path="/faq", name="FAQ", order=6)
+dash.register_page(__name__, path="/faq", name="FAQ", order=7)
 
 TERMS = [
     ("Long (buy)",

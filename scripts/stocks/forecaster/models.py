@@ -167,6 +167,11 @@ class RidgeBook:
         p = self.panel.get(symbol)
         return p is not None and bool(np.isfinite(p["X"][i]).all())
 
+    def fit_day(self, symbol: str, i: int) -> str:
+        """The day (a bar date) the ridge fits used for the issue day at row ``i`` were fitted on: the last
+        refit day, never after ``i``. A live run refits every night, so it is the issue day itself."""
+        return str(self.panel[symbol]["dates"][i - i % self.refit_every])
+
     def ewma(self, symbol: str, i: int) -> float:
         p = self.panel.get(symbol)
         return float(p["ewma"][i]) if p is not None else float("nan")

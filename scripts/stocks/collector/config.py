@@ -46,6 +46,9 @@ STAKE_GBP = 10.0
 COST_BPS = 10.0                 # assumed spread and fees per trade, basis points of the stake
 DIRECTION_THRESHOLD_BPS = 15.0  # a forecast move smaller than this is "no_trade"
 DAILY_HORIZONS = (1, 2, 5, 10, 21)  # trading days ahead that the forecaster issues
+PATH_STEPS = 21                 # every step 1..this is also stored as a forecast path (a "vintage"); a month, so a vintage
+                                # from two weeks ago still reaches past today and can be scored against a new one
+VINTAGE_MIN_POINTS = 5          # fewer scored points than this in a vintage comparison is "too few to say"
 MIN_SAMPLE = 100                # fewer scored forecasts than this is "too few to judge"
 CHAMPION_WINDOW_DAYS = 60       # the winning model is ranked on forecasts whose target fell in this window
 CHAMPION_STOCK_WINDOW_DAYS = 600  # per-stock assignment: about 400 trading days, the length of the default backtest (--holdout-days 400)
@@ -89,6 +92,11 @@ DB_PATH = Path(os.environ.get("STOCKS_DB") or DATA_DIR / "stocks.db")
 LOG_DIR = Path(__file__).resolve().parents[3] / "logs"
 LOCK_DIR = DATA_DIR
 LOCK_STALE_S = 15 * 60
+
+
+def forecast_steps() -> tuple:
+    """Every number of trading days ahead the models are asked for: the stored horizons plus each step of a path."""
+    return tuple(sorted(set(DAILY_HORIZONS) | set(range(1, PATH_STEPS + 1))))
 
 
 def watchlist() -> list[dict]:
