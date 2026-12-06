@@ -233,6 +233,11 @@ def test_page_body_with_no_paths_yet_says_so(stocks_db):
     empty, status = page.body("AAPL", "naive", "compare", None, None, 7, None, None)
     assert "No stored vintages" in str(empty) and status == "No vintages."
     assert page.layout() is not None and page.choices("AAPL", "naive")[1] is None
+    # Each view greys out the boxes it does not use: (older, newer, last, target date).
+    assert page.unused_choices("compare") == (False, False, True, True)
+    assert page.unused_choices("overlay") == (True, True, False, True)
+    assert page.unused_choices("target") == (True, True, True, False)
+    assert "What the choices do" in str(page.layout())
 
 
 def test_winner_auto_picks_the_assigned_model_then_whatever_has_vintages(stocks_db, capsys):

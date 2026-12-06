@@ -34,7 +34,7 @@ A `live` row replaces a `backfill` row for the same day and step (so a backtest 
 
 ## The page
 
-Open **Vintages** in the dashboard (`/vintages`). Choose a stock, a model and a view.
+Open **Vintages** in the dashboard (`/vintages`). Choose a stock, a model and a view. An info box under the choices explains each one, and a box the chosen view does not use is greyed out.
 
 - **Model.** The default, Winner (auto), is the stock's assigned model ([stocks.md](stocks.md#which-model-is-suggested)). A stock can have a different one at each hold length; the page takes the hold nearest 2 days first and says which it chose. If that model has no stored vintages yet, it shows the real model with the newest vintages and says so. Naming a model overrides this.
 - **Compare two** (default): the latest vintage against the one before it. Change either to look at any two days, such as two weeks ago against now. With only one vintage stored it draws that one.

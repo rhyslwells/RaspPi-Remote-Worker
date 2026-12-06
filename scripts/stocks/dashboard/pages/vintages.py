@@ -22,6 +22,29 @@ COLOURS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8
            "#bcbd22", "#393b79", "#637939", "#8c6d31", "#843c39"]  # one per vintage (the most the page draws is 14)
 
 
+CHOICES_HELP = """
+A **vintage** is one forecast path: the line a model drew over the next 21 trading days, as it stood on one day.
+Each is named by the day it was **issued** (the model had seen prices up to that close), with the day the model
+was **trained** in brackets. A model can issue every day without being retrained.
+
+- **Stock** and **Model.** *Winner (auto)* is the stock's assigned model, or if that has no stored vintages yet,
+  the real model with the newest ones; a line under the choices says which. Pick a model to override it.
+- **View.** *Compare two* draws the older and newer vintage below and scores them against each other.
+  *Overlay recent* draws the last few together to show how much daily forecasts move.
+  *One target date* follows the predicted price for a single future day as each new vintage is issued.
+- **Older vintage** and **Newer vintage** (Compare two). Start on the latest and the one before; pick any two days,
+  for example two weeks ago against now. The same one twice draws it alone.
+- **Last** (Overlay recent). How many of the newest vintages to draw.
+- **Target date** (One target date). Days that at least two vintages predicted, with how many did.
+
+A box is greyed out when the chosen view does not use it.
+"""
+
+# Which choices each view uses (v-a, v-b, v-recent, v-target).
+USES = {"compare": (True, True, False, False), "overlay": (False, False, True, False),
+        "target": (False, False, False, True)}
+
+
 def _control(label: str, component_id: str, **dropdown) -> html.Div:
     return html.Div(
         [html.Label(label, htmlFor=component_id, id=f"{component_id}-label", className="small text-muted me-2 mb-0"),
@@ -38,6 +61,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments
             _control("Last", "v-recent", options=[{"label": f"{n} vintages", "value": n} for n in RECENT], value=7),
             _control("Target date", "v-target", options=[]),
         ]),
+        components.info(CHOICES_HELP, "What the choices do"),
         components.status_line("vt-status"),
         html.Div(id="vt-body"),
     ])
@@ -57,6 +81,13 @@ def _rgba(hexcolour: str, alpha: float) -> str:
 
 def _rate(v, digits=2):
     return "n/a" if v is None else f"{v * 100:.{digits}f}%"
+
+
+@dash.callback(Output("v-a", "disabled"), Output("v-b", "disabled"), Output("v-recent", "disabled"),
+               Output("v-target", "disabled"), Input("v-view", "value"))
+def unused_choices(view):
+    """Grey out the boxes the chosen view does not use."""
+    return tuple(not used for used in USES.get(view, USES["compare"]))
 
 
 def resolve(sym, model):
@@ -99,7 +130,7 @@ def choices(sym, model):
     if not (sym and model):
         return [], None, [], None, [], None
     days = queries.vintage_days(sym, model)
-    options = [{"label": f"{_day(d['issued_at'])} (trained {_day(d['trained_at'])})", "value": d["issued_at"]}
+    options = [{"label": f"{_day(d['issued_at'])} (trained {_day(d['trained_at'])[5:]})", "value": d["issued_at"]}
                for d in days]
     newest = days[0]["issued_at"] if days else None
     older = days[1]["issued_at"] if len(days) > 1 else newest
