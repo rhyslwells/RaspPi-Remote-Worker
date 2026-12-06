@@ -1,6 +1,6 @@
 # RaspPi Remote Worker
 
-Version 0.35.1 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
+Version 0.35.2 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
 
 A Raspberry Pi task runner with a web page for your phone. A systemd service on the Pi serves the page over Tailscale; each task script in `scripts/` appears on it as a card with a form for its parameters, a Run and Stop button, live output and its run history. (The older Google Sheet runner and the Sheet copy of results have been retired.)
 
@@ -62,6 +62,7 @@ setup_initial.sh         Pi first-time install
 raspi-helper.sh          SSH helper functions for the dev machine
 pyproject.toml           dependencies and the project version
 CHANGELOG.md             what changed in each version
+OBJECTIVE.md             what the repo is for and how progress is judged (read first for stocks work)
 logs/                    runtime logs (generated)
 data/                    SQLite databases (generated, gitignored)
 .claude/                 guidance for Claude Code
@@ -71,6 +72,7 @@ data/                    SQLite databases (generated, gitignored)
 
 | Doc | Contents |
 |-----|----------|
+| [OBJECTIVE.md](OBJECTIVE.md) | What the repo is for, the stocks goal (champions and profit), how progress is judged, the current focus |
 | [docs/setup.md](docs/setup.md) | Flashing and connecting to the Pi, install, service management, helper script, troubleshooting |
 | [docs/scripts.md](docs/scripts.md) | How scripts run, writing scripts, the included scripts, versioning |
 | [docs/web-ui.md](docs/web-ui.md) | The web UI: purpose, design, how to use it |

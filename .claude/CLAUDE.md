@@ -12,6 +12,7 @@ Embedded assistant for a small Raspberry Pi task-runner. A web UI (systemd servi
 
 Human-facing docs are the source of truth for behaviour and are not repeated here: [README](../README.md), [docs/scripts.md](../docs/scripts.md) (how scripts run, script template, included scripts), [docs/web-ui.md](../docs/web-ui.md), [docs/stocks.md](../docs/stocks.md), [docs/notebooks.md](../docs/notebooks.md), [docs/setup.md](../docs/setup.md) (Pi setup, service, helper script), [docs/models.md](../docs/models.md) (stocks models), [docs/faq.md](../docs/faq.md), [docs/ideas.md](../docs/ideas.md) (every idea not yet built).
 
+- [**OBJECTIVE.md**](../OBJECTIVE.md) - What the work is for and how progress is judged. **Read it first for any stocks work** (champions, suggestions, profit): it holds the decisions, the working defaults and the current focus
 - [**ARCHITECTURE.md**](ARCHITECTURE.md) - Design decisions and their consequences
 - [**SCRIPT_CONTRACT.md**](SCRIPT_CONTRACT.md) - Rules to apply when writing a task script
 - [**DEPLOYMENT.md**](DEPLOYMENT.md) - Safety rules and constraints for anything Pi-facing

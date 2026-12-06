@@ -40,6 +40,7 @@ python scripts/stocks/forecast.py ag-backtest --symbol AAPL --holdout-days 60   
 python scripts/stocks/forecast.py replay [--symbol AAPL] [--window-days 600]   # rebuild the walk-forward suggestions
 python scripts/stocks/forecast.py wipe --yes              # delete all forecasts, scores, ledger rows and champions (bars kept, no backup)
 python scripts/stocks/forecast.py status                  # is every model writing? (read-only)
+python tools/stocks_placebo.py [--rounds 12] [--symbol AAPL]   # how many champions come from luck alone (scratch copy, read-only on stocks.db)
 python scripts/stocks/collect.py backup                   # copy stocks.db to data/backups/
 python scripts/stocks/collect.py prune                    # trim run history
 ```
@@ -86,6 +87,12 @@ History is loaded once per ticker with `backfill`; after that `fetch` asks only 
 The suggestion for a stock and hold length on a day is stored in `suggestions` with its reason (structured fields and a sentence). The nightly `run` stores the live one. `forecast.py replay` rebuilds the past: on each issue day the champion is picked using only forecasts whose target had arrived by then and whose target fell in the last `--window-days` (default 600), with the live rules (30-trade minimum, 20% stickiness), and that day's suggestion is stored as source `replay`. The first days have no champion until 30 trades have matured (longer for long holds), so the replay prints how many days had one. The replay is a better record than a champion's own backtest score, but it is still backfilled, not live out-of-sample: only the ledger is that. The Decide page lists the history with each reason. A hold is scored as zero profit and shows what buying would have made.
 
 The *Stocks: why this model* notebook shows these rules applied to each stock.
+
+### Is a champion luck? The placebo run
+
+`tools/stocks_placebo.py` answers the question the champion rule cannot answer about itself: how many champions does it crown, and what does following them earn, when no model has any skill? It copies `stocks.db` to a scratch file (the original is only read), measures the real models with the real replay, then repeats the replay with every real model swapped for a **placebo**: that model's own forecasts moved in time, so on each issue day it makes the call the model made `shift` days later (wrapping round). Size, direction mix, run-lengths and bands are the model's own; only the link to what followed is cut. One shift is used for every stock, hold and model in a round, so the models still agree with each other and the stocks still move together: the number of independent bets stays the real one. Placebo forecasts are written by `engine.insert_forecast` and scored by `engine.evaluate` (same costs, stake and always-long), and `suggest.replay` picks champions walk-forward, so the only thing that changes is the models.
+
+The report sets the real models beside the placebo rounds: pairs holding a champion on the last day and on some day, the share of suggestion-days that came from a champion, and, per hold length, what following every suggestion earned against always-long (a hold earns 0), with the sells shown separately. If the placebo rounds crown about as many champions as the real models do, the real champions cannot be told from luck. Rounds use shifts spread over the middle half of the history, so they are not independent draws: read the middle as the answer and the range as indicative. `--rounds` sets how many (12 by default; about a minute each for 10 stocks); `--symbol` limits the stocks; `--keep PATH` keeps the scratch database. A model with under 168 days of forecasts for some stock is refused, since it cannot be shifted clear of a 21-day hold.
 
 ## The ledger
 

@@ -30,6 +30,7 @@ RaspPi-Remote-Worker/
 │       └── health_metrics.py  # Pi health readings (sampler and page)
 ├── tools/dev.py               # Run the web UI, a dashboard or the notebooks locally with hot reload
 ├── tools/notebook_snapshot.py # One-off: export every stocks notebook to dated static HTML (the /notebook-snapshot skill)
+├── tools/stocks_placebo.py    # One-off: how many champions and how much profit the champion rule gives when no model has skill (scratch copy of stocks.db)
 ├── tests/                     # Offline pytest suite (uv run pytest)
 ├── docs/
 │   ├── setup.md               # Setup, service, helper script, troubleshooting
@@ -42,6 +43,7 @@ RaspPi-Remote-Worker/
 ├── raspi-helper.sh            # SSH helper functions (source it)
 ├── pyproject.toml, uv.lock    # Dependencies (uv) and the project version; lock must match the version
 ├── CHANGELOG.md               # One entry per version
+├── OBJECTIVE.md               # What the repo is for, the stocks goal, how progress is judged (read first for stocks work)
 ├── README.md
 ├── credentials.json           # SECRET, gitignored
 ├── .raspi-config              # Pi IP for the helper script (gitignored, private)
