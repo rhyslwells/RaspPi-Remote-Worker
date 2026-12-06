@@ -22,10 +22,13 @@ Default stays implement-first: small changes go straight to `/implement`. The ex
 | Stage | Skill | Use when |
 |---|---|---|
 | Before scoping | `/grill-me` | High-risk, medium or larger, or vague changes |
+| Before scoping | `/brainstorming` | A goal too vague to scope (such as the stocks champion work in [OBJECTIVE.md](../OBJECTIVE.md)): it turns it into a spec. Its spec then goes through `/scope`, which stays the gate |
 | Scope | `/scope` | Any non-trivial change |
+| Plan | `/writing-plans`, then `/executing-plans` | Multi-step work that spans sessions or needs human review between batches. Small changes skip this and go straight to `/implement` |
 | Build | `/implement` | Always |
+| Debug | `/systematic-debugging` | Any bug, failing test or unexpected behaviour, before proposing a fix (a failed Pi run, a collector error, a wrong forecast) |
 | UI build | `better-ui`, `better-layout`, `better-typography`, `better-colors`, `better-motion`, `better-accessibility` | Editing the web UI or dashboards; pick the one that matches the detail |
-| Verify | `/test` | Always |
+| Verify | `/test`, plus `/verification-before-completion` | `/test` always; the second before saying anything is done, fixed or passing: run the check and read its output first |
 | Review | `/review` (calls `/interface-review` for UI, `codebase-design` for structure, `/thermo-nuclear-code-quality-review` for code quality) | Before committing |
 | Periodic | `/improve-codebase-architecture` | Between features, not mid-change; point it at a hot spot such as `scripts/stocks/` or `scripts/web/`. Its report goes to the temp folder, and any refactor it proposes goes through `/scope` |
 | After | `/docs-capture` | Docs may be stale |
