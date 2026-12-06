@@ -18,10 +18,8 @@ import argparse
 import importlib.util
 import inspect
 import json
-import os
 import sys
 import time
-from datetime import datetime
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -29,18 +27,13 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 from utils import script_db  # noqa: E402
 from utils.params import NOT_TASK_SCRIPTS, coerce_params  # noqa: E402
-from utils.script_db import record_run, script_key  # noqa: E402
 
 TASK_DIR = SCRIPTS_DIR
-# Optional: keep the databases somewhere else (the web UI sets this when it was told to).
-if os.environ.get("PI_CONTROL_DATA"):
-    script_db.DATA_DIR = Path(os.environ["PI_CONTROL_DATA"])
-
 
 
 def load_script(name: str):
     """Import scripts/<name>.py. Raises FileNotFoundError or ImportError-like errors."""
-    key = script_key(name)
+    key = script_db.script_key(name)
     if key in NOT_TASK_SCRIPTS:
         raise FileNotFoundError(f"{key!r} is not a task script")
     path = TASK_DIR / f"{key}.py"
@@ -107,7 +100,7 @@ def main(argv=None) -> int:
         return 2
 
     print(f"[run_script] starting {key}", flush=True)
-    started_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    started_at = script_db.now_text()
     start = time.monotonic()
     try:
         result = func(values) if accepts_params(func) else func()
@@ -122,7 +115,7 @@ def main(argv=None) -> int:
 
     success, message, details = result
     duration = time.monotonic() - start
-    record_run(key, started_at, duration, bool(success), values, message, details)
+    script_db.record_run(key, started_at, duration, bool(success), values, message, details)
 
     print(f"[run_script] {'SUCCESS' if success else 'FAILED'} in {duration:.1f}s", flush=True)
     print(f"message: {message}", flush=True)

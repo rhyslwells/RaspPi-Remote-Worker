@@ -40,11 +40,7 @@ from utils.params import NOT_TASK_SCRIPTS, coerce_params, field_options  # noqa:
 log = logging.getLogger("pi_control")
 
 TASK_DIR = SCRIPTS_DIR  # task scripts live next to run_script.py
-if os.environ.get("PI_CONTROL_DATA"):
-    # Same module object that run_script.py and the scripts use, so the whole app
-    # agrees on where per-script databases live.
-    script_db.DATA_DIR = Path(os.environ["PI_CONTROL_DATA"])
-DATA_DIR = script_db.DATA_DIR
+DATA_DIR = script_db.DATA_DIR  # follows PI_CONTROL_DATA, which start_run passes on to each script
 LOG_DIR = Path(os.environ.get("PI_CONTROL_LOGS") or REPO_ROOT / "logs")
 STATE_DIR = DATA_DIR / "pi_control"
 LOCK_DIR = STATE_DIR / "locks"
@@ -89,10 +85,6 @@ class EngineError(Exception):
 
 _mutex = threading.RLock()
 _stop_requested: set = set()
-
-
-def now() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
 @contextmanager
@@ -358,7 +350,7 @@ def list_scripts() -> dict:
                     "duration_s": last["duration_s"],
                 },
             })
-    return {"server_time": now(), "scripts": out}
+    return {"server_time": script_db.now_text(), "scripts": out}
 
 
 def list_runs(limit: int = 20, script: Optional[str] = None) -> List[dict]:
@@ -421,7 +413,7 @@ def start_run(name: str, raw_params: Optional[dict]) -> dict:
         _acquire_lock(name)
 
         LOG_DIR.mkdir(parents=True, exist_ok=True)
-        started = now()
+        started = script_db.now_text()
         with db() as con:
             run_id = con.execute(
                 "INSERT INTO web_runs (script, started_at, status, params) VALUES (?, ?, 'running', ?)",
@@ -465,7 +457,7 @@ def start_run(name: str, raw_params: Optional[dict]) -> dict:
             with db() as con:
                 con.execute(
                     "UPDATE web_runs SET status='failed', ended_at=?, log_path=? WHERE id=?",
-                    (now(), str(log_path), run_id),
+                    (script_db.now_text(), str(log_path), run_id),
                 )
             raise EngineError(500, f"Could not start: {e}") from None
 
@@ -522,7 +514,7 @@ def _finalize(run_id: int, name: str, code: Optional[int], timed_out: bool,
         return
     started_at = row["started_at"]
     params = json.loads(row["params"] or "{}")
-    duration = max(0.0, (datetime.now() - datetime.strptime(started_at, "%Y-%m-%d %H:%M:%S")).total_seconds())
+    duration = max(0.0, (datetime.now() - datetime.strptime(started_at, script_db.TIME_FORMAT)).total_seconds())
 
     note = None
     if stopped:
@@ -557,7 +549,7 @@ def _finalize(run_id: int, name: str, code: Optional[int], timed_out: bool,
     with db() as con:
         con.execute(
             "UPDATE web_runs SET status=?, ended_at=?, exit_code=? WHERE id=?",
-            (status, now(), code, run_id),
+            (status, script_db.now_text(), code, run_id),
         )
     _stop_requested.discard(run_id)
     _release_lock(name)

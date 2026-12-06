@@ -18,16 +18,29 @@ Example (inside a task script):
 
 import json
 import logging
+import os
 import re
 import sqlite3
+from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
 # Anchored to this file, not the working directory, so it resolves the same way
-# whether run by the service, from the repo root, or from a script.
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+# whether run by the service, from the repo root, or from a script. PI_CONTROL_DATA moves it
+# (the web UI passes it on to the scripts it starts); this is the one place that reads it.
+DATA_DIR = Path(os.environ.get("PI_CONTROL_DATA") or Path(__file__).resolve().parents[2] / "data")
+
+# Local wall-clock time as text. The web UI compares its own run rows with the ``runs`` rows
+# the scripts write, and the Pi health history is filtered the same way, so every writer
+# and reader uses this one format.
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def now_text() -> str:
+    """The current local time in TIME_FORMAT."""
+    return datetime.now().strftime(TIME_FORMAT)
 
 RUNS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -85,7 +98,7 @@ def record_run(
     started_at: str,
     duration_s: float,
     success: bool,
-    parameters: Optional[Dict[str, str]],
+    parameters: Optional[Dict[str, Any]],
     message: str,
     details: str,
 ) -> bool:
@@ -115,7 +128,7 @@ def record_run(
             conn.close()
         return True
     except Exception as e:  # noqa: BLE001 - recording is best effort by design
-        logger.error(f"Could not record run for {script_name}: {e}")
+        logger.error("Could not record run for %s: %s", script_name, e)
         return False
 
 

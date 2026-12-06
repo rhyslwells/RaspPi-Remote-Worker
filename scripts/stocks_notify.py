@@ -3,8 +3,6 @@
 Send the stocks suggestions to the phone (ntfy) on demand.
 """
 
-import contextlib
-import io
 import sys
 from pathlib import Path
 
@@ -26,18 +24,12 @@ PARAMS = [
 
 
 def main(params=None):
-    from stocks import forecast
+    from stocks import forecast, task_support
 
     symbol = ((params or {}).get("symbol") or "").strip()
-    out = io.StringIO()
-    try:
-        with contextlib.redirect_stdout(out):
-            code = forecast.main(["notify", *(["--symbol", symbol] if symbol else [])])
-    except SystemExit as exc:
-        code = exc.code if isinstance(exc.code, int) else 2
-    except Exception as exc:  # no database yet, for example
-        return False, "stocks notify failed", f"{type(exc).__name__}: {exc}"
-    details = out.getvalue().strip()
+    code, details, error = task_support.run_cli(forecast.main, ["notify", *(["--symbol", symbol] if symbol else [])])
+    if error:  # no database yet, for example
+        return False, "stocks notify failed", error
     if code != 0:
         return False, "stocks notify failed", details
     return True, f"Sent suggestions for {symbol or 'all stocks'} to the phone", details

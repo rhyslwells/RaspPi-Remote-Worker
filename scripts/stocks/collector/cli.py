@@ -27,14 +27,6 @@ from utils import collector_base as base
 logger = logging.getLogger("stocks.collector")
 
 
-Locked = base.Locked
-
-
-def JobLock(job: str) -> base.JobLock:
-    """One run per job at a time. A lock older than LOCK_STALE_S is taken over."""
-    return base.JobLock(config.LOCK_DIR, f"stocks_{job}", config.LOCK_STALE_S, logger)
-
-
 def _setup_logging() -> None:
     base.setup_logging(config.LOG_DIR, "stocks_collector.log", "_stocks_configured")
 
@@ -52,31 +44,35 @@ def select(names: list[str] | None) -> list[dict]:
     return chosen
 
 
-def daily_lookback(conn, symbols: list[str]) -> int:
+def _lookback(conn, symbols: list[str], table: str, column: str, usual_days: int, max_days: int) -> int:
     """
-    Days of daily bars to ask Yahoo for: the usual short window, or longer when a ticker's newest
-    stored bar is older than that (a stopped timer, a Pi that was off), so the gap fills itself.
-    Tickers with no daily bars yet are ignored here: load their history once with ``backfill``.
+    Days of bars to ask Yahoo for: the usual short window, or longer when a ticker's newest stored bar
+    (the ``column`` of ``table``, which callers pass as literals) is older than that (a stopped timer,
+    a Pi that was off), so the gap fills itself. Tickers with no bars yet are ignored here: load their
+    history once with ``backfill``.
     """
     marks = ",".join("?" * len(symbols))
-    rows = conn.execute(f"SELECT max(date) FROM bars_1d WHERE symbol IN ({marks}) GROUP BY symbol", symbols).fetchall()
-    newest = [datetime.fromisoformat(r[0]).date() for r in rows if r[0]]
+    rows = conn.execute(f"SELECT max({column}) FROM {table} WHERE symbol IN ({marks}) GROUP BY symbol", symbols).fetchall()
+    newest = [datetime.fromisoformat(r[0].replace("Z", "+00:00")).date() for r in rows if r[0]]
     if not newest:
-        return config.DAILY_LOOKBACK_DAYS
+        return usual_days
     gap = (datetime.now(timezone.utc).date() - min(newest)).days + 3  # a little overlap is harmless
-    return min(max(config.DAILY_LOOKBACK_DAYS, gap), config.DAILY_BACKFILL_MAX_DAYS)
+    return min(max(usual_days, gap), max_days)
+
+
+def daily_lookback(conn, symbols: list[str]) -> int:
+    """Days of daily bars to ask Yahoo for (see ``_lookback``)."""
+    return _lookback(conn, symbols, "bars_1d", "date", config.DAILY_LOOKBACK_DAYS, config.DAILY_BACKFILL_MAX_DAYS)
 
 
 def hourly_lookback(conn, symbols: list[str]) -> int:
-    """Days of hourly bars to ask Yahoo for, like ``daily_lookback`` but from the newest stored hourly bar
-    and capped at what Yahoo offers. Tickers with no hourly bars yet are ignored: ``backfill`` loads them."""
-    marks = ",".join("?" * len(symbols))
-    rows = conn.execute(f"SELECT max(ts) FROM bars_1h WHERE symbol IN ({marks}) GROUP BY symbol", symbols).fetchall()
-    newest = [datetime.fromisoformat(r[0].replace("Z", "+00:00")).date() for r in rows if r[0]]
-    if not newest:
-        return config.HOURLY_LOOKBACK_DAYS
-    gap = (datetime.now(timezone.utc).date() - min(newest)).days + 3
-    return min(max(config.HOURLY_LOOKBACK_DAYS, gap), config.HOURLY_BACKFILL_MAX_DAYS)
+    """Days of hourly bars to ask Yahoo for, capped at what Yahoo offers (see ``_lookback``)."""
+    return _lookback(conn, symbols, "bars_1h", "ts", config.HOURLY_LOOKBACK_DAYS, config.HOURLY_BACKFILL_MAX_DAYS)
+
+
+def _symbol_rows(entries: list[dict]) -> list[dict]:
+    """The ``symbols`` table rows for these watchlist entries."""
+    return [{k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")} for e in entries]
 
 
 def _hourly_meta(entries: list[dict]) -> dict[str, tuple[str, float, float]]:
@@ -143,31 +139,31 @@ def _fetch_fx(conn, entries: list[dict], days: int) -> int:
         return 0
 
 
+def _store_daily(conn, entries: list[dict], bars, fx_days: int) -> int:
+    """Audit and store downloaded daily bars, the stocks' rows and their exchange rates (``fx_days`` back).
+    Raises when no ticker returned anything. Returns the number of bar rows written."""
+    got = set(bars["symbol"])
+    for e in entries:
+        if e["yahoo"] not in got:
+            logger.warning("%s: no daily bars returned, skipped", e["yahoo"])
+    if not got:
+        raise RuntimeError("no ticker returned any data")
+    rows = fetch.rows_1d(bars, {e["yahoo"]: e["tz"] for e in entries})
+    _audit(conn, rows)
+    with conn:
+        db.upsert(conn, "symbols", _symbol_rows(entries))
+        written = db.upsert(conn, "bars_1d", rows)
+    _fetch_fx(conn, entries, fx_days)
+    logger.info("daily bars for %d/%d tickers", len(got), len(entries))
+    return written
+
+
 def _run_fetch(conn, args) -> int:
     entries = select(args.symbol)
     symbols = [e["yahoo"] for e in entries]
-    tz_by_symbol = {e["yahoo"]: e["tz"] for e in entries}
-
     # Daily bars only: the pipeline holds for days, so 5-minute bars are no longer fetched.
     lookback = daily_lookback(conn, symbols)
-    bars_1d = fetch.get_bars(symbols, "1d", lookback)
-
-    got_1d = set(bars_1d["symbol"])
-    for sym in symbols:
-        if sym not in got_1d:
-            logger.warning("%s: no daily bars returned, skipped", sym)
-    if not got_1d:
-        raise RuntimeError("no ticker returned any data")
-
-    rows = fetch.rows_1d(bars_1d, tz_by_symbol)
-    _audit(conn, rows)
-    with conn:
-        db.upsert(conn, "symbols", [
-            {k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")} for e in entries
-        ])
-        written = db.upsert(conn, "bars_1d", rows)
-    _fetch_fx(conn, entries, lookback)
-    logger.info("fetch: %d/%d tickers with daily bars", len(got_1d), len(symbols))
+    written = _store_daily(conn, entries, fetch.get_bars(symbols, "1d", lookback), lookback)
     # Hourly bars feed the models only. Best effort: without them the baselines still forecast, so a
     # Yahoo hiccup here is logged and must not fail the run (and with it the nightly forecast).
     try:
@@ -183,24 +179,10 @@ def _run_backfill(conn, args) -> int:
     entries = select(args.symbol)
     if args.interval == "1h":
         with conn:
-            db.upsert(conn, "symbols", [{k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")}
-                                        for e in entries])
+            db.upsert(conn, "symbols", _symbol_rows(entries))
         return _fetch_hourly(conn, entries, args.days)
-    symbols = [e["yahoo"] for e in entries]
-    bars = fetch.get_bars(symbols, "1d", args.days)
-    if bars.empty:
-        raise RuntimeError("no ticker returned any data")
-    for sym in symbols:
-        if sym not in set(bars["symbol"]):
-            logger.warning("%s: no daily bars returned, skipped", sym)
-    rows = fetch.rows_1d(bars, {e["yahoo"]: e["tz"] for e in entries})
-    _audit(conn, rows)
-    with conn:
-        db.upsert(conn, "symbols", [{k: e[k] for k in ("yahoo", "ticker", "exchange", "currency", "tz")}
-                                    for e in entries])
-        written = db.upsert(conn, "bars_1d", rows)
-    _fetch_fx(conn, entries, args.days)
-    return written
+    bars = fetch.get_bars([e["yahoo"] for e in entries], "1d", args.days)
+    return _store_daily(conn, entries, bars, args.days)
 
 
 def _dump(args) -> int:
@@ -254,9 +236,7 @@ def _run_check(conn, args) -> int:
 
 
 def _run_prune(conn, args) -> int:
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=config.RUN_HISTORY_DAYS)).strftime(
-        "%Y-%m-%dT%H:%M:%SZ"
-    )
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=config.RUN_HISTORY_DAYS)).strftime(base.UTC_FMT)
     with conn:
         deleted = conn.execute("DELETE FROM collector_runs WHERE started_at < ?", (cutoff,)).rowcount
     logger.info("Pruned %d collector_runs rows older than %s", deleted, cutoff)
@@ -301,7 +281,7 @@ def main(argv=None) -> int:
     started = db.utc_now()
     t0 = time.monotonic()
     try:
-        with JobLock(args.job):
+        with base.JobLock(config.LOCK_DIR, f"stocks_{args.job}", config.LOCK_STALE_S, logger):
             conn = db.connect()
             try:
                 written, error = 0, None
@@ -314,7 +294,7 @@ def main(argv=None) -> int:
                               error is None, written, error)
             finally:
                 conn.close()
-    except Locked as exc:
+    except base.Locked as exc:
         logger.warning("Job %s skipped, already running: %s", args.job, exc)
         return 0
     if error:

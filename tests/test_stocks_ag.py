@@ -1,7 +1,6 @@
 """AutoGluon forecaster pieces that run without AutoGluon, and the opt-in extra being kept by syncs."""
 
 import pandas as pd
-import pytest
 
 import git_pull_update
 from stocks import forecast

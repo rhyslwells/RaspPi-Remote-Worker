@@ -1,18 +1,23 @@
 """
 Offline tests for the small pure pieces that the live services rely on.
 
-Nothing here touches the Google Sheet, the Pi, or the real data/ folder.
+Nothing here touches the Pi or the real data/ folder.
 Run from the repo root:  uv run pytest
 """
 
 import logging
+import os
 import sqlite3
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
 
 import pytest
 
 from utils import collector_base as base
-from utils import health_metrics
-from utils.params import NOT_TASK_SCRIPTS, coerce_params
+from utils import health_metrics, script_db
+from utils.params import NOT_TASK_SCRIPTS, coerce_params, field_options
 
 # --- parameters ---------------------------------------------------------------
 
@@ -40,6 +45,38 @@ def test_coerce_params_reports_bad_values():
 def test_runner_is_not_a_task_script_any_more():
     assert "run_script" in NOT_TASK_SCRIPTS
     assert "pulse_monitor" in NOT_TASK_SCRIPTS
+
+
+# --- the data folder and the run timestamp ------------------------------------
+
+
+def test_database_choices_follow_the_data_folder(tmp_path, monkeypatch):
+    """The form's database list reads the same folder the runner writes to, not a copy of the default."""
+    for name in ("alpha.db", "beta.db"):
+        (tmp_path / name).write_bytes(b"")
+    (tmp_path / "notes.txt").write_text("x")
+    monkeypatch.setattr(script_db, "DATA_DIR", tmp_path)
+    assert field_options({"options_from": "databases"}) == ["alpha", "beta"]
+    monkeypatch.setattr(script_db, "DATA_DIR", tmp_path / "missing")
+    assert field_options({"options_from": "databases"}) == []
+
+
+def test_script_db_reads_the_data_folder_from_the_environment(tmp_path):
+    """PI_CONTROL_DATA is applied once, by script_db itself, so the runner, the web UI and the scripts agree."""
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    probe = "import sys; sys.path.insert(0, sys.argv[1]); from utils import script_db; print(script_db.DATA_DIR)"
+    env = {**os.environ, "PI_CONTROL_DATA": str(tmp_path)}
+    out = subprocess.run([sys.executable, "-I", "-c", probe, str(scripts)], env=env, capture_output=True,
+                         text=True, check=True).stdout.strip()
+    assert Path(out) == tmp_path
+    env.pop("PI_CONTROL_DATA")
+    out = subprocess.run([sys.executable, "-I", "-c", probe, str(scripts)], env=env, capture_output=True,
+                         text=True, check=True).stdout.strip()
+    assert Path(out) == scripts.parent / "data"
+
+
+def test_now_text_uses_the_one_shared_format():
+    assert datetime.strptime(script_db.now_text(), script_db.TIME_FORMAT)
 
 
 # --- script discovery ---------------------------------------------------------

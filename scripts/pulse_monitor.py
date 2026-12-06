@@ -19,7 +19,6 @@ Command line (from the repo root):
 
 import argparse
 import sys
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -31,6 +30,7 @@ from utils.health_metrics import (
     find_warnings,
     store_snapshot,
 )
+from utils.script_db import now_text
 
 SCRIPT_NAME = "pulse_monitor.py"
 DESCRIPTION = (
@@ -72,7 +72,7 @@ def take_sample(max_temp: float, min_free: float) -> tuple:
     Returns:
         Tuple of (success: bool, message: str, details: str)
     """
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    timestamp = now_text()
     metrics = collect_metrics()
     if all(v is None for v in metrics.values()):
         return (False, "No metrics could be read", "Is this running on the Pi?")

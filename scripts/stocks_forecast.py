@@ -4,8 +4,6 @@ Stocks Forecast Script
 Runs the stocks forecaster and evaluator on demand from the web UI (the nightly timer runs the same thing).
 """
 
-import contextlib
-import io
 import sys
 from pathlib import Path
 
@@ -38,8 +36,7 @@ PARAMS = [
 
 
 def main(params=None):
-    from stocks import forecast
-    from stocks.collector import db
+    from stocks import forecast, task_support
 
     params = params or {}
     job = params.get("job") or "run"
@@ -60,29 +57,14 @@ def main(params=None):
         if params.get("rebuild") == "yes":
             argv.append("--rebuild")
 
-    out = io.StringIO()
-    try:
-        with contextlib.redirect_stdout(out):
-            code = forecast.main(argv)
-    except SystemExit as exc:  # argparse rejecting the arguments
-        code = exc.code if isinstance(exc.code, int) else 2
-    except Exception as exc:
-        return False, f"stocks forecast {job} failed", f"{type(exc).__name__}: {exc}"
-
-    details = out.getvalue().strip()
+    code, details, error = task_support.run_cli(forecast.main, argv)
+    if error:
+        return False, f"stocks forecast {job} failed", error
     if code != 0 and job == "status":  # a model is missing or behind: the table says which
         return False, "stocks forecast status: a model is not writing", details
     if code != 0:  # the run records its own error; read it back for the summary
-        try:
-            conn = db.connect_ro()
-            row = conn.execute("SELECT error FROM collector_runs WHERE job=? ORDER BY id DESC LIMIT 1",
-                               ("forecast_" + job,)).fetchone()
-            conn.close()
-            if row and row["error"]:
-                details = row["error"]
-        except Exception as e:  # noqa: BLE001 - keep the original failure details
-            details = f"{details}\n(could not read the run summary: {type(e).__name__}: {e})".strip()
-        return False, f"stocks forecast {job} failed", details
+        row = task_support.last_run("forecast_" + job)
+        return False, f"stocks forecast {job} failed", row["error"] if row and row["error"] else details
     return True, f"stocks forecast {job} ok", details
 
 

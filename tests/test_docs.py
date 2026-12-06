@@ -18,8 +18,14 @@ def test_lists_readme_and_docs_but_never_notes(tmp_path, monkeypatch):
     assert docs.read_doc("faq") == "# Questions\n"
 
 
+def test_every_name_in_the_tab_order_is_a_real_doc():
+    """ORDER once listed docs that had been renamed away, so the tab order silently ignored them."""
+    for name in docs.ORDER:
+        assert docs._path(name) is not None, f"{name!r} is in docs.ORDER but is not a doc"
+
+
 def test_rejects_paths_and_unknown_names():
-    for bad in ("../pyproject", "..\pyproject", "docs/faq", "faq.md", "", "nope", "-x"):
+    for bad in ("../pyproject", r"..\pyproject", "docs/faq", "faq.md", "", "nope", "-x"):
         assert docs.read_doc(bad) is None
 
 

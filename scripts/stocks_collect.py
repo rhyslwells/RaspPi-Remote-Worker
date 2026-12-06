@@ -4,8 +4,6 @@ Stocks Collect Script
 Runs one stocks collector job on demand from the web UI (the timers run it on a schedule).
 """
 
-import contextlib
-import io
 import sys
 from pathlib import Path
 
@@ -36,7 +34,8 @@ PARAMS = [
 
 
 def main(params=None):
-    from stocks.collector import cli, db
+    from stocks import task_support
+    from stocks.collector import cli
 
     params = params or {}
     job = params.get("job") or "fetch"
@@ -56,31 +55,17 @@ def main(params=None):
             days = min(days, 700)
         argv += ["--days", str(days), "--interval", interval]
 
-    printed = io.StringIO()
-    try:
-        with contextlib.redirect_stdout(printed):
-            code = cli.main(argv)
-    except SystemExit as exc:  # argparse rejecting the arguments
-        code = exc.code if isinstance(exc.code, int) else 2
-    except Exception as exc:  # a bad ticker name, for example
-        return False, f"stocks {job} failed", f"{type(exc).__name__}: {exc}"
+    code, details, error = task_support.run_cli(cli.main, argv)  # details: the data-check lines it printed
+    if error:
+        return False, f"stocks {job} failed", error
 
     # The run is recorded by the collector itself; read it back for the summary.
-    details = printed.getvalue().strip()  # data-check lines
-    try:
-        conn = db.connect_ro()
-        row = conn.execute(
-            "SELECT rows_written, duration_s, error FROM collector_runs WHERE job=? "
-            "ORDER BY id DESC LIMIT 1", (job,)
-        ).fetchone()
-        conn.close()
-        if row:
-            summary = f"{row['rows_written']} rows in {row['duration_s']}s"
-            if row["error"]:
-                summary += f"; {row['error']}"
-            details = f"{summary}\n{details}".strip()
-    except Exception as e:  # noqa: BLE001 - the summary line is a nicety
-        details = f"{details}\n(could not read the run summary: {type(e).__name__}: {e})".strip()
+    row = task_support.last_run(job)
+    if row:
+        summary = f"{row['rows_written']} rows in {row['duration_s']}s"
+        if row["error"]:
+            summary += f"; {row['error']}"
+        details = f"{summary}\n{details}".strip()
     if code == 0:
         return True, f"stocks {job} ok", details
     return False, f"stocks {job} failed", details

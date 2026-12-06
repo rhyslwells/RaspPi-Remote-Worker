@@ -5,7 +5,7 @@ Pi check: is this machine working correctly?
 Reads the Pi's health (temperature, power, load, memory, disk), checks that the repo's data/ and
 logs/ folders can be written, that the clock is in sync, that the internet is reachable, and that
 the services and timers that should be running are. Changes nothing except a short-lived test
-file in data/ and logs/. The Google Sheet is no longer involved.
+file in data/ and logs/.
 """
 
 import os

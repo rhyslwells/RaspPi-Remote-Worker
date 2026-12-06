@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import stocks_update
 from stocks_synth import add_hourly
-from stocks import forecast
+from stocks import forecast, task_support
 from stocks.collector import cli, db
 from stocks.forecaster import engine, models
 
@@ -137,6 +137,6 @@ def test_update_runs_fetch_then_forecast(monkeypatch):
 def test_update_reports_forecast_failure(monkeypatch):
     monkeypatch.setattr(cli, "main", lambda argv: 0)
     monkeypatch.setattr(forecast, "main", lambda argv: 1)
-    monkeypatch.setattr(stocks_update, "_last_error", lambda: "every ticker is stale")
+    monkeypatch.setattr(task_support, "last_run", lambda job: {"error": "every ticker is stale"})
     ok, message, details = stocks_update.main({})
     assert not ok and message == "stocks update failed at forecast" and "stale" in details

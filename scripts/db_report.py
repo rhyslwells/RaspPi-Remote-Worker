@@ -42,7 +42,7 @@ PARAMS = [
      "help": "How many of the newest runs to list, 1 to 200. Only used with a script name."},
 ]
 CELL_CHARS = 200  # per-field truncation so the report stays readable
-MAX_DETAILS = 40000  # the sheet cell limit is 50,000 characters
+MAX_DETAILS = 40000  # the whole report is shown on a phone and stored in the run history
 
 
 def _clip(value, width: int = CELL_CHARS) -> str:

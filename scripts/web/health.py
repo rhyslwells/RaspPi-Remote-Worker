@@ -5,7 +5,7 @@ and whether background sampling is running.
 
 Read only. The readings come from utils/health_metrics.py (so there is one place that
 knows how to read the Pi), and the history from the `health` table of data/pulse_monitor.db.
-Nothing here uses the Google Sheet. Off the Pi most readings are None.
+Off the Pi most readings are None.
 """
 
 import sqlite3
@@ -46,7 +46,7 @@ def schedule() -> str:
 
 def history(hours: int) -> tuple:
     """(rows, last_sample_time). Each row follows COLUMNS."""
-    since = (datetime.now() - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    since = (datetime.now() - timedelta(hours=hours)).strftime(script_db.TIME_FORMAT)
     try:
         conn = script_db.connect("pulse_monitor", create=False)
     except FileNotFoundError:
@@ -70,7 +70,7 @@ def snapshot(hours: int = 24) -> Dict[str, Any]:
         hours = 24
     points, last = history(hours)
     return {
-        "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "server_time": script_db.now_text(),
         "now": current(),
         "schedule": schedule(),
         "last_sample": last,

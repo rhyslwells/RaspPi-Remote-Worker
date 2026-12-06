@@ -11,7 +11,7 @@ A script may declare the parameters it accepts at module level:
 
 The web UI builds its form from this list and ``run_script.py`` validates the values
 with ``coerce_params`` before calling ``main(params)``. Values may arrive as strings
-(the Google Sheet, a form) or already typed (JSON); both are accepted.
+(a form) or already typed (JSON); both are accepted.
 
 Supported types: str, int, float, bool, date (YYYY-MM-DD), choice (needs "options").
 Optional keys per field: label, default, required (default False), min, max (int and
@@ -21,8 +21,9 @@ the field).
 """
 
 from datetime import date
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+from utils import script_db
 
 TYPES = ("str", "int", "float", "bool", "date", "choice")
 
@@ -30,14 +31,10 @@ TYPES = ("str", "int", "float", "bool", "date", "choice")
 # run_script.py. run_script would recurse; pulse_monitor runs from pulse-sample.timer.
 NOT_TASK_SCRIPTS = frozenset({"run_script", "pulse_monitor"})
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
-
 
 def _database_names() -> List[str]:
-    """Names of the per-script databases in data/ (file stems), sorted."""
-    if not DATA_DIR.is_dir():
-        return []
-    return sorted(p.stem for p in DATA_DIR.glob("*.db"))
+    """Names of the per-script databases in the data folder (file stems), sorted."""
+    return [path.stem for path in script_db.list_databases()]
 
 
 def _watchlist_symbols() -> List[str]:

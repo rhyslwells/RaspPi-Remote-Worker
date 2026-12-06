@@ -229,7 +229,8 @@ def trend(symbol: str, days: int) -> dict:
 
 
 def to_local(ts_utc: str, tz: str) -> datetime:
-    return parse_ts(ts_utc).astimezone(ZoneInfo(tz)).replace(tzinfo=None)
+    """A stored UTC string as a naive datetime in the named time zone."""
+    return base.to_local(ts_utc, ZoneInfo(tz))
 
 
 # --- forecasts ---------------------------------------------------------------------
@@ -359,21 +360,21 @@ def track_record(symbol, model: str, horizon: str, days=None) -> dict:
     return out
 
 
+def _cumulative(frame: pd.DataFrame, col: str) -> pd.Series:
+    """Running total of ``col`` over target time (rows that share a target time count together)."""
+    return frame.assign(t=pd.to_datetime(frame["target_ts"], utc=True)).groupby("t")[col].sum().cumsum()
+
+
 def equity_curves(symbol, model: str, horizon: str) -> dict:
     """Cumulative net P&L over target time: the model, always-long and naive."""
     df = _scored(symbol, model, horizon)
     if df.empty:
         return {}
-
-    def cum(frame, col):
-        s = frame.assign(t=pd.to_datetime(frame["target_ts"], utc=True)).groupby("t")[col].sum().fillna(0)
-        return s.cumsum()
-
-    curves = {model: cum(df, "pnl_gbp"), "Always long": cum(df, "baseline_long_pnl_gbp")}
+    curves = {model: _cumulative(df, "pnl_gbp"), "Always long": _cumulative(df, "baseline_long_pnl_gbp")}
     if model != "naive":
         naive = _scored(symbol, "naive", horizon)
         if len(naive):
-            curves["naive"] = cum(naive, "pnl_gbp")
+            curves["naive"] = _cumulative(naive, "pnl_gbp")
     return curves
 
 
@@ -394,7 +395,7 @@ def stake_simulation(symbol, model: str, horizon: str, stake: float, days) -> di
     df = df.assign(pnl=df["pnl_gbp"] * scale, long_pnl=df["baseline_long_pnl_gbp"] * scale)
     trades = df[df["status"] == "scored"]
     n = len(trades)
-    curve = df.assign(t=pd.to_datetime(df["target_ts"], utc=True)).groupby("t")["pnl"].sum().cumsum()
+    curve = _cumulative(df, "pnl")
     drawdown = float((curve.cummax().clip(lower=0) - curve).max()) if len(curve) else 0.0
     out = {
         "stake": stake, "first": df["target_ts"].min(), "last": df["target_ts"].max(),
@@ -406,8 +407,7 @@ def stake_simulation(symbol, model: str, horizon: str, stake: float, days) -> di
         "worst": float(trades["pnl"].min()) if n else None,
         "always_long": float(df["long_pnl"].sum()),
         "max_drawdown": drawdown,
-        "curves": {model: curve, "Always long": df.assign(t=pd.to_datetime(df["target_ts"], utc=True))
-                   .groupby("t")["long_pnl"].sum().cumsum()},
+        "curves": {model: curve, "Always long": _cumulative(df, "long_pnl")},
         "naive": None,
     }
     if model != "naive":
@@ -415,9 +415,7 @@ def stake_simulation(symbol, model: str, horizon: str, stake: float, days) -> di
         if since:
             naive = naive[naive["target_ts"] >= since]
         if len(naive):
-            ncurve = (naive.assign(t=pd.to_datetime(naive["target_ts"], utc=True),
-                                   pnl=naive["pnl_gbp"].fillna(0) * stake / naive["stake_gbp"])
-                      .groupby("t")["pnl"].sum().cumsum())
+            ncurve = _cumulative(naive.assign(pnl=naive["pnl_gbp"].fillna(0) * stake / naive["stake_gbp"]), "pnl")
             out["curves"]["naive"] = ncurve
             out["naive"] = float(ncurve.iloc[-1])
     return out
@@ -484,13 +482,17 @@ def champion_table(horizon: str) -> list:
     return out
 
 
+def _champion_window_start() -> str:
+    """Where the per-stock champion window begins: UTC, as stored."""
+    return (_utc_now() - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(FMT)
+
+
 def band_table(horizon: str) -> list:
     """Band and median quality per model for a hold length over the champion window (see standing.band_scores)."""
-    size, n = parse_horizon(horizon)
-    since = (datetime.now(timezone.utc) - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(standing.FMT)
+    n = parse_horizon(horizon)[1]
     try:
         with _conn() as c:
-            return standing.band_scores(c, since, n)
+            return standing.band_scores(c, _champion_window_start(), n)
     except sqlite3.OperationalError:
         return []
 
@@ -498,11 +500,10 @@ def band_table(horizon: str) -> list:
 def skill_table(horizon: str) -> list:
     """Every real model on every stock for a hold length, over the champion window: error skill against naive,
     the Diebold-Mariano p, the same against the drift and seasonal_naive yardsticks, and whether it passes the skill test (rules: standing.qualifying). Best skill first."""
-    size, n = parse_horizon(horizon)
-    since = (datetime.now(timezone.utc) - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(standing.FMT)
+    n = parse_horizon(horizon)[1]
     try:
         with _conn() as c:
-            stats = standing._stats(c, since)
+            stats = standing.model_stats(c, _champion_window_start())
     except sqlite3.OperationalError:
         return []
     names = {s["yahoo"]: s["ticker"] for s in symbols()}
@@ -515,7 +516,7 @@ def skill_table(horizon: str) -> list:
                 continue
             out.append({"ticker": names[sym], "model": m, "n_err": s["n_err"], "skill": s["skill"], "p": s["p"],
                         "skill_drift": s["skill_drift"], "p_drift": s["p_drift"], "skill_seas": s["skill_seas"],
-                        "rank_skill": s["rank_skill"], "real": standing._has_skill(s)})
+                        "rank_skill": s["rank_skill"], "real": standing.has_skill(s)})
     return sorted(out, key=lambda r: -r["rank_skill"])
 
 
@@ -616,7 +617,7 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
     yet and its target time is still ahead. With a ``model`` every stock uses that model; with None
     each stock uses its own assigned model (falling back to naive, whose
     tickers are listed under "fallback": no model beat naive there). Returns {"trades": [...best
-    expected profit first], "no_trade": [tickers], "unassigned": [], "fallback": [tickers]}; each
+    expected profit first], "no_trade": [tickers], "fallback": [tickers]}; each
     trade row carries the forecast, the stock's details and its trade idea.
     """
     size, n = parse_horizon(horizon)
@@ -631,14 +632,14 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
             (model, model, size, n, now),
         ).fetchall()
     info = {s["yahoo"]: s for s in symbols()}
-    want, unassigned, fallback = {}, [], []
+    want, fallback = {}, []  # fallback: yahoo symbols with no assigned model (naive is shown for them)
     if model is None:
         mine = stock_champions(horizon)
-        for yahoo, s in info.items():
+        for yahoo in info:
             m = standing.pick_model(mine.get(yahoo), None)
             want[yahoo] = m or "naive"
             if not m:
-                fallback.append(s["ticker"])
+                fallback.append(yahoo)
     trades, no_trade = [], []
     for r in rows:
         fc = dict(r)
@@ -654,9 +655,8 @@ def suggestions(model, horizon: str, stake: float = None) -> dict:
         trades.append({"fc": fc, "sym": sym, "idea": idea, "expected": expected})
     trades.sort(key=lambda t: (t["expected"] is None, -(t["expected"] or 0)))
     has_naive = {r["symbol"] for r in rows if r["model"] == "naive"}  # a fallback needs naive's forecast to show
-    fallback = [t for t in fallback if next(y for y, s in info.items() if s["ticker"] == t) in has_naive]
-    return {"trades": trades, "no_trade": sorted(no_trade), "unassigned": sorted(unassigned),
-            "fallback": sorted(fallback)}
+    return {"trades": trades, "no_trade": sorted(no_trade),
+            "fallback": sorted(info[y]["ticker"] for y in fallback if y in has_naive)}
 
 
 # --- paper-trade ledger (schema v6) ------------------------------------------------

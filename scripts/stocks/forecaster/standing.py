@@ -151,7 +151,7 @@ def skill_stats(h: int, series: dict) -> dict:
     return out
 
 
-def _stats(conn, since: str) -> dict:
+def model_stats(conn, since: str) -> dict:
     """{(symbol, horizon): {model: {n, mean, long, <skill_stats fields>}}} since ``since``: profit over scored
     daily trades (n, mean, long, shares of the stake) and error skill over every matured forecast."""
     rows = conn.execute(
@@ -230,7 +230,7 @@ def band_scores(conn, since: str, horizon: int) -> list:
     return sorted(out, key=lambda r: -r["skill"])
 
 
-def _has_skill(s: dict) -> bool:
+def has_skill(s: dict) -> bool:
     """Closer than naive and than the constant-drift forecast with a real lead (p <= CHAMPION_SKILL_P), and
     closer than seasonal_naive. A yardstick with nothing to compare (``None``: too few bars or no seasonal
     forecasts on the same days) is not held against the model, but naive's test must be there."""
@@ -253,7 +253,7 @@ def qualifying(models: dict) -> list:
     for name, s in models.items():
         if name in BASELINES or s["n"] < config.CHAMPION_STOCK_MIN_SAMPLE or s["mean"] is None or s["mean"] <= 0:
             continue
-        if not _has_skill(s):
+        if not has_skill(s):
             continue
         if s["long"] is not None and s["mean"] <= s["long"]:
             continue
@@ -279,7 +279,7 @@ def assign(conn, now=None) -> dict:
     now = now or datetime.now(timezone.utc)
     stamp = now.strftime(FMT)
     since = (now - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(FMT)
-    stats = _stats(conn, since)
+    stats = model_stats(conn, since)
     current = {
         (r["symbol"], r["horizon_bars"]): r
         for r in conn.execute("SELECT * FROM champions WHERE bar_size = '1d'")

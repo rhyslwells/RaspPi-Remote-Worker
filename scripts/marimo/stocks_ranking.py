@@ -112,7 +112,7 @@ def _(standing, config, datetime, db, hold, problem, q, stock, timedelta, timezo
         _since = (datetime.now(timezone.utc) - timedelta(days=config.CHAMPION_STOCK_WINDOW_DAYS)).strftime(standing.FMT)
         _conn = db.connect_ro()
         try:
-            stats = standing._stats(_conn, _since).get((stock.value, _h), {})
+            stats = standing.model_stats(_conn, _since).get((stock.value, _h), {})
             try:
                 _row = _conn.execute("SELECT * FROM champions WHERE symbol=? AND bar_size='1d' AND horizon_bars=?",
                                      (stock.value, _h)).fetchone()

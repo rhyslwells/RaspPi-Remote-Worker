@@ -14,8 +14,7 @@ from typing import Dict, List, Optional
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_DIR = REPO_ROOT / "docs"
 PRIVATE = {"notes"}
-ORDER = ["README", "web-ui", "scripts", "setup", "faq", "notebooks", "stocks",
-         "improvements", "script_ideas"]
+ORDER = ["README", "web-ui", "scripts", "setup", "faq", "notebooks", "stocks", "models", "ideas"]
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 

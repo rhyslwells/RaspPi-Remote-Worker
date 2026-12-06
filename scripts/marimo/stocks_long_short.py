@@ -102,7 +102,9 @@ def _(BASELINES, go, hold, mo, np, pd, problem, stock, trades):
             split = split[~split["model"].isin(BASELINES)]
             _lines = ["| Model | Long trades | Long hit | Long net (bps) | Short trades | Short hit | Short net (bps) |",
                       "|---|---|---|---|---|---|---|"]
-            _f = lambda v, fmt: "n/a" if np.isnan(v) else format(v, fmt)
+            def _f(v, fmt):
+                return "n/a" if np.isnan(v) else format(v, fmt)
+
             for _r in split.itertuples():
                 _lines.append(f"| {_r.model} | {_r.long_n} | {_f(_r.long_hit, '.0%')} | {_f(_r.long_bps, '+.1f')} | "
                               f"{_r.short_n} | {_f(_r.short_hit, '.0%')} | {_f(_r.short_bps, '+.1f')} |")

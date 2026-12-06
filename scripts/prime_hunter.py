@@ -9,12 +9,11 @@ Parameters (web UI form, see PARAMS):
 """
 
 import sys
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from utils.script_db import connect
+from utils.script_db import connect, now_text
 
 # Parameters shown as form fields in the web UI (see utils/params.py).
 SECTION = "general"  # tab on the web page: general, pi or stocks
@@ -34,17 +33,17 @@ PARAMS = [
 def find_primes(start: int, end: int) -> list:
     """
     Find all primes between start and end (inclusive).
-    
+
     Args:
         start: Starting integer
         end: Ending integer
-        
+
     Returns:
         List of prime numbers found
     """
     if start < 2:
         start = 2
-    
+
     primes = []
     for num in range(start, end + 1):
         is_prime = all(num % i != 0 for i in range(2, int(num ** 0.5) + 1))
@@ -62,6 +61,7 @@ def store_primes(primes: list):
         (a database problem must not fail the run).
     """
     try:
+        found_at = now_text()
         db = connect("prime_hunter")
         try:
             with db:
@@ -72,7 +72,7 @@ def store_primes(primes: list):
                 before = db.execute("SELECT COUNT(*) FROM primes").fetchone()[0]
                 db.executemany(
                     "INSERT OR IGNORE INTO primes (n, first_found) VALUES (?, ?)",
-                    [(p, datetime.now().strftime("%Y-%m-%d %H:%M:%S")) for p in primes],
+                    [(p, found_at) for p in primes],
                 )
                 after = db.execute("SELECT COUNT(*) FROM primes").fetchone()[0]
         finally:
@@ -99,7 +99,7 @@ def main(params=None):
 
         start = int(params["start"])
         end = int(params["end"])
-        
+
         # Find primes in the specified range
         primes = find_primes(start, end)
 
@@ -107,12 +107,12 @@ def main(params=None):
         new_count = store_primes(primes)
         if new_count is not None:
             message += f" ({new_count} new stored)"
-        
+
         # Record all primes in details
         details = f"Primes: {primes}"
-        
+
         return (True, message, details)
-        
+
     except Exception as e:
         return (False, "Error finding primes", str(e))
 

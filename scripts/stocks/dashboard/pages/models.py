@@ -154,4 +154,11 @@ def body(horizon, model, _marker):
             "random, and with many models and stocks a few look good by chance. " + components.OVERLAP_NOTE,
             "How to read this"),
         _skill_table(skill) if skill else components.empty("No scored forecasts in the window yet."),
+        html.H5(f"Band quality, {queries.horizon_label(horizon)}", className="mt-4"),
+        components.info(
+            "Each forecast comes with a band (q10 to q90) that should hold about 80% of the real outcomes. Pinball "
+            "skill scores the whole forecast (q10, median and q90) against naive's band on the same stock and day: "
+            "above 0 is better than naive. Stocks ahead counts the stocks where that skill is positive. All stocks "
+            f"together, over the last {config.CHAMPION_STOCK_WINDOW_DAYS} days.", "How to read this"),
+        _band_table(bands) if bands else components.empty("No scored forecasts with a band in the window yet."),
     ])
