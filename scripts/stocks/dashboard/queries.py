@@ -23,7 +23,6 @@ from stocks.forecaster.models import BASELINES
 from utils import collector_base as base
 
 FMT = base.UTC_FMT
-TRADED = ("scored", "no_trade")  # eval statuses that count as a scored forecast
 
 
 @contextmanager
@@ -363,19 +362,6 @@ def track_record(symbol, model: str, horizon: str, days=None) -> dict:
 def _cumulative(frame: pd.DataFrame, col: str) -> pd.Series:
     """Running total of ``col`` over target time (rows that share a target time count together)."""
     return frame.assign(t=pd.to_datetime(frame["target_ts"], utc=True)).groupby("t")[col].sum().cumsum()
-
-
-def equity_curves(symbol, model: str, horizon: str) -> dict:
-    """Cumulative net P&L over target time: the model, always-long and naive."""
-    df = _scored(symbol, model, horizon)
-    if df.empty:
-        return {}
-    curves = {model: _cumulative(df, "pnl_gbp"), "Always long": _cumulative(df, "baseline_long_pnl_gbp")}
-    if model != "naive":
-        naive = _scored(symbol, "naive", horizon)
-        if len(naive):
-            curves["naive"] = _cumulative(naive, "pnl_gbp")
-    return curves
 
 
 def stake_simulation(symbol, model: str, horizon: str, stake: float, days) -> dict:

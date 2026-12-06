@@ -16,6 +16,7 @@ RaspPi-Remote-Worker/
 │   ├── marimo/                # Marimo notebooks (one .py each), cards on the web UI's Marimo tab; see docs/notebooks.md
 │   ├── stocks/                # Stock bar collector, forecaster and dashboard (own timers); see docs/stocks.md
 │   │   ├── collect.py, forecast.py
+│   │   ├── task_support.py    # What the scripts/stocks_*.py task scripts share (call a CLI, read back its recorded run)
 │   │   ├── explore.py         # Pure statistics for the stocks notebooks (scripts/marimo/stocks_*.py)
 │   │   ├── collector/         # config (watchlist), store (data/stocks.db), Yahoo fetch, CLI
 │   │   ├── forecaster/        # baseline models and the scoring engine

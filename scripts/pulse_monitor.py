@@ -32,7 +32,6 @@ from utils.health_metrics import (
 )
 from utils.script_db import now_text
 
-SCRIPT_NAME = "pulse_monitor.py"
 DESCRIPTION = (
     "Takes one health snapshot of the Pi and stores it. The Pi health chart on the web "
     "page draws these samples; pulse-sample.timer takes one every few minutes."

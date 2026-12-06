@@ -2,6 +2,20 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.33.0 - 2026-12-06
+
+Code-quality pass over `scripts/`: duplicated code folded into one place each, dead code removed, and one dashboard section that the docs promised but nothing drew. No schema, dependency or systemd change. `scripts/web/` and `scripts/utils/` changed, so the web UI needs a restart after the pull (`restart_pi` mode `web`; `git_pull_update` says so), and the stocks dashboard needs one to show the Models page change.
+
+- **One owner for the data folder and the run timestamp.** `utils/script_db.py` now reads `PI_CONTROL_DATA` itself (the runner and the web engine each had a copy of that block) and holds the run timestamp format (`TIME_FORMAT`, `now_text()`), which the web UI compares as text with each script's `runs` rows and which the Pi health history filters on. `utils/params.py` had a third copy of the data folder that ignored the override, so the form's database list could name the wrong folder; it now asks `script_db`.
+- **The Models page shows band quality.** The table of in-band share and pinball skill per model, described in the 0.32.0 notes and in `docs/stocks.md`, was computed on every page load and never drawn. It is now drawn below the skill table.
+- **The `stocks_*` task scripts share one helper** (`stocks/task_support.py`): call a command line, capture its output and exit code (argparse exits included), and read back the run it recorded. Five copies of that block are gone. One detail changes: if the recorded run cannot be read from the database, the details no longer carry a "(could not read the run summary: ...)" note; it is logged instead.
+- **Collector `cli.py`:** `fetch` and `backfill` share one daily-bar pipeline (`_store_daily`), `daily_lookback` and `hourly_lookback` share `_lookback`, the `symbols` rows are built once, the prune cutoff uses the shared UTC format, and the `JobLock` and `Locked` wrappers are gone. The log line "fetch: N/M tickers with daily bars" now reads "daily bars for N/M tickers", and backfill logs it too.
+- **Dashboard queries:** one `_cumulative` helper replaces three copies of the equity-curve code, the champion window start is worked out once, `to_local` delegates to `collector_base`, and `suggestions()` loses its always-empty `unassigned` key and a reverse ticker lookup. `standing.model_stats` and `standing.has_skill` are public (the dashboard and a notebook were calling the private `_stats` and `_has_skill`).
+- **Removed, unreferenced anywhere:** `queries.equity_curves` and `TRADED`, `fetch.rows_5m`, `collector_base.today_in`, `suggest.CODES`, `pulse_monitor.SCRIPT_NAME`.
+- **Small fixes:** `prime_hunter` stamped every prime with its own clock call; the Docs tab order named two docs that no longer exist and left out `models` and `ideas`; stale "Google Sheet" comments are gone; the `stocks_long_short` notebook's lambda is a `def`.
+- Checked by running every stocks notebook headless on a synthetic database before and after: all 13 produce output of identical size.
+- Tests: 163 passed (19 new: the task helper and scripts, the daily-bar pipeline, the data folder override, the Docs tab order, and the Models page band table, which fails on the old page).
+
 ## 0.32.0 - 2026-12-05
 
 Stocks: champions are picked on forecasting skill, not on profit. No schema, dependency or systemd change.

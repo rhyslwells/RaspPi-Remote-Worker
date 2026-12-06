@@ -80,14 +80,6 @@ def _num(v):
     return None if pd.isna(v) else float(v)
 
 
-def rows_5m(df: pd.DataFrame) -> list[dict]:
-    return [
-        {"symbol": r.symbol, "ts": r.ts.strftime("%Y-%m-%dT%H:%M:%SZ"),
-         **{f: _num(getattr(r, f)) for f in FIELDS}}
-        for r in df.itertuples(index=False)
-    ]
-
-
 def rows_1h(df: pd.DataFrame, now: pd.Timestamp | None = None) -> list[dict]:
     """Hourly bars keyed by UTC bar start. Bars starting in the current hour or later are dropped: they
     are still forming (or, rarely, stamped in the future), and a stored half-built bar would be restated."""

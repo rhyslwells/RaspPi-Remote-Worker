@@ -26,7 +26,6 @@ from stocks.forecaster import standing
 logger = logging.getLogger(__name__)
 FMT = standing.FMT
 ACTIONS = {"long": "buy", "short": "sell", "no_trade": "hold"}
-CODES = ("champion", "naive_fallback", "champion_abstained")
 
 
 def _move(fc) -> float:

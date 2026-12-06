@@ -18,7 +18,7 @@ import logging.handlers
 import os
 import sqlite3
 import time
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
@@ -42,10 +42,6 @@ def parse_utc(ts: str) -> datetime:
 def to_local(ts_utc: str, tz: ZoneInfo) -> datetime:
     """A stored UTC string as a naive datetime in ``tz`` (what the charts plot)."""
     return parse_utc(ts_utc).astimezone(tz).replace(tzinfo=None)
-
-
-def today_in(tz: ZoneInfo) -> date:
-    return datetime.now(tz).date()
 
 
 # --- SQLite -----------------------------------------------------------------
