@@ -2,7 +2,7 @@
 
 Everything proposed and not built, in one place. It replaces `docs/improvements.md`, `docs/script_ideas.md` and the open part of the local stocks backlog (`debug/stocks/ARCHIVE/4-stocks-future-ideas.md`), merged on 2026-11-29.
 
-**Status of everything here: idea, not implemented.** Nothing on this page is a plan. Before building one, scope it (`/scope`) and check it against the ask-first list in `.claude/CLAUDE.md` (schema, systemd, dependencies). When an idea is built, delete it here and document it where it belongs; [CHANGELOG.md](../CHANGELOG.md) keeps the history. Stocks ideas keep their old numbers (S2, S25, ...) so older notes still point at the right one. Every stocks idea below that is still wanted has a local scope stub in `debug/stocks/future/` (one folder each, gitignored); stale ones are in `debug/stocks/ARCHIVE/`.
+**Status of everything here: idea, not implemented.** Nothing on this page is a plan. Before building one, scope it (`/scope`) and check it against the ask-first list in `.claude/CLAUDE.md` (schema, systemd, dependencies). When an idea is built, delete it here and document it where it belongs; [CHANGELOG.md](../CHANGELOG.md) keeps the history. Stocks ideas keep their old numbers (S2, S25, ...) so older notes still point at the right one. Most stocks ideas below have a local scope stub in `debug/stocks/future/` (one folder each, gitignored); stale ones are in `debug/stocks/ARCHIVE/`. The rows under "Stocks: champions" and "Stocks: cleanup decisions" (added 2026-12-06) have no stub; their evidence is in the local notes named in those sections.
 
 Cost: **S** under an hour, **M** a session, **L** needs design first. **Ask** marks a change that needs agreement first (schema, systemd unit, dependency).
 
@@ -16,6 +16,7 @@ Cost: **S** under an hour, **M** a session, **L** needs design first. **Ask** ma
 | **Longer or detached runs.** A per-script timeout above 30 minutes, or a run that outlives the page | Needed by every long-running idea below | M, Ask |
 | **Result files.** Bulky output goes to a file in `data/`, and the result carries its path | `prime_hunter` still returns every prime in `details` | S |
 | **Systemd `PATH`.** Add `/usr/local/bin:/usr/bin:/bin` to the web unit's `PATH` | Scripts cannot call `git` and other system tools by name (`git_pull_update` searches `/usr/bin` as a workaround) | S, Ask |
+| **Clearer stocks buttons on the control panel.** Group the stocks actions by what they do and say what each one runs | The stocks buttons do not flow and it is unclear what they do (user, 2026-12-05). 0.34.0 fixed accessibility only. The page is `scripts/web/static/index.html` | M |
 
 ## New task scripts
 
@@ -66,12 +67,42 @@ The earlier GB grid collector and dashboard were removed in 0.25.0 (recoverable 
 | S4 | Tune the windows and minimum trades per hold length | 60 days and 100 trades may leave 10 and 21-day holds without a winner for a long time. Look at real data first | S |
 | - | A direction threshold that grows with the hold length | 0.15% is the same for a 1-day and a 21-day hold, though a 21-day move is far noisier | S |
 
+## Stocks: champions
+
+The goal is in [OBJECTIVE.md](../OBJECTIVE.md): following the suggestions should make the most profit, and a champion should be the most profitable and the most accurate model for its stock and hold length. Measured on 2026-12-05 (10 stocks, 400-day replay): followed suggestions trail buy-and-hold at 5 to 21 days, sells lose money, and the 7 champions cannot be told from luck. None of the ideas below is built. They have no scope stubs; the measurements are in the local note `debug/stocks/champion-brainstorm-2026-12-05.md`. The open definition questions (which of profit and accuracy wins, which sample, the significance test) are listed in OBJECTIVE.md and must be answered before the champion rule changes.
+
+| # | Idea | Why | Cost |
+|---|---|---|---|
+| - | Placebo run: push random-signal models through the same backtest, champion rule and replay on a scratch copy of the database (`STOCKS_DB`) | Shows how many pairs win by luck and what following them costs, so "7 champions that trail buy-and-hold" splits into machinery and models | S |
+| - | Judge champions on timing alpha, buys and sells separately: the outcome after the call minus the stock's own average, an overlap-aware t, both halves of the sample agreeing | A buy earns exactly what always-long earns, so the "ahead of always-long" gate can only be passed through sells; error on the median return is mostly drift | M |
+| - | Prove the model across stocks and holds first, then assign per stock among proven models, shrunk toward the pooled result | Picking the best of 50 pairs mostly picks luck: the 10 stocks are about 2.9 independent bets, and the smallest edge provable in the 19-month window is about 2.2% per 21 days | L |
+| - | A headline measure on the dashboard: followed-suggestions profit against buy-and-hold and against cash, per hold length, walk-forward, with an overlap-aware interval | The stored `replay` suggestions hold the data. It is the number every rule change should be judged by | M |
+| - | Market-neutral pooled ridge: target the stock's return minus the cross-section's, features demeaned per day | Skill can no longer be drift, and a sell becomes "underperformer in a weak market" with its own gate | M |
+| - | Aim the hourly features at the 1-day hold: buys only until sells prove themselves, and a no-trade zone in units of the band | The one hold where drift cannot flatter a buy. The hourly ridge models show a thin 1-day lead that needs replicating, and it only survives costs up to about 14 to 21 bps (see S9) | M |
+| - | Daily-only features for the long holds: 12-1 month momentum, distance from the 52-week high, volume shock, market-adjusted 1-week reversal (numpy, no new dependency) | Uses the 1,500 daily bars the ridge models ignore. Expect small effects that only show across stocks | M |
+| - | Shrink each forecast by the slope of outcome on forecast from the model's own backtest (between 0 and 1) | `ridge_pooled` is 2.2% worse than naive at 21 days because it predicts moves it cannot back up | S |
+| - | An act-or-skip meta-model: a calibrated chance that a call earns after costs, from signal-to-noise, model agreement, volatility and earnings inside the window | The confidence half of the purpose. Needs more evidence first | L |
+| - | Show two confidences on each suggestion (how proven the model is, and the expected move against costs), and say "no trade (stay in cash)" instead of "hold" | "Hold" reads as "keep what you own", but the default stance is cash | S |
+
+## Stocks: cleanup decisions
+
+From the redundancy audit of 2026-12-06. The safe part is built (0.35.1: 5-minute leftovers, unused features, one drift definition, stale text). What is left changes documented behaviour, the schema or a dependency, so it needs a decision first. The audit is in the local note `debug/stocks/redundancy-audit-2026-12-06.md`.
+
+| # | Idea | Why | Cost |
+|---|---|---|---|
+| - | Remove the pooled winner (the model with the best profit over 60 days across all stocks), so "no champion" means naive everywhere, and use one definition of "proven" on Decide, Suggestions and the champion rule | The pooled winner ranks on profit with no skill test, and `decision.verdict` and `standing.qualifying` can disagree on one screen. "Winner (auto)" with no stock chosen would mean naive | M |
+| - | One stored record for "the suggestion": the Suggestions page and the phone digest read the stored live row instead of recomputing it | The page, the notification and the Ledger can disagree after a partial run. The digest also imports the dashboard's `queries`, against the rule that jobs do not import each other | M |
+| - | Narrow `forecast_paths`: store the full path only for the assigned models and naive, or stop at the five stored horizons | Every model forecasts steps 1 to 21 each night (about four times the ridge fits) and the table grows about 140 MB a year, yet vintages do not feed champion selection. Measure the first Pi week first | M |
+| - | Freeze the seven explainer notebooks (`predictability`, `backtest`, `hourly_features`, `suggestion`, `agreement`, `price_forecasts`, `what_if`) as static snapshots (`/notebook-snapshot`) and stop serving them live, with `explore.py` | About 1,600 lines that explain a result instead of judging a champion. Decide first whether the rule models (momentum, mean reversion, trend), now only in `stocks_backtest`, are wanted as yardsticks | M |
+| - | Trim the pages that overlap (Decide, What if, FAQ), and make the `stocks_update` card run `ag-run` as `stocks-nightly.service` does | None of them measures the headline, and the card and the timer do different things | M |
+| - | Drop `statsmodels` and `requests` from the `stocks` extra | Neither is imported (`yfinance` brings `requests`). Decide together with "A local linear trend model" under more models, which would use `statsmodels` | S, Ask |
+
 ## Stocks: trading realism
 
 | # | Idea | Why | Cost |
 |---|---|---|---|
-| S9 | Costs per exchange (UK stamp duty, wider spreads on small caps) instead of one 10 bps | One flat cost flatters some stocks and punishes others | M |
-| S27 | A long-only switch on Suggestions and What if | Many UK retail accounts (an ISA) cannot short | S |
+| S9 | Costs per exchange (UK stamp duty, wider spreads on small caps) instead of one 10 bps | One flat cost flatters some stocks and punishes others. Trading 212 charges no commission, but by search summaries (not yet checked on their page) a GBP-funded US share pays about 30 bps round trip in currency conversion and a UK share about 50 bps with stamp duty. It only decides the 1 to 2 day holds. Check one real round trip in the Trading 212 history first; scores change, so rebuild | M |
+| S27 | A long-only switch on Suggestions and What if | Many UK retail accounts (an ISA) cannot short. **Decided against on 2026-12-05:** sells stay, scored as if stock backed them, so the sell side has to earn its profit | S |
 | S8 | Cap the number of open trades, and size by confidence | Overlapping trades can tie up more than one stake; What if ignores this | M |
 | S30 | Exchange holiday calendars for target days | A target on a holiday is scored `skipped_no_bar`, and the "sell by" date shown is wrong | M |
 | S17 | Order tickets: entry, target and stop on a card | Depends on the suggestions being trustworthy first | L |
@@ -110,6 +141,7 @@ Built: [vintages.md](vintages.md). Not built:
 | S15 | A "Today" strip on Suggestions: number of ideas, the best one, last data time | One glance without scrolling | S |
 | S13 | A bottom tab bar instead of the menu button | Only if the menu proves slow in practice | S |
 | S16 | Cache the leaderboard and pooled winner for a minute | Every page load recomputes every model's record | S |
+| - | A `/grill-me` pass on the marimo notebooks, so they teach the concepts alongside the numbers | Wanted so the concepts are easier to follow while viewing the notebooks (user, 2026-12-05). Not started; settle the explainer-notebook decision under cleanup decisions first | S |
 
 ## Repo and Pi hygiene
 

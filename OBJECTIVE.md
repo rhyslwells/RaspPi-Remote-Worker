@@ -60,5 +60,5 @@ Full list, the evidence behind it and Claude's undecided proposal: [debug/stocks
 |---|---|
 | The full stocks hand-off (definition, evidence, commands, rules) | [debug/stocks/champion-objective.md](debug/stocks/champion-objective.md) |
 | Measured ideas, the cost question, the suggested order | [debug/stocks/champion-brainstorm-2026-12-05.md](debug/stocks/champion-brainstorm-2026-12-05.md) |
-| The live tracker and what is left to do | [debug/stocks/progress.md](debug/stocks/progress.md) |
+| What is left to do | [docs/ideas.md](docs/ideas.md) ("Stocks: champions" and "Stocks: cleanup decisions") |
 | How the stocks pipeline works | [docs/stocks.md](docs/stocks.md), [docs/models.md](docs/models.md) |

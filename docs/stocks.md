@@ -137,4 +137,6 @@ bash scripts/stocks/deploy/install_stocks_dashboard.sh
 - Daily bars from Yahoo through yfinance, an unofficial API: a ticker can fail or be restated, which the checks report.
 - Costs, fills and stake are assumptions (`COST_BPS`, close-to-close fills, £10). Currency moves are not modelled.
 - Samples are small: a per-stock assignment rests on a few dozen overlapping trades, so it is a candidate to re-test, not a result. The *how long until we can tell* notebook puts numbers on this.
-- Planning notes and the backlog are in `debug/stocks/` (local, gitignored); open ideas in [ideas.md](ideas.md).
+- A newer-schema `stocks.db` is rejected by older code, so update every checkout (laptop and Pi) before it reads that file. Migrations are append-only.
+- The daily `UNIQUE (symbol, model, issued_at, horizon_bars)` constraint predates `bar_size`, so daily horizons must never use 12 as a step count. Current horizons: 1, 2, 5, 10 and 21 trading days.
+- Planning notes are in `debug/stocks/` (local, gitignored); open ideas in [ideas.md](ideas.md).
