@@ -94,13 +94,13 @@ The *Stocks: why this model* notebook shows these rules applied to each stock.
 
 `forecast.py headline` (read-only, and the top of the dashboard's Ledger page) is the number every change to the champion rule is judged by ([OBJECTIVE.md](../OBJECTIVE.md)). For each hold length it takes every stored suggestion of one source (`replay` by default, or `live`) whose call has been scored, and shows, as a share of the stake after costs:
 
-- **followed**: what following every suggestion earned. A hold earns 0, so cash is 0.
-- **always-long**: buying on the same days and paying the cost every window. This is what the champion rule scores against.
-- **buy-and-hold**: owning the stock over the same windows with no cost, since it buys once. At short holds it sits a cost above always-long, so judging against always-long would flatter a strategy that simply trades less.
-- **gap**: followed minus buy-and-hold, with an 80% interval. Suggestions are issued every day and a 5-day hold shares its window with the next four, so they are not counted as independent: the interval averages the gap over the stocks on each issue day (they move together) and takes a Newey-West standard error over the hold length.
-- **independent trades**: buys and sells that could be taken one after another on each stock, and the **sells** on their own (a buy earns what buy-and-hold earns less its cost, so only a sell or a well-timed hold can make the gap).
+- **followed**: what following every suggestion earned. A hold earns 0, so cash is 0. **In market** is the share of suggestions that were a buy or a sell.
+- **buy-and-hold**: owning the stock over the same windows with no cost, since it buys once. The **gap** to it is shown but not judged: the default stance is cash, so the rule is in the market on a minority of days and cannot beat owning the stock all the time in a rising market whatever its timing.
+- **same exposure** and the **edge**: what a random timer would have earned that is in the market as often as the rule and in the same buy and sell mix, paying the same costs and knowing nothing about when to trade, and followed minus that. The edge is the timing skill. Being bullish in a rising market earns none, and it is zero in expectation for a rule with no skill. This is the number the verdict judges.
+- an **80% interval on the edge** that does not count overlapping suggestions as independent: a suggestion is issued every day and a 5-day hold shares its window with the next four, so the edge is averaged over the stocks on each issue day (they move together) and given a Newey-West standard error over the hold length.
+- **independent trades** (buys and sells that could be taken one after another on each stock) and the **sells** on their own.
 
-The verdict applies the first four tests of "Done when" in OBJECTIVE.md: above cash; above buy-and-hold with the interval's lower end above zero; at least `HEADLINE_MIN_TRADES` (30) independent trades; sells that earn on their own. The fifth, that luck alone crowns about one lucky pair in 50, is the placebo run below. The replay is the walk-forward rule on stored history; only the `live` source is out of sample.
+The verdict applies the first four tests of "Done when" in OBJECTIVE.md: above cash; above the random timer with the interval's lower end above zero; at least `HEADLINE_MIN_TRADES` (30) independent trades; sells that earn on their own. The fifth, that luck alone crowns about one lucky pair in 50, is the placebo run below. The replay is the walk-forward rule on stored history; only the `live` source is out of sample. Always-long (buying on the same days and paying the cost every window, which is what the champion rule scores against) is in the result as `long`, not in the table.
 
 ### Is a champion luck? The placebo run
 

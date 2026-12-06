@@ -7,14 +7,24 @@ the nightly run's own) whose call has been scored, and reports, as a share of th
 
 - ``followed``: what following every suggestion earned. A hold earns 0, which is cash.
 - ``buy_hold``: what owning the stock over the same windows earned, with no cost (buy-and-hold buys once, so it does
-  not pay the cost again every window). This is the yardstick for the gap.
+  not pay the cost again every window).
+- ``gap``: followed minus buy-and-hold. Shown, not judged: the default stance is cash, so the rule is in the market
+  on a minority of days and cannot beat owning the stock all the time in a rising market, whatever its timing.
 - ``long``: what buying on the same days earned, net of the cost every time (always-long, the capability
-  yardstick the champion rule scores against). At short holds it sits a cost below ``buy_hold``, so a gap measured
-  against it would flatter a strategy that simply trades less.
-- ``gap``: followed minus buy-and-hold, with an 80% interval that allows for overlap. A suggestion is issued every day
-  and a hold of h days shares its window with the next h-1 suggestions, so the days are not independent. The
-  interval comes from the gap averaged over the stocks on each issue day (stocks move together) with a
-  Newey-West standard error over the hold length, never from counting suggestions as independent samples.
+  yardstick the champion rule scores against).
+- ``matched``: what a random timer would have earned that is in the market as often as the rule and in the same
+  direction mix: ``exposure_buy * long + exposure_sell * short`` over every suggestion, where a short earns
+  ``-buy_hold - cost``. Costs are paid, drift is earned in proportion to the time spent in the market, and nothing
+  about when to trade is known.
+- ``edge``: followed minus matched. This is the timing skill, and the one the verdict judges. It is zero in
+  expectation for a rule with no skill, however bullish or bearish its mix, and it is what the placebo run's
+  models are meant to show up as.
+
+Both gaps carry an 80% interval that allows for overlap. A suggestion is issued every day and a hold of h days
+shares its window with the next h-1 suggestions, so the days are not independent. The interval comes from the
+difference averaged over the stocks on each issue day (stocks move together) with a Newey-West standard error over
+the hold length, never from counting suggestions as independent samples.
+
 - ``independent``: buys and sells that could have been taken one after another per stock (each opened on or
   after the previous one's target day), summed over the stocks.
 - the buys and the sells separately, because a buy earns what buy-and-hold earns less its cost, so only a sell or
@@ -78,24 +88,39 @@ def _mean(values) -> float | None:
     return sum(values) / len(values) if values else None
 
 
+def _interval(diffs: list[tuple[str, float]], hold: int, mean: float | None) -> tuple[float | None, float | None]:
+    """The 80% interval around ``mean`` (the average of ``diffs``, (issue day, difference) pairs): the differences
+    are averaged over the stocks on each day, then given a Newey-West error over the hold length."""
+    per_day: dict = defaultdict(list)
+    for day, d in diffs:
+        per_day[day].append(d)
+    se = newey_west_se([sum(v) / len(v) for _, v in sorted(per_day.items())], hold)
+    if mean is None or math.isnan(se):
+        return None, None
+    return mean - Z80 * se, mean + Z80 * se
+
+
 def summarise(rows: list, hold: int) -> dict:
     """The headline for one hold length from its scored suggestions (mappings as ``_ROWS`` returns them)."""
-    per_day: dict = defaultdict(list)
-    for r in rows:
-        per_day[r["day"]].append(r["followed"] - r["hold_"])
-    series = [sum(v) / len(v) for _, v in sorted(per_day.items())]
-    followed = _mean([r["followed"] for r in rows])
-    long_ = _mean([r["long_"] for r in rows])
-    buy_hold = _mean([r["hold_"] for r in rows])
-    gap = None if followed is None else followed - buy_hold
-    se = newey_west_se(series, hold)
+    n = len(rows)
     buys = [r["followed"] for r in rows if r["action"] == "buy"]
     sells = [r["followed"] for r in rows if r["action"] == "sell"]
+    e_buy, e_sell = len(buys) / n, len(sells) / n
+    # what a random timer in the market as often, in the same mix, earns on this suggestion's own window: it is
+    # long with chance e_buy (earning always-long) and short with chance e_sell (earning -buy-and-hold less cost)
+    matched_rows = [e_buy * r["long_"] + e_sell * (r["long_"] - 2 * r["hold_"]) for r in rows]
+    followed = _mean([r["followed"] for r in rows])
+    buy_hold = _mean([r["hold_"] for r in rows])
+    matched = _mean(matched_rows)
+    gap, edge = followed - buy_hold, followed - matched
+    gap_lo, gap_hi = _interval([(r["day"], r["followed"] - r["hold_"]) for r in rows], hold, gap)
+    edge_lo, edge_hi = _interval([(r["day"], r["followed"] - m) for r, m in zip(rows, matched_rows, strict=True)],
+                                 hold, edge)
     out = {
-        "hold": hold, "n": len(rows), "days": len(series), "buys": len(buys), "sells": len(sells),
-        "followed": followed, "long": long_, "buy_hold": buy_hold, "gap": gap,
-        "gap_lo": None if gap is None or math.isnan(se) else gap - Z80 * se,
-        "gap_hi": None if gap is None or math.isnan(se) else gap + Z80 * se,
+        "hold": hold, "n": n, "days": len({r["day"] for r in rows}), "buys": len(buys), "sells": len(sells),
+        "exposure": e_buy + e_sell, "followed": followed, "long": _mean([r["long_"] for r in rows]),
+        "buy_hold": buy_hold, "gap": gap, "gap_lo": gap_lo, "gap_hi": gap_hi,
+        "matched": matched, "edge": edge, "edge_lo": edge_lo, "edge_hi": edge_hi,
         "followed_gbp": sum(r["followed_gbp"] for r in rows), "hold_gbp": sum(r["hold_gbp"] for r in rows),
         "buy_mean": _mean(buys), "sell_mean": _mean(sells), "independent": independent_trades(rows),
     }
@@ -105,16 +130,16 @@ def summarise(rows: list, hold: int) -> dict:
 
 def verdict(r: dict) -> tuple[bool, list[str]]:
     """Whether ``summarise``'s result passes the first four tests of OBJECTIVE.md's "Done when", and every test
-    it fails: above cash; above buy-and-hold with the 80% interval's lower end above zero; at least
-    ``HEADLINE_MIN_TRADES`` independent trades; sells that earn on their own (a hold length with no sells has
-    nothing to prove there)."""
+    it fails: above cash; above a random timer in the market as often (the ``edge``) with the 80% interval's
+    lower end above zero; at least ``HEADLINE_MIN_TRADES`` independent trades; sells that earn on their own (a
+    hold length with no sells has nothing to prove there)."""
     fails = []
     if r["followed"] is None or r["followed"] <= 0:
         fails.append("does not beat cash")
-    if r["gap"] is None or r["gap"] <= 0:
-        fails.append("does not beat buy-and-hold")
-    elif r["gap_lo"] is None or r["gap_lo"] <= 0:
-        fails.append("lead over buy-and-hold is not clear of zero")
+    if r["edge"] is None or r["edge"] <= 0:
+        fails.append("does not beat a random timer in the market as often")
+    elif r["edge_lo"] is None or r["edge_lo"] <= 0:
+        fails.append("lead over a random timer is not clear of zero")
     if r["independent"] < config.HEADLINE_MIN_TRADES:
         fails.append(f"only {r['independent']} independent trades (needs {config.HEADLINE_MIN_TRADES})")
     if r["sells"] and r["sell_mean"] <= 0:
@@ -149,18 +174,20 @@ def report(results: list[dict], source: str) -> str:
         f"Headline ({what}): following every suggestion, GBP {config.STAKE_GBP:g} each, net of "
         f"{config.COST_BPS:g} bps costs.",
         "Shares are % of the stake per suggestion; a hold earns 0 (cash). Buy-and-hold owns the stock over the same "
-        "windows and pays no cost; always-long pays the cost every window, as the champion rule scores it. The gap "
-        "is followed minus buy-and-hold; its 80% interval allows for overlapping hold windows.", "",
-        f"{'hold':>8}{'scored':>8}{'followed':>10}{'always-long':>13}{'buy&hold':>10}{'gap':>8}  {'80% interval':<17}"
-        f"{'followed GBP':>13}{'indep.':>8}{'sells':>14}  verdict",
+        "windows and pays no cost. 'Same exposure' is a random timer in the market as often as the rule, in the same "
+        "long and short mix; the edge over it is the timing skill, and the 80% interval allows for overlapping hold "
+        "windows. The gap to buy-and-hold is shown, not judged.", "",
+        f"{'hold':>8}{'in market':>10}{'followed':>10}{'buy&hold':>10}{'gap':>8}{'same exp.':>11}{'edge':>8}  "
+        f"{'80% interval':<17}{'followed GBP':>13}{'indep.':>8}{'sells':>14}  verdict",
     ]
     for r in results:
-        interval = "-" if r["gap_lo"] is None else f"({_cell(r['gap_lo'])} to {_cell(r['gap_hi'])})"
+        interval = "-" if r["edge_lo"] is None else f"({_cell(r['edge_lo'])} to {_cell(r['edge_hi'])})"
         sells = "none" if not r["sells"] else f"{_cell(r['sell_mean'], 1)}% x {r['sells']}"
         lines.append(
-            f"{str(r['hold']) + ' day' + ('s' if r['hold'] != 1 else ''):>8}{r['n']:>8}{_cell(r['followed']):>10}"
-            f"{_cell(r['long']):>13}{_cell(r['buy_hold']):>10}{_cell(r['gap']):>8}  {interval:<17}"
-            f"{r['followed_gbp']:>+13.2f}{r['independent']:>8}{sells:>14}  {'MEETS the four tests' if r['verdict'] else 'no'}")
+            f"{str(r['hold']) + ' day' + ('s' if r['hold'] != 1 else ''):>8}{100 * r['exposure']:>9.0f}%"
+            f"{_cell(r['followed']):>10}{_cell(r['buy_hold']):>10}{_cell(r['gap']):>8}{_cell(r['matched']):>11}"
+            f"{_cell(r['edge']):>8}  {interval:<17}{r['followed_gbp']:>+13.2f}{r['independent']:>8}{sells:>14}  "
+            f"{'MEETS the four tests' if r['verdict'] else 'no'}")
     for r in results:
         if r["failures"]:
             lines.append(f"  {r['hold']} day{'s' if r['hold'] != 1 else ''}: " + "; ".join(r["failures"]))

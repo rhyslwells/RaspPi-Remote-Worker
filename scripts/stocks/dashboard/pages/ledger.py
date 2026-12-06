@@ -27,18 +27,23 @@ ABOUT = (
 HEADLINE_ABOUT = (
     "**What this is.** The number every change to the champion rule is judged by: what following *every* "
     f"suggestion earned, as a share of the £{config.STAKE_GBP:g} stake after the {config.COST_BPS:g} bps cost. A hold "
-    "earns nothing (cash). **Buy-and-hold** owns the stock over the same windows and pays no cost; **always-long** "
-    "pays the cost every window, as the champion rule scores it, so at short holds it sits a cost below buy-and-hold. "
-    "The **gap** is followed minus buy-and-hold.\n\n"
-    "**How to read it.** The interval is 80%, from the gap averaged over the stocks on each day with a standard error "
-    "that allows for the overlap (a suggestion is issued every day, and a 5-day hold shares its window with the next "
-    f"4). *Independent* trades are buys and sells that could be taken one after another. The tests are the first four "
-    f"of OBJECTIVE.md's *Done when*: above cash, above buy-and-hold with the interval's lower end above zero, "
-    f"{config.HEADLINE_MIN_TRADES}+ independent trades, and sells that earn on their own. The fifth, that luck alone "
-    "crowns about one lucky pair in 50, is the placebo run (`tools/stocks_placebo.py`).\n\n"
+    "earns nothing (cash). **Buy-and-hold** owns the stock over the same windows and pays no cost.\n\n"
+    "**Why not just compare with buy-and-hold.** The default stance is cash, so the rule is in the market on a "
+    "minority of days (the *In the market* column). In a rising market it cannot beat owning the stock all the time "
+    "whatever its timing. So the test is the **edge over a random timer**: someone in the market as often as the "
+    "rule, in the same buy and sell mix, who pays the same costs and knows nothing about when to trade. Being "
+    "bullish in a rising market earns no edge; picking the right days does.\n\n"
+    "**How to read it.** The interval is 80%, from the edge averaged over the stocks on each day with a standard "
+    "error that allows for the overlap (a suggestion is issued every day, and a 5-day hold shares its window with "
+    f"the next 4). *Independent* trades are buys and sells that could be taken one after another. The tests are the "
+    f"first four of OBJECTIVE.md's *Done when*: above cash, above the random timer with the interval's lower end "
+    f"above zero, {config.HEADLINE_MIN_TRADES}+ independent trades, and sells that earn on their own. The fifth, "
+    "that luck alone crowns about one lucky pair in 50, is the placebo run (`tools/stocks_placebo.py`).\n\n"
     "**What it does not tell you.** The replay is the walk-forward champion rule on stored history: honest about "
     "what the rule would have picked, but not live. The live row is the only out-of-sample one, and it needs a few "
-    "weeks of nights before it means anything."
+    "weeks of nights before it means anything. With only 1 to 2% of days in the market, a hold length has too "
+    "little to judge."
+
 )
 
 
@@ -56,24 +61,25 @@ def _signed(value, digits: int = 2) -> str:
 
 def _headline_table(results):
     head = html.Thead(html.Tr([html.Th(h) for h in (
-        "Hold", "Scored", "Followed", "Always-long", "Buy-and-hold", "Gap to buy-and-hold (80%)", "Followed, total",
-        "Independent trades", "Sells", "Tests")]))
+        "Hold", "In the market", "Followed", "Buy-and-hold", "Random timer, same exposure",
+        "Edge over the random timer (80%)", "Followed, total", "Independent trades", "Sells", "Tests")]))
     body = []
     for r in results:
         sells = "none" if not r["sells"] else f"{_signed(r['sell_mean'], 1)} x {r['sells']}"
-        interval = "" if r["gap_lo"] is None else f" ({_signed(r['gap_lo'])} to {_signed(r['gap_hi'])})"
+        interval = "" if r["edge_lo"] is None else f" ({_signed(r['edge_lo'])} to {_signed(r['edge_hi'])})"
         tests = (dbc.Badge("meets the four tests", color="success") if r["verdict"] else
                  html.Span([dbc.Badge("not yet", color="secondary", className="me-1"),
                             html.Span("; ".join(r["failures"]), className="small text-muted")]))
         body.append(html.Tr([
-            html.Td(queries.horizon_label(f"1d:{r['hold']}")), html.Td(r["n"]), html.Td(_signed(r["followed"])),
-            html.Td(_signed(r["long"])), html.Td(_signed(r["buy_hold"])), html.Td(_signed(r["gap"]) + interval),
-            html.Td(components.money(r["followed_gbp"])), html.Td(r["independent"]), html.Td(sells), html.Td(tests)]))
+            html.Td(queries.horizon_label(f"1d:{r['hold']}")), html.Td(f"{100 * r['exposure']:.0f}%"),
+            html.Td(_signed(r["followed"])), html.Td(_signed(r["buy_hold"])), html.Td(_signed(r["matched"])),
+            html.Td(_signed(r["edge"]) + interval), html.Td(components.money(r["followed_gbp"])),
+            html.Td(r["independent"]), html.Td(sells), html.Td(tests)]))
     return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
 
 
 def _headline_section():
-    parts = [html.H5("The headline: following the suggestions against cash and buy-and-hold"),
+    parts = [html.H5("The headline: following the suggestions against cash and a random timer"),
              components.info(HEADLINE_ABOUT, "How to read the headline"),
              html.P("Per suggestion, as a share of the stake, after costs; a hold earns 0.", className="small text-muted")]
     for source, title in (("replay", "Walk-forward replay of the champion rule"), ("live", "Live: the nightly run's own")):

@@ -2,6 +2,19 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.36.1 - 2026-12-06
+
+The headline now judges timing skill, not just owning the stock. **No behaviour change to forecasting, scoring or the champion rule**, and no schema, dependency, script-contract or systemd change. The dashboard needs a restart for the Ledger page.
+
+- **Why.** Against buy-and-hold the headline failed everywhere, but that bar cannot be met with a cash default: the rule is in the market on a minority of days (2%, 1%, 4%, 12% and 17% of suggestions at 1, 2, 5, 10 and 21 days), and in a rising market a mostly-cash rule trails owning the stock whatever its timing. Dropping the sells lifts 21 days only from +0.22 to +0.33 against +1.08. The cost is the cash, not the models. The user chose the same-exposure yardstick for the bar (OBJECTIVE.md, "Done when").
+- **What changed.** `forecaster/headline.py` adds `exposure`, `matched` and `edge`. `matched` is what a random timer in the market as often as the rule, in the same buy and sell mix, would have earned on the same windows (`exposure_buy * always-long + exposure_sell * short`, a short earning minus buy-and-hold less the cost); `edge` is followed minus that, with the same overlap-aware 80% interval as before. The verdict now tests the edge in place of the gap to buy-and-hold. The gap is still computed and shown, not judged. `forecast.py headline` and the Ledger page show the new columns (in market, buy-and-hold, same exposure, edge with its interval) and drop the always-long column from the table; it stays in the result as `long`. Docs: [docs/stocks.md](docs/stocks.md#the-headline-what-following-the-suggestions-earned).
+- **Result (replay, 10 stocks), edge in % of the stake per suggestion, 80% interval:** 1 day +0.00 (-0.00 to +0.01), 2 days +0.00 (-0.00 to +0.01), 5 days -0.05 (-0.08 to -0.02), 10 days +0.05 (-0.03 to +0.12), 21 days +0.11 (-0.13 to +0.34). None meets the four tests. The 10 and 21 day edges are positive but not clear of zero, the 5-day hold is clearly worse than chance, and the 1 and 2 day holds are in the market too rarely to judge. The 0.36.0 verdicts (all five trailing buy-and-hold) stay true as the gap.
+- **Checked.** Tests: 200 passed. New ones pin the yardstick with hand-calculated numbers, a rule with no timing getting an edge of exactly 0 however it leans, a rule that just owns a rising market getting an edge of 0, and a rule that buys only the best days getting a positive edge while still trailing buy-and-hold; the oracle in the placebo fixture gets a positive edge. Ruff clean. The headline ran read-only on the real database.
+- **Not done.** The significance sweep of the champion bar (`tools/stocks_placebo.py --skill-p ... --min-trades ...`, built in 0.36.0) has no result: a first full run (8 bars, 12 rounds, about 8 minutes a round) was stopped after 3 rounds. Edge for the placebo rounds is not yet in the placebo report.
+- **Honest limits.** The random timer is an expectation, not a simulation: it uses the rule's own share of buys and sells and each window's own outcome, so it ignores that the rule's days are not independent of the stock. A hold length that is in the market on a few percent of days has little to judge.
+
+Deploy: pull and restart `stocks-dashboard.service`. Nothing to run on the Pi.
+
 ## 0.36.0 - 2026-12-06
 
 The headline measure for the stocks objective: what following the suggestions earned, against cash and against buy-and-hold, per hold length. Every change to the champion rule is meant to be judged by it ([OBJECTIVE.md](OBJECTIVE.md)). **No behaviour change to forecasting, scoring or the champion rule**, and no schema, dependency, script-contract or systemd change; it only reads `suggestions`, `forecasts` and `forecast_evals`. The dashboard needs a restart for the Ledger page.

@@ -59,6 +59,10 @@ def test_followed_buy_and_hold_and_gap_are_shares_of_the_stake(conn):
     assert r["buy_hold"] == pytest.approx(r["long"] + cost)
     assert r["gap"] == pytest.approx(r["followed"] - r["buy_hold"])
     assert r["buy_mean"] == pytest.approx(0.05) and r["sell_mean"] == pytest.approx(0.03)
+    assert r["exposure"] == pytest.approx(0.5)
+    # a random timer long a quarter of the days and short a quarter: the drift cancels, only costs (half the days) remain
+    assert r["matched"] == pytest.approx(-0.5 * config.COST_BPS / 1e4)
+    assert r["edge"] == pytest.approx(r["followed"] - r["matched"])
     assert r["followed_gbp"] == pytest.approx(0.8) and r["hold_gbp"] == pytest.approx(0.3 + 4 * STAKE * cost)
 
 
@@ -67,7 +71,40 @@ def test_a_buy_trails_buy_and_hold_by_its_cost(conn):
         _add(conn, "AAPL", f"2025-02-{i + 3:02d}", 1, "buy", 0.1 * (i - 4), 0.1 * (i - 4))
     (r,) = headline.measure(conn)
     assert r["gap"] == pytest.approx(-config.COST_BPS / 1e4)  # owning it never pays the cost again
-    assert not r["verdict"] and "does not beat buy-and-hold" in r["failures"]
+    assert r["edge"] == pytest.approx(0)  # but it is in the market every day, so a random timer matches it exactly
+    assert not r["verdict"] and "does not beat a random timer in the market as often" in r["failures"]
+
+
+def _market(conn, outcomes, actions, hold=1):
+    """One stock, one suggestion a day: day k has the market outcome ``outcomes[k]`` (the share of the stake
+    buy-and-hold made, before cost) and the action ``actions[k]``, paid as the engine would pay it."""
+    cost = config.COST_BPS / 1e4
+    for k, (move, action) in enumerate(zip(outcomes, actions, strict=True)):
+        pnl = {"buy": move - cost, "sell": -move - cost, "hold": 0.0}[action] * STAKE
+        _add(conn, "AAPL", (date(2025, 1, 6) + timedelta(days=k)).isoformat(), hold, action, pnl, (move - cost) * STAKE)
+
+
+def test_a_rule_with_no_timing_has_no_edge_however_it_leans(conn):
+    # every action meets every market outcome once, so nothing about when to trade is known
+    outcomes = [0.04, 0.02, -0.01, 0.03] * 3
+    actions = ["buy", "sell", "hold"] * 4
+    _market(conn, outcomes, actions)
+    (r,) = headline.measure(conn)
+    assert r["edge"] == pytest.approx(0, abs=1e-12) and not r["verdict"]
+
+
+def test_being_long_in_a_rising_market_earns_no_credit(conn):
+    _market(conn, [0.02] * 40, ["buy"] * 40)  # the market rose 2% a day and the rule just owned it
+    (r,) = headline.measure(conn)
+    assert r["followed"] > 0.018 and r["edge"] == pytest.approx(0, abs=1e-12)
+
+
+def test_buying_the_best_day_and_sitting_out_the_rest_is_timing_but_trails_owning_it(conn):
+    # a rising market where every fourth day is the big one: the rule buys only that day
+    _market(conn, [0.05, 0.02, 0.02, 0.02] * 30, ["buy", "hold", "hold", "hold"] * 30)
+    (r,) = headline.measure(conn)
+    assert r["followed"] > 0 and r["gap"] < 0  # far less than owning the stock through every rise
+    assert r["edge"] > 0.004 and r["edge_lo"] > 0  # but better than being in the market on a random quarter of days
 
 
 def test_cutting_costs_by_not_trading_is_not_beating_buy_and_hold(conn):
@@ -77,6 +114,8 @@ def test_cutting_costs_by_not_trading_is_not_beating_buy_and_hold(conn):
     (r,) = headline.measure(conn)
     assert r["followed"] - r["long"] == pytest.approx(0.001)  # ahead of always-long by exactly its cost
     assert r["gap"] == pytest.approx(0)  # level with buy-and-hold on a flat market
+    assert r["exposure"] == 0 and r["matched"] == 0 and r["edge"] == 0  # all cash: nothing to beat, nothing earned
+    assert "does not beat cash" in r["failures"]
 
 
 def test_only_scored_calls_of_the_asked_source_and_stocks_count(conn):
@@ -173,6 +212,7 @@ def test_agrees_with_the_placebo_tools_reading_of_the_same_replay(tmp_path):
         assert results[h]["long"] == pytest.approx(p["long"])  # the placebo tool's yardstick is always-long
     # the oracle knows the future, so following the champion has to beat cash somewhere
     assert max(r["followed"] for r in results.values()) > 0
+    assert max(r["edge"] for r in results.values()) > 0  # and beat a random timer who is in the market as often
 
 
 def test_the_ledger_page_shows_the_headline_for_replay_and_live(conn):
