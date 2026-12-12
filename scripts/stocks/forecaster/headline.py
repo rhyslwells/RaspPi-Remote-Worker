@@ -147,17 +147,34 @@ def verdict(r: dict) -> tuple[bool, list[str]]:
     return not fails, fails
 
 
+def holds(conn, source: str = "replay") -> list[int]:
+    """The hold lengths that have stored daily suggestions from ``source``, shortest first."""
+    if source not in SOURCES:
+        raise ValueError(f"source must be one of {', '.join(SOURCES)}")
+    return sorted({r[0] for r in conn.execute(
+        "SELECT DISTINCT horizon_bars FROM suggestions WHERE bar_size = '1d' AND source = ?", (source,))})
+
+
+def rows(conn, source: str, hold: int, symbols: list[str] | None = None) -> list:
+    """The scored suggestions of one source and hold length, in stock then issue-day order, as ``summarise``
+    takes them: symbol, day, target_ts, action, and the shares of the stake ``followed`` (what following the
+    suggestion earned, net of the cost stored on the row), ``long_`` (always-long, net of the same cost) and
+    ``hold_`` (buy-and-hold, cost free), with ``followed_gbp`` and ``hold_gbp`` in pounds.
+    ``symbols`` (Yahoo symbols) limits the stocks; None is every stock."""
+    if source not in SOURCES:
+        raise ValueError(f"source must be one of {', '.join(SOURCES)}")
+    got = conn.execute(_ROWS, (source, hold)).fetchall()
+    return [r for r in got if symbols is None or r["symbol"] in symbols]
+
+
 def measure(conn, source: str = "replay", symbols: list[str] | None = None) -> list[dict]:
     """The headline for each hold length that has scored suggestions from ``source`` ('replay' or 'live'),
     shortest hold first. ``symbols`` (Yahoo symbols) limits the stocks; None is every stock."""
-    if source not in SOURCES:
-        raise ValueError(f"source must be one of {', '.join(SOURCES)}")
     out = []
-    for h in sorted({r[0] for r in conn.execute(
-            "SELECT DISTINCT horizon_bars FROM suggestions WHERE bar_size = '1d' AND source = ?", (source,))}):
-        rows = [r for r in conn.execute(_ROWS, (source, h)).fetchall() if symbols is None or r["symbol"] in symbols]
-        if rows:
-            out.append(summarise(rows, h))
+    for h in holds(conn, source):
+        got = rows(conn, source, h, symbols)
+        if got:
+            out.append(summarise(got, h))
     return out
 
 

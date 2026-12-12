@@ -622,10 +622,11 @@ function orderOf(name) { const i = ORDER.indexOf(name); return i < 0 ? ORDER.len
 function inTab(name, t) { return !!cards[name] && cards[name].info.section === t; }
 
 // Marimo tab: whether the notebook server is up, then one card per notebook
-// (scripts/marimo/<name>.py) with its description (read from the notebook) and a link that opens
-// the notebook full screen in its own browser tab. The server (notebooks.service) runs on this
-// same host on its own port, published like the dashboards.
-let notebookInfo = { port: 2718, mount: "/nb", notebooks: [], service: null };
+// (scripts/marimo/<folder>/<name>.py) with its description (read from the notebook) and a link that
+// opens the notebook full screen in its own browser tab. Cards are grouped under the heading of the
+// folder they are in. The server (notebooks.service) runs on this same host on its own port,
+// published like the dashboards.
+let notebookInfo = { port: 2718, mount: "/nb", notebooks: [], service: null, groups: {} };
 let nbListKey = null;
 const nbUi = { badge: h("span", { class: "badge mut" }, "checking"), meta: h("div", { class: "meta" }), list: h("div") };
 document.getElementById("notebook").append(
@@ -657,12 +658,25 @@ function notebookCard(n) {
 }
 
 function renderNotebookList() {
-  const key = JSON.stringify(notebookInfo.notebooks);
+  const key = JSON.stringify([notebookInfo.notebooks, notebookInfo.groups]);
   if (key === nbListKey) return;   // unchanged: do not rebuild, or open notebooks would reload
   nbListKey = key;
-  nbUi.list.replaceChildren(...(notebookInfo.notebooks.length
-    ? notebookInfo.notebooks.map(notebookCard)
-    : [h("div", { class: "card mut" }, "No notebooks yet. Add a .py file to scripts/marimo/.")]));
+  if (!notebookInfo.notebooks.length) {
+    nbUi.list.replaceChildren(h("div", { class: "card mut" },
+      "No notebooks yet. Add a .py file under scripts/marimo/."));
+    return;
+  }
+  const out = [];
+  let shown = null;
+  for (const n of notebookInfo.notebooks) {
+    const group = n.group || "";
+    if (group !== shown) {                       // one heading per folder, in the order sent
+      shown = group;
+      if (group) out.push(h("h2", {}, (notebookInfo.groups || {})[group] || group));
+    }
+    out.push(notebookCard(n));
+  }
+  nbUi.list.replaceChildren(...out);
 }
 
 async function loadNotebooks() {

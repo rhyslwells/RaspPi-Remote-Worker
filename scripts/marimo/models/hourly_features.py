@@ -1,7 +1,7 @@
 # How to run this notebook (from the repo root; needs the notebooks and stocks extras):
 #
-#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/stocks_hourly_features.py
-#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_hourly_features.py
+#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/models/hourly_features.py
+#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/models/hourly_features.py
 #
 # Reads daily and hourly bars (and, if a live run has happened, the stored ridge fits) from data/stocks.db
 # read-only (STOCKS_DB overrides the path). The maths is in scripts/stocks/forecaster/features.py.
@@ -22,7 +22,7 @@ def _():
     import numpy as np
     import plotly.graph_objects as go
 
-    sys.path.insert(0, str(mo.notebook_dir().parent))
+    sys.path.insert(0, str(mo.notebook_dir().parents[1]))
     from stocks.collector import config, db
     from stocks.forecaster import engine, features, models
 

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 SECTION = "stocks"  # tab on the web page: general, pi or stocks
 DASHBOARD = "/status"  # page on the stocks dashboard that shows what this collected
-TIMEOUT_S = 900
+TIMEOUT_S = 3600  # a ten-ticker daily backfill plus 700 days of hourly does not fit in fifteen minutes
 DESCRIPTION = (
     "Runs the stocks collector now, the same command the timers use. Fetch downloads the "
     "latest daily bars from Yahoo Finance for the watchlist, or only the "

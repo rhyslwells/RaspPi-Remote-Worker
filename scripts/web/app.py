@@ -68,12 +68,15 @@ def scripts():
 
 @app.get("/api/notebooks")
 def notebook_list():
-    """The Marimo tab: scripts/marimo/<name>.py plus the server status. They run in notebooks.service."""
+    """The Marimo tab: scripts/marimo/<folder>/<name>.py plus the server status and the folder headings.
+    They run in notebooks.service."""
+    listed = notebooks.list_notebooks()
     return {
         "port": notebooks.PORT,
         "mount": notebooks.MOUNT,
         "service": notebooks.service_status(),
-        "notebooks": notebooks.list_notebooks(),
+        "notebooks": listed,
+        "groups": notebooks.group_headings(listed),
     }
 
 

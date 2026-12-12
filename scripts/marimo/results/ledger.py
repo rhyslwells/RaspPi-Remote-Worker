@@ -1,7 +1,7 @@
 # How to run this notebook (from the repo root; needs the notebooks and stocks extras):
 #
-#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/stocks_ledger.py
-#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_ledger.py
+#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/results/ledger.py
+#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/results/ledger.py
 #
 # Reads data/stocks.db read-only (STOCKS_DB overrides the path): the paper_trades ledger
 # (schema v6) and the forecasts it points at.
@@ -19,7 +19,7 @@ def _():
     import marimo as mo
     import numpy as np
 
-    sys.path.insert(0, str(mo.notebook_dir().parent))
+    sys.path.insert(0, str(mo.notebook_dir().parents[1]))
     from stocks import explore
     from stocks.collector import config, db
     from stocks.dashboard import queries as q

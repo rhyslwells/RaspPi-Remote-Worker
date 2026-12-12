@@ -1,7 +1,7 @@
 # How to run this notebook (from the repo root; needs the notebooks and stocks extras):
 #
-#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/stocks_suggestion.py
-#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_suggestion.py
+#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/forecasts/suggestion.py
+#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/forecasts/suggestion.py
 #
 # Reads data/stocks.db read-only (STOCKS_DB overrides the path) through the dashboard's own
 # queries (scripts/stocks/dashboard/queries.py), so every number matches the Suggestions page.
@@ -19,8 +19,8 @@ def _():
     import marimo as mo
     import plotly.graph_objects as go
 
-    # The notebooks live in scripts/marimo/; shared code (utils/, stocks/) is one level up.
-    sys.path.insert(0, str(mo.notebook_dir().parent))
+    # The notebooks live in scripts/marimo/<folder>/; shared code (utils/, stocks/) is two levels up.
+    sys.path.insert(0, str(mo.notebook_dir().parents[1]))
     from stocks.collector import config, db
     from stocks.dashboard import decision
     from stocks.dashboard import queries as q

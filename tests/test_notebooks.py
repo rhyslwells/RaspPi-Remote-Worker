@@ -12,6 +12,26 @@ def test_list_notebooks_skips_odd_names(tmp_path):
     listed = notebooks.list_notebooks(tmp_path)
     assert [n["name"] for n in listed] == ["my_notes", "pulse"]
     assert listed[0]["title"] == "My Notes"
+    assert listed[0]["group"] == ""
+
+
+def test_list_notebooks_finds_folders_in_group_order(tmp_path):
+    for folder in ("evidence", "results", "zzz_other"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "one.py").write_text("", encoding="utf-8")
+    (tmp_path / "results" / "two.py").write_text("", encoding="utf-8")
+    (tmp_path / "top.py").write_text("", encoding="utf-8")
+    for junk in ("__pycache__", "_scratch", "html"):          # never notebooks
+        (tmp_path / junk).mkdir()
+        (tmp_path / junk / "x.py").write_text("", encoding="utf-8")
+    listed = notebooks.list_notebooks(tmp_path)
+    # top level first, then GROUPS order (results before evidence), then anything unknown
+    assert [n["name"] for n in listed] == [
+        "top", "results/one", "results/two", "evidence/one", "zzz_other/one"]
+    assert [n["group"] for n in listed][:3] == ["", "results", "results"]
+    headings = notebooks.group_headings(listed)
+    assert headings["results"] == notebooks.GROUPS["results"]
+    assert headings["zzz_other"] == "Zzz Other"      # a folder with no heading of its own
 
 
 def test_list_notebooks_missing_folder_is_empty(tmp_path):
@@ -22,16 +42,31 @@ def test_api_lists_the_example_notebook():
     data = web_app.notebook_list()
     assert data["port"] == notebooks.PORT
     assert data["mount"] == notebooks.MOUNT
-    assert "pulse" in [n["name"] for n in data["notebooks"]]
+    assert "system/pulse" in [n["name"] for n in data["notebooks"]]
+    assert data["groups"]["system"] == notebooks.GROUPS["system"]
 
 
 def test_every_notebook_compiles(tmp_path):
     for nb in notebooks.list_notebooks():
         py_compile.compile(
-            str(notebooks.NOTEBOOK_DIR / f"{nb['name']}.py"),
-            cfile=str(tmp_path / f"{nb['name']}.pyc"),
+            str(notebooks.NOTEBOOK_DIR.joinpath(*nb["name"].split("/")).with_suffix(".py")),
+            cfile=str(tmp_path / (nb["name"].replace("/", "-") + ".pyc")),
             doraise=True,
         )
+
+
+def test_every_notebook_is_in_a_known_folder():
+    """A new notebook belongs in one of the GROUPS folders, so the tab can head it."""
+    for nb in notebooks.list_notebooks():
+        assert nb["group"] in notebooks.GROUPS, nb["name"]
+
+
+def test_every_notebook_reaches_the_shared_code():
+    """Notebooks are two levels under scripts/, so they must put scripts/ on the path with parents[1]."""
+    for nb in notebooks.list_notebooks():
+        text = notebooks.NOTEBOOK_DIR.joinpath(*nb["name"].split("/")).with_suffix(".py").read_text(
+            encoding="utf-8")
+        assert "mo.notebook_dir().parents[1]" in text, nb["name"]
 
 
 def test_service_status_shape_and_api():
@@ -67,15 +102,15 @@ def test_title_and_description_come_from_the_first_markdown_cell(tmp_path):
     assert by_name["a"]["title"] == "Pi health"
     assert by_name["a"]["description"] == "Samples from pulse.db, read only."
     assert by_name["b"]["description"].startswith("Docstring wins.")
-    assert by_name["c"] == {"name": "c", "title": "C", "description": ""}
+    assert by_name["c"] == {"name": "c", "group": "", "title": "C", "description": ""}
 
 
 def test_example_notebook_has_a_description():
-    pulse = {n["name"]: n for n in notebooks.list_notebooks()}["pulse"]
+    pulse = {n["name"]: n for n in notebooks.list_notebooks()}["system/pulse"]
     assert pulse["title"] == "Pi health"
     assert "pulse-sample.timer" in pulse["description"]
 
 
 def test_description_keeps_underscores_in_names():
-    pulse = {n["name"]: n for n in notebooks.list_notebooks()}["pulse"]
+    pulse = {n["name"]: n for n in notebooks.list_notebooks()}["system/pulse"]
     assert "pulse_monitor.db" in pulse["description"]

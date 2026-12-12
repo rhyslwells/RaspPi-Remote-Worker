@@ -1,7 +1,7 @@
 # How to run this notebook (from the repo root; needs the notebooks and stocks extras):
 #
-#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/stocks_ranking.py
-#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_ranking.py
+#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/models/ranking.py
+#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/models/ranking.py
 #
 # Reads data/stocks.db read-only (STOCKS_DB overrides the path). Uses the same functions that
 # pick the models (scripts/stocks/forecaster/standing.py and the dashboard's champion()).
@@ -21,7 +21,7 @@ def _():
     import numpy as np
     import plotly.graph_objects as go
 
-    sys.path.insert(0, str(mo.notebook_dir().parent))
+    sys.path.insert(0, str(mo.notebook_dir().parents[1]))
     from stocks import explore
     from stocks.collector import config, db
     from stocks.dashboard import queries as q

@@ -18,13 +18,16 @@ DESCRIPTION = (
     "day has arrived. Backtest replays the last N trading days as if the models had been running, "
     "which rebuilds the record the dashboard ranks them on. The ridge models use the hourly bars as input. ag_run and ag_backtest do the same with the "
     "AutoGluon model (needs pi_sync install_autogluon; an AutoGluon backtest is slow, start with 60 days). "
+    "replay rebuilds the past suggestions the stock pages show, which is what to run after a backtest. "
     "status checks that every model is writing forecasts, scores and paper trades. "
     "It does not download anything."
 )
 PARAMS = [
-    {"name": "job", "label": "Job", "type": "choice", "options": ["run", "backtest", "ag_run", "ag_backtest", "status"],
+    {"name": "job", "label": "Job", "type": "choice",
+     "options": ["run", "backtest", "ag_run", "ag_backtest", "replay", "status"],
      "default": "run", "required": True,
      "help": "Run: forecast from the latest close and score what has matured. Backtest: replay history. "
+             "Replay: rebuild the past suggestions the stock pages show, after a backtest. "
              "Status: is every model writing forecasts, scores and ledger rows (tickers ignored)."},
     {"name": "symbols", "label": "Tickers", "type": "str", "default": "AAPL MSFT SHEL.L", "required": True,
      "help": "Space-separated tickers from the watchlist, with daily bars already stored."},
@@ -40,12 +43,18 @@ def main(params=None):
 
     params = params or {}
     job = params.get("job") or "run"
-    if job not in ("run", "backtest", "ag_run", "ag_backtest", "status"):
-        return False, "stocks forecast failed", f"Unknown job {job!r}; use run, backtest, ag_run, ag_backtest or status."
+    if job not in ("run", "backtest", "ag_run", "ag_backtest", "replay", "status"):
+        return False, "stocks forecast failed", (f"Unknown job {job!r}; use run, backtest, ag_run, ag_backtest, "
+                                                  "replay or status.")
     symbols = (params.get("symbols") or "").split()
-    if job != "status" and not symbols:
+    if job not in ("status", "replay") and not symbols:  # replay covers every stock with forecasts
         return False, "stocks forecast failed", "Give at least one ticker, for example AAPL MSFT."
-    argv = ["status"] if job == "status" else [job.replace("_", "-"), "--symbol", *symbols]
+    if job == "status":
+        argv = ["status"]
+    elif job == "replay":  # every stock with forecasts when no ticker is named
+        argv = ["replay", *(["--symbol", *symbols] if symbols else [])]
+    else:
+        argv = [job.replace("_", "-"), "--symbol", *symbols]
     if job.endswith("backtest"):
         try:
             days = int(params.get("holdout_days") or 120)

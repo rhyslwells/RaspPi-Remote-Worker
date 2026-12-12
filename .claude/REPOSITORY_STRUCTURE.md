@@ -13,11 +13,12 @@ RaspPi-Remote-Worker/
 │   ├── pi_sync.py             # Installs packages and stocks timers (Pi tab)
 │   ├── pulse_monitor.py       # Pi health sampler, run by pulse-sample.timer (not a page task)
 │   ├── stocks_collect.py, stocks_forecast.py   # Run collector jobs from the page
-│   ├── marimo/                # Marimo notebooks (one .py each), cards on the web UI's Marimo tab; see docs/notebooks.md
+│   ├── marimo/                # Marimo notebooks, in a folder per subject (results, forecasts, models,
+│   │                          #   evidence, system); cards on the web UI's Marimo tab; see docs/notebooks.md
 │   ├── stocks/                # Stock bar collector, forecaster and dashboard (own timers); see docs/stocks.md
 │   │   ├── collect.py, forecast.py
 │   │   ├── task_support.py    # What the scripts/stocks_*.py task scripts share (call a CLI, read back its recorded run)
-│   │   ├── explore.py         # Pure statistics for the stocks notebooks (scripts/marimo/stocks_*.py)
+│   │   ├── explore.py         # Pure statistics for the stocks notebooks (scripts/marimo/<folder>/*.py)
 │   │   ├── collector/         # config (watchlist), store (data/stocks.db), Yahoo fetch, CLI
 │   │   ├── forecaster/        # baseline models and the scoring engine
 │   │   ├── dashboard/         # Dash app, queries.py, pages/
@@ -63,7 +64,7 @@ RaspPi-Remote-Worker/
 | Setup or ops reference | `docs/setup.md` |
 | General learning notes | `docs/knowledge/` |
 | An idea, or a proposed change not yet agreed | `docs/ideas.md` |
-| An explainer on real data (stocks and others) | a read-only notebook in `scripts/marimo/` (see `docs/notebooks.md`) |
+| An explainer on real data (stocks and others) | a read-only notebook in the matching folder of `scripts/marimo/` (see `docs/notebooks.md`) |
 | A local launcher for an app | `tools/dev.py` |
 | A test for pure logic | `tests/` (offline only) |
 | Pi-side automation | `*.sh` next to the thing it installs (`scripts/<product>/deploy/`) or root-level for first-time setup |

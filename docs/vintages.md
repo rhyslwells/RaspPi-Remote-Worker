@@ -1,6 +1,6 @@
 # Forecast vintages
 
-A **vintage** is one forecast path: the line a model drew over the next 21 trading days (median and q10 to q90 band) on one issue day. The stocks dashboard keeps every vintage, so you can look back and see what a model said on an earlier day, what it says now, and which was closer to what happened. The main use is judging whether retraining improved a forecast before you act on its suggestions. Prices only: there are no buy or sell suggestions per vintage.
+A **vintage** is one forecast path: the line a model drew over the next 21 trading days (median and q10 to q90 band) on one issue day. The stocks dashboard keeps every vintage, so you can look back and see what a model said on an earlier day, what it says now, and which was closer to what happened. The main use is judging whether retraining improved a forecast before you act on its suggestions. Prices only: there are no buy or sell suggestions per vintage. The *Stocks: how a forecast changes as it is re-made* notebook ([notebooks.md](notebooks.md)) follows one target day through every vintage that predicted it, and scores error and band coverage by how far ahead the forecast looked.
 
 Two dates identify a vintage, and they are not the same thing:
 

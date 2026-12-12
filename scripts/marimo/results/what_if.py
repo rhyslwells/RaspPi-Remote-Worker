@@ -1,7 +1,7 @@
 # How to run this notebook (from the repo root; needs the notebooks and stocks extras):
 #
-#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/stocks_what_if.py
-#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_what_if.py
+#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/results/what_if.py
+#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/results/what_if.py
 #
 # Reads data/stocks.db read-only (STOCKS_DB overrides the path) through the dashboard's own
 # queries, so the figures match the What if page.
@@ -19,7 +19,7 @@ def _():
     import marimo as mo
     import plotly.graph_objects as go
 
-    sys.path.insert(0, str(mo.notebook_dir().parent))
+    sys.path.insert(0, str(mo.notebook_dir().parents[1]))
     from stocks.collector import config
     from stocks.dashboard import queries as q
 

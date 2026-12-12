@@ -1,10 +1,10 @@
 # How to run this notebook (from the repo root; needs the notebooks extra):
 #
 #   Edit it (code and output, opens a browser):
-#       uv run --extra notebooks marimo edit scripts/marimo/pulse.py
+#       uv run --extra notebooks marimo edit scripts/marimo/system/pulse.py
 #
 #   Run it as an app, read-only, like the control panel's Marimo tab shows it:
-#       uv run --extra notebooks marimo run scripts/marimo/pulse.py
+#       uv run --extra notebooks marimo run scripts/marimo/system/pulse.py
 #
 #   Or serve every notebook in this folder, as the Pi does (http://127.0.0.1:2718/nb/pulse/):
 #       uv run --extra notebooks python tools/dev.py notebooks
@@ -27,8 +27,8 @@ def _():
     import marimo as mo
     import plotly.graph_objects as go
 
-    # The notebooks live in scripts/marimo/; the shared code (utils/) is one level up, in scripts/.
-    sys.path.insert(0, str(mo.notebook_dir().parent))
+    # The notebooks live in scripts/marimo/<folder>/; the shared code (utils/) is two levels up, in scripts/.
+    sys.path.insert(0, str(mo.notebook_dir().parents[1]))
     from utils import collector_base, script_db
 
     return collector_base, datetime, go, mo, script_db, timedelta

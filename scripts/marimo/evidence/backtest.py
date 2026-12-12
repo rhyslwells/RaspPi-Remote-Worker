@@ -1,7 +1,7 @@
 # How to run this notebook (from the repo root; needs the notebooks and stocks extras):
 #
-#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/stocks_backtest.py
-#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/stocks_backtest.py
+#   Edit it:   uv run --extra notebooks --extra stocks marimo edit scripts/marimo/evidence/backtest.py
+#   Run it:    uv run --extra notebooks --extra stocks marimo run scripts/marimo/evidence/backtest.py
 #
 # Reads daily and hourly bars from data/stocks.db read-only (STOCKS_DB overrides the path) and replays
 # the old rule models (defined in this notebook) and ridge_stock (scripts/stocks/forecaster/models.py) in memory.
@@ -21,7 +21,7 @@ def _():
     import numpy as np
     import plotly.graph_objects as go
 
-    sys.path.insert(0, str(mo.notebook_dir().parent))
+    sys.path.insert(0, str(mo.notebook_dir().parents[1]))
     from stocks import explore
     from stocks.collector import config, db
     from stocks.forecaster import engine, models, standing

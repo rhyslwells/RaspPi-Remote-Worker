@@ -237,3 +237,24 @@ def test_models_page_shows_the_band_quality_table(stocks_db):
 def test_suggestions_report_trades_no_trade_and_fallback_only(stocks_db):
     _backtested(stocks_db)
     assert set(queries.suggestions(None, "1d:5")) == {"trades", "no_trade", "fallback"}
+
+
+# --- replay from the phone, and a backfill that fits its timeout ---------------------------------
+
+
+def test_forecast_task_runs_replay(stocks_db, monkeypatch):
+    seen = []
+    monkeypatch.setattr(forecast, "main", lambda argv: seen.append(argv) or 0)
+    ok, _, _ = stocks_forecast.main({"job": "replay", "symbols": "AAPL"})
+    assert ok and seen[0] == ["replay", "--symbol", "AAPL"]
+
+
+def test_replay_without_tickers_covers_every_stock(stocks_db, monkeypatch):
+    seen = []
+    monkeypatch.setattr(forecast, "main", lambda argv: seen.append(argv) or 0)
+    ok, _, _ = stocks_forecast.main({"job": "replay", "symbols": ""})
+    assert ok and seen[0] == ["replay"]
+
+
+def test_backfill_timeout_allows_a_full_history_load():
+    assert stocks_collect.TIMEOUT_S >= 3600

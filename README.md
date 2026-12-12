@@ -1,6 +1,6 @@
 # RaspPi Remote Worker
 
-Version 0.36.2 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
+Version 0.37.0 ([changelog](CHANGELOG.md), [how to bump](docs/scripts.md#versioning)). The version is shown in every update message.
 
 A Raspberry Pi task runner with a web page for your phone. A systemd service on the Pi serves the page over Tailscale; each task script in `scripts/` appears on it as a card with a form for its parameters, a Run and Stop button, live output and its run history. (The older Google Sheet runner and the Sheet copy of results have been retired.)
 
@@ -54,7 +54,8 @@ scripts/
   stocks_collect.py, stocks_forecast.py, stocks_update.py   run collector jobs from the page
   stocks/                  the data subsystem (collector, dashboard, deploy units)
   other-ideas.py           notes for future scripts (not runnable)
-  marimo/                  marimo notebooks, cards on the control panel Marimo tab (read-only apps)
+  marimo/                  marimo notebooks by subject (results, forecasts, models, evidence, system),
+                           cards on the control panel Marimo tab (read-only apps)
 tools/dev.py             run the web UI, a dashboard or the notebooks locally with hot reload
 tests/                   offline pytest suite (uv run pytest)
 docs/                    setup, reference, ideas

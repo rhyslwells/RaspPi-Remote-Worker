@@ -88,7 +88,7 @@ History is loaded once per ticker with `backfill`; after that `fetch` asks only 
 
 The suggestion for a stock and hold length on a day is stored in `suggestions` with its reason (structured fields and a sentence). The nightly `run` stores the live one. `forecast.py replay` rebuilds the past: on each issue day the champion is picked using only forecasts whose target had arrived by then and whose target fell in the last `--window-days` (default 600), with the live rules (30-trade minimum, 20% stickiness), and that day's suggestion is stored as source `replay`. The first days have no champion until 30 trades have matured (longer for long holds), so the replay prints how many days had one. The replay is a better record than a champion's own backtest score, but it is still backfilled, not live out-of-sample: only the ledger is that. The Decide page lists the history with each reason. A hold is scored as zero profit and shows what buying would have made.
 
-The *Stocks: why this model* notebook shows these rules applied to each stock.
+The *Stocks: why this model* notebook shows these rules applied to each stock, and *Stocks: accurate in which sense?* measures the three readings of "most accurate" (return error, pinball loss, ranking quality) side by side and counts the stocks where they disagree.
 
 ### The headline: what following the suggestions earned
 
@@ -99,6 +99,8 @@ The *Stocks: why this model* notebook shows these rules applied to each stock.
 - **same exposure** and the **edge**: what a random timer would have earned that is in the market as often as the rule and in the same buy and sell mix, paying the same costs and knowing nothing about when to trade, and followed minus that. The edge is the timing skill. Being bullish in a rising market earns none, and it is zero in expectation for a rule with no skill. This is the number the verdict judges.
 - an **80% interval on the edge** that does not count overlapping suggestions as independent: a suggestion is issued every day and a 5-day hold shares its window with the next four, so the edge is averaged over the stocks on each issue day (they move together) and given a Newey-West standard error over the hold length.
 - **independent trades** (buys and sells that could be taken one after another on each stock) and the **sells** on their own.
+
+The *Stocks: the headline measure* notebook takes this apart on real rows, including what a different cost assumption would do to it ([notebooks.md](notebooks.md)).
 
 The verdict applies the first four tests of "Done when" in OBJECTIVE.md: above cash; above the random timer with the interval's lower end above zero; at least `HEADLINE_MIN_TRADES` (30) independent trades; sells that earn on their own. The fifth, that luck alone crowns about one lucky pair in 50, is the placebo run below. The replay is the walk-forward rule on stored history; only the `live` source is out of sample. Always-long (buying on the same days and paying the cost every window, which is what the champion rule scores against) is in the result as `long`, not in the table.
 
@@ -127,7 +129,7 @@ Pages, in order:
 - **Decide**: one stock: the latest forecast with a verdict, the trade idea, the price with the forecast drawn on it, a longer-term chart (descriptive, not a forecast) and the recent calls. Model defaults to Winner (auto).
 - **What if**: replay the scored forecasts for a stock (or all), model, hold, stake and period: net result, wins, best and worst trade, worst dip, and a P&L curve against always-long and naive.
 - **Models**: the leaderboard per hold length (hit rate, band coverage, net per trade), the pooled winner and each stock's assigned model.
-- **Vintages**: what a model said on an earlier day against what it says now and what happened: compare two days, overlay the recent ones, or follow one target date. Defaults to the stock's assigned model. [vintages.md](vintages.md).
+- **Vintages**: what a model said on an earlier day against what it says now and what happened: compare two days, overlay the recent ones, or follow one target date. Defaults to the stock's assigned model. [vintages.md](vintages.md); notebook *Stocks: how a forecast changes as it is re-made*.
 - **Ledger**: the headline measure (what following the suggestions earned against cash and buy-and-hold, for the replay and live), what following the suggestions has made live, the suggestions with their outcome, and every model's live record.
 - **Status**: last fetch, forecast and backtest; each stock's newest daily and hourly bar and newest forecast with a STALE mark; model versions; collector runs.
 

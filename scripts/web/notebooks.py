@@ -2,9 +2,11 @@
 """
 Marimo notebooks for the control panel: which ones exist, and the notebook server.
 
-Every `scripts/marimo/<name>.py` is one read-only app (marimo "app mode":
-viewers can use the widgets but cannot see or edit the code). The control panel lists
-them (GET /api/notebooks) and shows one tab per notebook, each an iframe to this server.
+Every `scripts/marimo/<folder>/<name>.py` is one read-only app (marimo "app mode":
+viewers can use the widgets but cannot see or edit the code). The folder says what the notebook is
+about and becomes a heading on the tab; marimo serves a nested path, so the notebook is at
+`/nb/<folder>/<name>/`. The control panel lists them (GET /api/notebooks) and shows one card per
+notebook, each opening in its own browser tab.
 
     python scripts/web/notebooks.py     # serves them on 127.0.0.1:2718 (PI_NOTEBOOKS_PORT)
 
@@ -28,6 +30,18 @@ NOTEBOOK_DIR = Path(__file__).resolve().parents[1] / "marimo"
 PORT = 2718  # marimo's own default
 MOUNT = "/nb"  # marimo does not allow mounting a directory at "/"
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+_NOT_NOTEBOOKS = frozenset({"html"})  # tools/notebook_snapshot.py writes scripts/marimo/html/<date>/
+
+# The folders of scripts/marimo/, in the order the tab shows them, with the heading each one gets.
+# A folder not listed here still works: it goes last, under its own name. Notebooks at the top level
+# (no folder) come first, under no heading.
+GROUPS: Dict[str, str] = {
+    "results": "Results: what following the suggestions earned",
+    "forecasts": "Forecasts: what a model says, and how good it is",
+    "models": "Models: which one, and why",
+    "evidence": "Evidence: what the data can and cannot settle",
+    "system": "The Pi itself",
+}
 
 
 def _describe(path: Path) -> Tuple[Optional[str], str]:
@@ -66,21 +80,44 @@ def _describe(path: Path) -> Tuple[Optional[str], str]:
 
 def list_notebooks(directory: Path = NOTEBOOK_DIR) -> List[Dict[str, str]]:
     """
-    The notebooks to show (name, title, description), by file name. Files starting with '_' and names with odd
-    characters are skipped, so the name is always safe to put in a URL.
+    The notebooks to show, in GROUPS order then by file name. Each is {name, group, title, description},
+    where ``name`` is the path under scripts/marimo/ without the extension ("results/headline"), which is
+    also its path under /nb/, and ``group`` is the folder ("" for one at the top level).
+
+    Subfolders are walked at any depth. A path segment starting with '_' or holding odd characters is
+    skipped, so every name is safe to put in a URL: that also keeps out `__pycache__` and `__marimo__`.
+    The snapshot folder (`html/`) is skipped by name.
     """
     if not directory.is_dir():
         return []
+    order = {name: i for i, name in enumerate(GROUPS)}
     found = []
-    for path in sorted(directory.glob("*.py")):
-        if _NAME.match(path.stem):
-            title, description = _describe(path)
-            found.append({
-                "name": path.stem,
-                "title": title or path.stem.replace("_", " ").replace("-", " ").title(),
-                "description": description,
-            })
-    return found
+    for path in directory.rglob("*.py"):
+        parts = path.relative_to(directory).with_suffix("").parts
+        if not all(_NAME.match(part) for part in parts) or parts[0] in _NOT_NOTEBOOKS:
+            continue
+        title, description = _describe(path)
+        stem = parts[-1]
+        found.append({
+            "name": "/".join(parts),
+            "group": "/".join(parts[:-1]),
+            "title": title or stem.replace("_", " ").replace("-", " ").title(),
+            "description": description,
+        })
+    # top level first, then the known folders in their own order, then anything else alphabetically
+    return sorted(found, key=lambda n: (bool(n["group"]), order.get(n["group"], len(order)), n["group"],
+                                        n["name"]))
+
+
+def group_headings(listed: Optional[List[Dict[str, str]]] = None) -> Dict[str, str]:
+    """The heading for each folder in use: the one from GROUPS, or the folder name tidied up."""
+    listed = list_notebooks() if listed is None else listed
+    out = {}
+    for nb in listed:
+        group = nb["group"]
+        if group and group not in out:
+            out[group] = GROUPS.get(group) or group.replace("_", " ").replace("-", " ").replace("/", " / ").title()
+    return out
 
 
 def service_status() -> Dict[str, Any]:

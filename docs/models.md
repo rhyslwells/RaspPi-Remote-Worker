@@ -4,7 +4,7 @@ One section per model: what it is, how it works, where it is strong or weak, the
 
 Code: `scripts/stocks/forecaster/models.py` (baselines, ridge models, ensemble), `scripts/stocks/forecaster/features.py` (hourly-bar features) and `scripts/stocks/forecaster/ag.py` (the AutoGluon model). Settings: `scripts/stocks/collector/config.py`.
 
-**Forecasts are daily, the inputs are hourly.** Every model still forecasts 1, 2, 5, 10 and 21 trading days ahead and is scored on daily closes. The ridge models additionally read the hourly bars (`bars_1h`) of the days before the issue date. Since 0.27.0 the earlier rule models (`drift_60`, `momentum_20`, `mean_reversion_20`, `trend_21`) and the statistical ones (`ets`, `theta`, `arima`) are no longer issued, and neither are `ag_recursive` and `ag_ensemble`; the four rule functions now live in the backtest notebook (`stocks_backtest`), their only user, and the drift yardstick is `standing.drift_forecast`.
+**Forecasts are daily, the inputs are hourly.** Every model still forecasts 1, 2, 5, 10 and 21 trading days ahead and is scored on daily closes. The ridge models additionally read the hourly bars (`bars_1h`) of the days before the issue date. Since 0.27.0 the earlier rule models (`drift_60`, `momentum_20`, `mean_reversion_20`, `trend_21`) and the statistical ones (`ets`, `theta`, `arima`) are no longer issued, and neither are `ag_recursive` and `ag_ensemble`; the four rule functions now live in the backtest notebook (`evidence/backtest.py`), their only user, and the drift yardstick is `standing.drift_forecast`.
 
 ## Contents
 
