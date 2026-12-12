@@ -11,11 +11,39 @@ from dash import Input, Output, dcc, html
 from dash.exceptions import PreventUpdate
 
 from stocks.collector import config
-from stocks.dashboard import components, decision, queries
+from stocks.dashboard import charts, components, decision, queries
 
 dash.register_page(__name__, path="/decide", name="Decide", order=1)
 
 TRENDS = [("30 days", 30), ("90 days", 90), ("6 months", 180), ("1 year", 365)]
+
+ABOUT = (
+    "**What this page is.** One stock at a time: what its model says now, what a stake would make at the "
+    "model's low, middle and high outcome, the price history behind it, and the calls it has made recently.\n\n"
+    "**How to use it.** Set the stock, model and hold length in the choices above (on a phone they are behind "
+    "the button). *Winner (auto)* uses whichever model has earned that stock for that hold length, which is "
+    "what the Suggestions page follows; naming a model overrides it and shows that model's forecasts even if "
+    "it has no record here. The coloured card at the top is a verdict on the *evidence* behind the forecast, "
+    "not a promise about the trade.\n\n"
+    "**What is not here.** Ranking every model is the Models page, replaying a stake over past forecasts is "
+    "What if, and the words used here are on the FAQ page. None of it is financial advice."
+)
+
+HISTORY_ABOUT = (
+    "**What this is.** The last 20 forecasts for this stock, model and hold length, newest first, including "
+    "ones whose target day has not arrived yet (pending).\n\n"
+    "**The columns.** *Call* is what the model said (long, short or no trade) and the model that said it. "
+    "*Predicted* is its middle forecast and *Band* its 10th to 90th percentile range. *Actual* is the close on "
+    "the target day. *Result* is whether the direction was right, which is not the same as making money. "
+    "*Net P&L* is a single stake's outcome after costs.\n\n"
+    "**Why.** On the days this forecast was the suggestion, *Why* opens the reason in a few lines: the move "
+    "the model expected and its range, the chance of a rise, how much closer than naive its forecasts have "
+    f"been, and what it has made per trade over the last {config.CHAMPION_STOCK_WINDOW_DAYS} days against "
+    "always-long. *Walk-forward replay* under it means the row was rebuilt from what was known that day "
+    "rather than recorded live.\n\n"
+    "**How to read it.** A run of hits means little: daily moves are close to random and twenty forecasts is "
+    "noise. Neighbouring rows overlap in time as well, so they are not independent tries."
+)
 
 
 def layout(**_query):  # Dash passes the URL query string as keyword arguments; from_link reads it
@@ -33,10 +61,11 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                     [html.Label("Trend window", htmlFor="dc-trend", id="dc-trend-label", className="small text-muted me-2 mb-0"),
                      dcc.Dropdown(id="dc-trend", options=[{"label": name, "value": d} for name, d in TRENDS],
                                   value=90, clearable=False, persistence=True, persistence_type="local",
-                                  className="control-box")],
+                                  className="control-box", maxHeight=components.DROPDOWN_HEIGHT)],
                     className="ctl d-flex align-items-center mb-2 ms-md-4",
                 ),
             ]),
+            components.info(ABOUT, "What this page is for"),
             components.status_line("dc-status"),
             html.Div(id="dc-body"),
         ]
@@ -60,7 +89,7 @@ def panel_summary(sym, model, horizon, stake):
 def _add_forecast(fig, fc, x0, x1, hover: str):
     """Draw a forecast on a price chart: the dotted median line from the entry (x0) to the target (x1),
     and the q10 to q90 range as an error bar on the target when the forecast has one."""
-    colour = {"long": "#2e7d32", "short": "#d32f2f"}.get(fc["direction"], "#78909c")
+    colour = {"long": charts.UP, "short": charts.DOWN}.get(fc["direction"], charts.REFERENCE)
     fig.add_trace(go.Scatter(x=[x0, x1], y=[fc["last_close"], fc["pred_close"]], mode="lines+markers",
                              name="Forecast (median, q10 to q90)", line=dict(color=colour, dash="dot"),
                              marker=dict(size=[4, 10]), hovertemplate=hover))
@@ -96,11 +125,11 @@ def _trend_section(sym: str, days: int, fc=None):
     df = t["df"]
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=df["date"], y=df["close"], mode="lines", name="Daily close",
-                             line=dict(color="#5c6bc0", width=1.5)))
+                             line=dict(color=charts.SERIES[0], width=2)))
     fig.add_trace(go.Scatter(x=df["date"], y=df["ma"], mode="lines", name="5-day average",
-                             line=dict(color="#ff9800", width=1.5)))
+                             line=dict(color=charts.SERIES[1], width=2)))
     fig.add_trace(go.Scatter(x=df["date"], y=df["fitted"], mode="lines", name="Fitted trend",
-                             line=dict(color="#78909c", dash="dot")))
+                             line=dict(color=charts.REFERENCE, dash="dot", width=2)))
     tick_vals, tick_text = _date_ticks(list(df["date"]))
     fig.update_xaxes(type="category", tickmode="array", tickvals=tick_vals, ticktext=tick_text, tickangle=0)
     until = None
@@ -185,19 +214,18 @@ def _trade_plan(fc, stake, info, horizon):
 
 
 def _reason(r):
-    """The stored reason for a forecast that was a suggestion, as a closed detail; for a hold, also what buying
+    """Why a forecast was the suggestion, as a closed detail: a few short lines, and for a hold what a buy
     would have made. None when the forecast was never the suggestion."""
-    if not r.get("reason_text"):
+    bullets = decision.reason_bullets(r)
+    if not bullets:
         return None
-    bits = [html.Div(r["reason_text"])]
+    items = [html.Li(b) for b in bullets]
     if r["action"] == "hold" and r["status"] == "no_trade" and r.get("buy_would_have") is not None:
-        w = r["buy_would_have"]
-        bits.append(html.Div(f"Buying would have made {components.money(w)}." if w > 0
-                             else f"A buy would have lost {components.money(-w)}, so holding avoided it.",
-                             className="fw-bold mt-1"))
-    tag = "replayed (champion as it would have been that day)" if r.get("source") == "replay" else "live"
-    return html.Details([html.Summary(f"Why {r['action']}"), *bits, html.Div(tag, className="text-muted")],
-                        className="small mt-1")
+        items.append(html.Li(f"a buy: {components.money(r['buy_would_have'])}", className="fw-bold"))
+    tag = dcc.Link("walk-forward replay", href="/faq") if r.get("source") == "replay" else "live"
+    return html.Details([html.Summary(f"Why {r['action']}"),
+                         html.Ul(items, className="fc-why"),
+                         html.Div(tag, className="text-muted")], className="small mt-1")
 
 
 def _history_table(rows):
@@ -219,7 +247,7 @@ def _history_table(rows):
             pnl = components.money(r["pnl_gbp"]) if r["pnl_gbp"] is not None else ""
         band = f"{r['q10']:,.2f} to {r['q90']:,.2f}" if r["q10"] is not None else ""
         cards.append(dbc.Card(dbc.CardBody([
-            html.Div([html.Span(r["issued_at"].replace("T", " ")[:16] + " UTC", className="small text-muted"),
+            html.Div([html.Span(r["issued_at"][:10], className="small text-muted"),
                       html.Span(result)], className="fc-head"),
             html.Div([html.Strong(r["direction"].capitalize()), html.Span(f" · {r['model']}", className="text-muted"),
                       html.Span(f" predicted {r['pred_close']:,.2f}"
@@ -234,10 +262,7 @@ def _history_table(rows):
                                       _reason(r)]),
                              html.Td(f"{r['pred_close']:,.2f}"), html.Td(band), html.Td(actual),
                              html.Td(result), html.Td(pnl)]))
-    return html.Div([
-        html.Div(cards, className="d-md-none"),
-        html.Div(dbc.Table([head, html.Tbody(body)], size="sm", responsive=True), className="d-none d-md-block"),
-    ])
+    return components.cards_or_table(cards, dbc.Table([head, html.Tbody(body)], size="sm", responsive=True))
 
 
 @dash.callback(
@@ -308,6 +333,7 @@ def body(sym, model, horizon, stake, trend_days, _marker):
             # Then the evidence: the daily chart with the forecast on it.
             *_trend_section(sym, trend_days, fc),
             html.H5("Recent forecasts", className="mt-3"),
+            components.info(HISTORY_ABOUT, "How to read this"),
             _history_table(queries.recent_forecasts(sym, model, horizon, 20, auto=auto)),
         ]
     ), f"{info['ticker']}: {v['label']}. {v['why']}"

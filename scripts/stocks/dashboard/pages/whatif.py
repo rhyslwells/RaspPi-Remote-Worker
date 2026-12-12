@@ -32,7 +32,8 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                 [
                     _control("Stock", dcc.Dropdown(id="w-sym", options=stock_opts, value=ALL, clearable=False,
                                                    persistence=True, persistence_type="local",
-                                                   className="control-box")),
+                                                   className="control-box",
+                                                   maxHeight=components.DROPDOWN_HEIGHT)),
                     components.model_select("w-model", auto=True),
                     components.horizon_select("w-horizon"),
                     _control("Stake per trade (£)", dbc.Input(id="w-stake", type="number", min=1, step=1,
@@ -41,7 +42,8 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                     _control("Time frame", dcc.Dropdown(id="w-frame", options=[{"label": name, "value": d}
                                                                               for name, d in FRAMES],
                                                        value=90, clearable=False, persistence=True,
-                                                       persistence_type="local", className="control-box")),
+                                                       persistence_type="local", className="control-box",
+                                                       maxHeight=components.DROPDOWN_HEIGHT)),
                 ],
                 className="d-flex flex-wrap align-items-center",
             ),

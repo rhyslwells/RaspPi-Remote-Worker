@@ -29,7 +29,8 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments; 
                                                           persistence_type="local", style={"width": "7rem"})),
                 _control("Show", dcc.Dropdown(id="s-conf", options=[{"label": name, "value": v} for name, v in CONFIDENCE],
                                               value=0, clearable=False, persistence=True,
-                                              persistence_type="local", className="control-box")),
+                                              persistence_type="local", className="control-box",
+                                              maxHeight=components.DROPDOWN_HEIGHT)),
             ]),
             html.Div(id="s-body"),
         ]
@@ -72,7 +73,8 @@ def _hold_reasons(result: dict, horizon: str):
         return None
     reasons = queries.latest_reasons(horizon)
     names = {s["ticker"]: s["yahoo"] for s in queries.symbols()}
-    lines = [f"- **{t}**: {reasons[names[t]]}" for t in sorted(holds) if names.get(t) in reasons]
+    lines = [f"- **{t}**: {decision.reason_line(reasons[names[t]])}"
+             for t in sorted(holds) if names.get(t) in reasons]
     return components.info("\n".join(lines), "Why these are holds") if lines else None
 
 
@@ -160,11 +162,9 @@ def body(horizon, stake, min_conf, _marker):
                     if len(cases) == 3 else ""),
             html.Td(dbc.Badge(evidence, color=v["colour"])),
         ]))
-    table = (html.Div([
-        html.Div(cards, className="d-md-none"),  # phone: one card per idea
-        html.Div(dbc.Table([head, html.Tbody(body_rows)], size="sm", responsive=True, hover=True),
-                 className="d-none d-md-block"),
-    ]) if body_rows else components.empty(
+    table = (components.cards_or_table(
+        cards, dbc.Table([head, html.Tbody(body_rows)], size="sm", responsive=True, hover=True))
+        if body_rows else components.empty(
         "No suggestions meet that confidence level." if result["trades"] else
         f"No trades at this hold length: every stock is a hold. A model's expected move has to be bigger than "
         f"{config.DIRECTION_THRESHOLD_BPS / 100:g}% before a trade could cover its costs."))

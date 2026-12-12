@@ -22,6 +22,10 @@ COLOURS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8
            "#bcbd22", "#393b79", "#637939", "#8c6d31", "#843c39"]  # one per vintage (the most the page draws is 14)
 
 
+INTRO = ("What retraining does to a forecast: how the line a model draws changes as new prices arrive. "
+         "This is the machinery behind the Suggestions page, so a model that redraws its path every night is "
+         "telling you how much to trust the call it makes tonight.")
+
 CHOICES_HELP = """
 A **vintage** is one forecast path: the line a model drew over the next 21 trading days, as it stood on one day.
 Each is named by the day it was **issued** (the model had seen prices up to that close), with the day the model
@@ -48,7 +52,8 @@ USES = {"compare": (True, True, False, False), "overlay": (False, False, True, F
 def _control(label: str, component_id: str, **dropdown) -> html.Div:
     return html.Div(
         [html.Label(label, htmlFor=component_id, id=f"{component_id}-label", className="small text-muted me-2 mb-0"),
-         dcc.Dropdown(id=component_id, clearable=False, className="control-box", **dropdown)],
+         dcc.Dropdown(id=component_id, clearable=False, className="control-box",
+                      maxHeight=components.DROPDOWN_HEIGHT, **dropdown)],
         className="ctl d-flex align-items-center mb-2 me-4")
 
 
@@ -61,6 +66,7 @@ def layout(**_query):  # Dash passes the URL query string as keyword arguments
             _control("Last", "v-recent", options=[{"label": f"{n} vintages", "value": n} for n in RECENT], value=7),
             _control("Target date", "v-target", options=[]),
         ]),
+        html.P(INTRO, className="small text-muted mb-2"),
         components.info(CHOICES_HELP, "What the choices do"),
         components.status_line("vt-status"),
         html.Div(id="vt-body"),

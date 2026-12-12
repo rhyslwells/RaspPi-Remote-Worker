@@ -223,13 +223,15 @@ def latest_forecast(symbol: str, model: str, horizon: str):
 
 
 def latest_reasons(horizon: str) -> dict:
-    """{yahoo symbol: reason sentence} of each stock's newest stored suggestion for a hold length (a live row
-    wins over a replay row for the same day). Empty before schema v8 or before anything is stored."""
+    """{yahoo symbol: the suggestion row} of each stock's newest stored suggestion for a hold length (a live
+    row wins over a replay row for the same day), with the fields ``decision.reason_bullets`` reads. Empty
+    before schema v8 or before anything is stored."""
     size, n = parse_horizon(horizon)
     try:
         with _conn() as c:
             rows = c.execute(
-                "SELECT s.symbol, s.reason_text FROM suggestions s WHERE s.bar_size=? AND s.horizon_bars=? "
+                "SELECT s.symbol, s.reason_text, s.reason_json, s.reason_code, s.action "
+                "FROM suggestions s WHERE s.bar_size=? AND s.horizon_bars=? "
                 "AND s.issued_at = (SELECT max(x.issued_at) FROM suggestions x WHERE x.symbol = s.symbol "
                 "AND x.bar_size = s.bar_size AND x.horizon_bars = s.horizon_bars) ORDER BY s.source",
                 (size, n)).fetchall()
@@ -237,13 +239,13 @@ def latest_reasons(horizon: str) -> dict:
         return {}
     out: dict = {}
     for r in rows:
-        out.setdefault(r["symbol"], r["reason_text"])  # 'live' sorts before 'replay'
+        out.setdefault(r["symbol"], dict(r))  # 'live' sorts before 'replay'
     return out
 
 
 def recent_forecasts(symbol: str, model: str, horizon: str, limit: int = 20, auto: bool = False) -> list:
     """Newest first, with the score if there is one (pending forecasts have status None) and, where the forecast
-    was the stock's suggestion, the stored reason (``reason_text``, ``action``). With ``auto`` (the Winner
+    was the stock's suggestion, the stored reason (the fields ``decision.reason_bullets`` reads). With ``auto`` (the Winner
     choice) the rows are each day's suggestion instead: the forecast of whichever model was suggested that
     day (a live row wins over a replay row), so a champion change shows. Falls back to the one model's
     forecasts when nothing is stored."""
@@ -251,12 +253,13 @@ def recent_forecasts(symbol: str, model: str, horizon: str, limit: int = 20, aut
     cols = ("f.model, f.issued_at, f.target_ts, f.last_close, f.pred_close, f.q10, f.q90, f.p_up, f.direction, "
             "e.actual_close, e.actual_return, e.direction_hit, e.pnl_gbp, e.status, "
             "e.baseline_long_pnl_gbp AS buy_would_have")
+    reason = "s.reason_text, s.reason_json, s.reason_code, s.action"
     with _conn() as c:
         rows = []
         if auto:
             try:
                 rows = c.execute(
-                    f"SELECT {cols}, s.reason_text, s.action, s.source FROM suggestions s "
+                    f"SELECT {cols}, {reason}, s.source FROM suggestions s "
                     "JOIN forecasts f ON f.id = s.forecast_id LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
                     "WHERE s.symbol=? AND s.bar_size=? AND s.horizon_bars=? AND (s.source = 'live' OR NOT EXISTS ("
                     "SELECT 1 FROM suggestions l WHERE l.symbol = s.symbol AND l.bar_size = s.bar_size "
@@ -267,15 +270,17 @@ def recent_forecasts(symbol: str, model: str, horizon: str, limit: int = 20, aut
         if not rows:
             try:
                 rows = c.execute(
-                    f"SELECT {cols}, (SELECT x.reason_text FROM suggestions x WHERE x.forecast_id = f.id "
-                    "ORDER BY x.source LIMIT 1) AS reason_text, (SELECT x.action FROM suggestions x "
-                    "WHERE x.forecast_id = f.id ORDER BY x.source LIMIT 1) AS action, NULL AS source "
+                    f"SELECT {cols}, {reason}, NULL AS source "
                     "FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
+                    # the forecast's own suggestion row, the live one when a day has both ('live' < 'replay')
+                    "LEFT JOIN suggestions s ON s.forecast_id = f.id AND s.source = "
+                    "(SELECT min(x.source) FROM suggestions x WHERE x.forecast_id = f.id) "
                     "WHERE f.symbol=? AND f.model=? AND f.bar_size=? AND f.horizon_bars=? "
                     "ORDER BY f.issued_at DESC LIMIT ?", (symbol, model, size, n, limit)).fetchall()
             except sqlite3.OperationalError:
                 rows = c.execute(
-                    f"SELECT {cols}, NULL AS reason_text, NULL AS action, NULL AS source "
+                    f"SELECT {cols}, NULL AS reason_text, NULL AS reason_json, NULL AS reason_code, "
+                    "NULL AS action, NULL AS source "
                     "FROM forecasts f LEFT JOIN forecast_evals e ON e.forecast_id = f.id "
                     "WHERE f.symbol=? AND f.model=? AND f.bar_size=? AND f.horizon_bars=? "
                     "ORDER BY f.issued_at DESC LIMIT ?", (symbol, model, size, n, limit)).fetchall()

@@ -13,9 +13,15 @@ layout = html.Div([html.Div(id="st-body")])
 
 
 def _t(headers, rows):
-    return dbc.Table([html.Thead(html.Tr([html.Th(h) for h in headers])),
-                      html.Tbody([html.Tr([html.Td(c) for c in r]) for r in rows])],
-                     size="sm", responsive=True)
+    """A diagnostics table: the full grid from the md breakpoint up, one card per row on a phone.
+
+    Every table here is 4 to 10 columns of plain cells with no headline figure, so the phone version
+    is the generic "header: value" card (components.cards_from_rows), titled by the first column.
+    """
+    table = dbc.Table([html.Thead(html.Tr([html.Th(h) for h in headers])),
+                       html.Tbody([html.Tr([html.Td(c) for c in r]) for r in rows])],
+                      size="sm", responsive=True)
+    return components.cards_or_table(components.cards_from_rows(headers, rows), table)
 
 
 @dash.callback(Output("st-body", "children"), Input("latest", "data"), Input("tick", "n_intervals"))
@@ -28,16 +34,8 @@ def body(_marker, _n):
         components.tile("Database", components.fmt(info["db_mb"], 1, " MB")),
         components.tile("Disk free", components.fmt(info["disk_free_pct"], 0, "%")),
     ]
-    last = queries.last_runs()
+    # When each job last ran is the top of "Recent collector runs" below, so it is not tiled here too.
     fc_dates = queries.latest_forecast_dates()
-
-    def _when(job):
-        r = last.get(job)
-        return "never" if not r else r["started_at"].replace("T", " ")[:16] + ("" if r["success"] else " (failed)")
-
-    tiles += [components.tile("Last forecast run (UTC)", _when("forecast_run")),
-              components.tile("Last backtest (UTC)", _when("forecast_backtest")),
-              components.tile("Last fetch (UTC)", _when("fetch"))]
 
     def _age(day):
         """Calendar days since a date string, as text, flagged when past the forecaster's stale limit."""

@@ -2,6 +2,55 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.39.0 - 2026-12-12
+
+The stocks dashboard on a phone: charts where the tables were too wide to read, one card per row
+where a table is still the right answer, and colours that survive both themes and colour blindness.
+**No schema change, no new dependency, no new systemd unit**; restart the dashboard to pick it up.
+
+- **Charts lead, the numbers follow.** Four tables that were too dense to read are now drawn, with the
+  table itself behind a closed *Show the numbers*: the headline edge over a random timer at each hold
+  length with its 80% interval (Ledger), total net by model (Ledger), every stock against every model's
+  skill versus naive as a grid with a star on the pairs that are not luck (Models), and how often each
+  model's band held the real price against the 80% it aims for (Models).
+- **`dashboard/charts.py`**, new: one palette for every figure. The dark-mode switch is CSS only, so a
+  figure built in Python cannot be rebuilt when it flips and every colour has to work on the light card
+  and the dark one at once. The old chart colours did not: orange sat at 2.2:1 on white and two of them
+  fell outside the dark band. Above and below zero are now blue against red, not green against red,
+  which a red-green colour blind reader sees as one colour (separation 4.0 against a bar of 8; blue
+  against red measures 26.8). Green and red stay in the text and badges, where the sign is written out.
+- **Every wide table is one card per row under 768 px.** Ledger, Models and Status tables were 5 to 10
+  columns, so on a phone each column was a few characters wide and every heading wrapped down the
+  screen. The full tables are unchanged from the md breakpoint up, where they fit.
+- **Dropdown lists.** Dash's default list is 200 px, about five rows, so nearly every list needed a
+  scroll to see choices that would have fitted; they are 380 px now. The chosen row is bold with a bar
+  down its left edge instead of sharing Dash's purple with whatever the pointer is over, the accents
+  follow the app's palette in both themes, and the search box no longer has a see-through strip around
+  it for the rows to scroll through.
+- **Each heading names its window.** The Models leaderboard is all stored history while the assignment,
+  skill and band sections are the last `CHAMPION_STOCK_WINDOW_DAYS` days, which is why their
+  net-per-trade figures differ; the headings said neither.
+- **Two duplicates removed.** The Ledger's "Following them made" tile was the headline table's
+  "Followed, total" directly above it, and Status's three last-run tiles were the first rows of "Recent
+  collector runs" directly below them.
+- **FAQ.** Nine terms the Ledger uses and the FAQ did not explain: random timer (same exposure), edge
+  over the random timer, 80% interval, in the market, independent trades, buy-and-hold (as distinct
+  from always-long), the ledger, and walk-forward replay.
+- **Decide** opens with a closed "What this page is for", and the Recent forecasts table now has the
+  "How to read this" box every other table already had. **Vintages** opens with a line saying what it
+  is for: what retraining does to a forecast, which is the machinery behind the suggestions.
+- **"Why buy" is four short lines, not a paragraph.** The stored sentence ran to 40 to 60 words and spent
+  most of them on what the card and the page already said: the stock, the model, the hold length, and that
+  it is this stock's best model. `decision.reason_bullets` builds the reason from the suggestion's stored
+  *fields* (`reason_json`) instead of its sentence, so it is now "+0.66% expected, -11.4% to +12.7% / 53%
+  chance of a rise / 11.4% closer than naive (p 0.00) / +£0.37 a trade over 351 trades, vs +£0.33
+  always-long" - and rows written long before this read short too, with no replay to rebuild them. The
+  stored sentence is untouched, because it is the record. The "replayed (champion as it would have been
+  that day)" footer is now a three-word link to the FAQ entry for walk-forward replay, and the card is
+  headed by the issue date rather than the date, time and zone.
+- `components.row_card`, `cards_or_table`, `cards_from_rows`, `collapsed` and `money_class`, new: the
+  patterns the pages had each written out, now shared.
+
 ## 0.38.0 - 2026-12-12
 
 First-time setup on the Pi is one resumable command, and the watchlist is ten tickers instead of

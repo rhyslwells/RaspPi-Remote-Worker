@@ -4,9 +4,62 @@ interval maths behind the hit rate. Pure functions: plain dicts in, plain dicts 
 so they can be tested without a database and every page reads them the same way.
 """
 
+import json
 import math
 
 from stocks.collector import config
+
+
+def _money(value) -> str:
+    return f"{'-' if value < 0 else '+'}£{abs(value):,.2f}"
+
+
+def _fields(row: dict) -> dict:
+    """The structured reason a suggestion was stored with (``reason_json``); {} when there is none."""
+    try:
+        return json.loads(row.get("reason_json") or "") or {}
+    except (TypeError, ValueError):
+        return {}
+
+
+def reason_bullets(row: dict) -> list[str]:
+    """
+    Why a suggestion was made, as a few short lines. Built from the stored fields rather than the stored
+    sentence, so rows written before this read short too. It leaves out whatever the card and the page
+    around it already say: the stock, the model, the hold length, the predicted price and its band, and
+    the window the record is measured over (the section says that once). The sentence is the fallback for
+    a row with no fields.
+    """
+    f = _fields(row)
+    if not f:
+        return [row["reason_text"]] if row.get("reason_text") else []
+    code, action = row.get("reason_code"), row.get("action")
+    if code == "champion_abstained":
+        return ["Its best model made no forecast that day, so naive: a hold."]
+    if code == "naive_fallback":
+        return ["No model has beaten naive on this stock yet, so naive: a hold."]
+    out = []
+    if f.get("move_pct") is not None:
+        if action == "hold":
+            out.append(f"{f['move_pct']:+.2f}% expected, inside the {f['threshold_pct']:g}% no-trade band")
+        else:
+            band = (f", {f['q10_pct']:+.1f}% to {f['q90_pct']:+.1f}%"
+                    if f.get("q10_pct") is not None and f.get("q90_pct") is not None else "")
+            out.append(f"{f['move_pct']:+.2f}% expected{band}")
+    if action != "hold" and f.get("p_up") is not None:
+        out.append(f"{f['p_up']:.0%} chance of a rise")
+    if f.get("champion_skill_pct") is not None:
+        out.append(f"{f['champion_skill_pct']:.1f}% closer than naive (p {f['champion_skill_p']:.2f})")
+    if f.get("champion_mean_gbp") is not None:
+        against = (f", vs {_money(f['always_long_mean_gbp'])} always-long"
+                   if f.get("always_long_mean_gbp") is not None else "")
+        out.append(f"{_money(f['champion_mean_gbp'])} a trade over {f['champion_trades']} trades{against}")
+    return out
+
+
+def reason_line(row: dict) -> str:
+    """``reason_bullets`` on one line, for a list of stocks rather than a card."""
+    return " · ".join(reason_bullets(row))
 
 
 def wilson(hits: int, n: int, z: float = 1.96):

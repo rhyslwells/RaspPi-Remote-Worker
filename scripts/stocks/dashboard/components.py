@@ -6,7 +6,11 @@ import plotly.graph_objects as go
 from dash import Input, Output, State, dcc, html
 
 from stocks.collector import config
-from stocks.dashboard import queries
+from stocks.dashboard import charts, queries
+
+# Dash's dropdown list is 200px tall by default: about five rows, so most of our lists need a scroll
+# for no reason. This is the whole popover, search box included (the JS also caps it at the viewport).
+DROPDOWN_HEIGHT = 380
 
 OVERLAP_NOTE = (
     "Forecasts issued closer together than their horizon overlap, so the effective number of "
@@ -25,6 +29,7 @@ def _select(component_id: str, label: str, options, value, className="", persist
                 id=component_id, options=options, value=value, clearable=False, searchable=True,
                 persistence=False if empty else persistence, persistence_type="local",
                 className="control-box", disabled=empty, placeholder=placeholder or "Select...",
+                maxHeight=DROPDOWN_HEIGHT,
             ),
         ],
         className=f"ctl d-flex align-items-center {className}".strip(),
@@ -189,8 +194,44 @@ def tile(label: str, value: str, sub: str = "", colour: str = "") -> dbc.Col:
     )
 
 
+def row_card(head, lines, foot=None, lines_class: str = "fc-lines") -> dbc.Card:
+    """
+    One row of a table as a card, for phone width: a header line (title on the left, the one number
+    that matters on the right), muted detail lines, and an optional footer for a badge or a link.
+    ``lines_class`` is "fc-kv" for label-and-value lines instead (see cards_from_rows).
+    """
+    body = [html.Div(head, className="fc-head"), html.Div(lines, className=lines_class)]
+    if foot is not None:
+        body.append(html.Div(foot, className="fc-foot"))
+    return dbc.Card(dbc.CardBody(body), className="mb-2 fc-card")
+
+
+def cards_from_rows(headers, rows, title: int = 0) -> list:
+    """
+    Cards for a table of plain cells, where no one column is the headline: the ``title`` cell names
+    the card, every other cell becomes a "header: value" line. For diagnostics tables (Status).
+    """
+    return [row_card(
+        [html.Strong(r[title])],
+        [html.Div([html.Span(h), html.Span(c)])
+         for i, (h, c) in enumerate(zip(headers, r)) if i != title],
+        lines_class="fc-kv") for r in rows]
+
+
+def cards_or_table(cards, table) -> html.Div:
+    """The same rows two ways: one card each on a phone, the full table from the md breakpoint up."""
+    return html.Div([html.Div(cards, className="d-md-none"),
+                     html.Div(table, className="d-none d-md-block")])
+
+
 def empty(message: str) -> html.Div:
     return html.Div(message, className="text-muted p-4 text-center")
+
+
+def collapsed(children, summary: str = "Show the numbers") -> html.Details:
+    """A closed box for the figures a chart was drawn from: the picture leads, the table is one tap away."""
+    return html.Details([html.Summary(summary), html.Div(children, className="mt-2")],
+                        className="numbers-box mb-3")
 
 
 def info(markdown: str, summary: str = "About this chart") -> html.Details:
@@ -203,6 +244,7 @@ def info(markdown: str, summary: str = "About this chart") -> html.Details:
 def style(fig: go.Figure, height: int = 380, ytitle: str = "") -> go.Figure:
     fig.update_layout(
         template="plotly_white",
+        colorway=list(charts.SERIES),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         height=height,
@@ -214,6 +256,9 @@ def style(fig: go.Figure, height: int = 380, ytitle: str = "") -> go.Figure:
     )
     # Few, level date labels: Plotly rotates a crowded axis at phone width and the labels run into the legend.
     fig.update_xaxes(nticks=4, tickangle=0)
+    # Let the axis take the room its own labels need: a bar chart's categories ("1 week (5 trading days)")
+    # are far wider than the fixed margin, and at phone width they would be cut off.
+    fig.update_yaxes(automargin=True)
     return fig
 
 
@@ -231,11 +276,11 @@ def now_line(fig: go.Figure, x, until=None) -> go.Figure:
     """
     if until is not None:
         fig.add_shape(type="rect", x0=x, x1=until, y0=0, y1=1, xref="x", yref="paper", layer="below",
-                      fillcolor="rgba(120,144,156,0.12)", line_width=0)
+                      fillcolor="rgba(140,150,160,0.12)", line_width=0)
     fig.add_shape(type="line", x0=x, x1=x, y0=0, y1=1, xref="x", yref="paper",
-                  line=dict(color="#78909c", width=1.5, dash="dash"))
+                  line=dict(color=charts.REFERENCE, width=1.5, dash="dash"))
     fig.add_annotation(x=x, y=1, xref="x", yref="paper", text="Now", showarrow=False, yanchor="bottom",
-                       font=dict(size=11, color="#5f7480"))
+                       font=dict(size=11))
     return fig
 
 
@@ -245,6 +290,13 @@ def fmt(value, digits: int = 1, suffix: str = "") -> str:
 
 def money(value, digits: int = 2) -> str:
     return "n/a" if value is None else f"{'-' if value < 0 else '+'}£{abs(value):,.{digits}f}"
+
+
+def money_class(value) -> str:
+    """Bootstrap text colour for a signed figure: green above zero, red below, nothing without one."""
+    if value is None or value == 0:
+        return ""
+    return "text-success-emphasis" if value > 0 else "text-danger-emphasis"
 
 
 def pct(value, digits: int = 1) -> str:

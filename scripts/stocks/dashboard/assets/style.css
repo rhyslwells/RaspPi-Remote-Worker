@@ -14,6 +14,9 @@ body { background: #f6f7f9; }
 .info-box .info-body { border-left: 3px solid var(--bs-border-color); padding-left: 0.75rem; margin-top: 0.4rem; }
 .info-box .info-body p:last-child { margin-bottom: 0; }
 
+/* the closed box holding the numbers a chart was drawn from */
+.numbers-box summary { cursor: pointer; user-select: none; color: var(--bs-link-color); font-size: 0.9rem; }
+
 /* Plotly charts have transparent backgrounds; recolour text and grid per theme. */
 [data-bs-theme="dark"] .js-plotly-plot .plotly text,
 [data-bs-theme="dark"] .js-plotly-plot .plotly tspan { fill: #d7dbe0 !important; }
@@ -66,13 +69,22 @@ body { background: #f6f7f9; }
 @media (min-width: 768px) { .ctl-panel.collapse:not(.show) { display: block !important; } }
 .ctl-toggle { font-size: 0.9rem; }
 
-/* one forecast per card on a phone (Decide history, Suggestions) */
+/* one row per card on a phone (Decide history, Suggestions, Ledger, Models, Status) */
 .fc-card .fc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
 .fc-card .fc-lines { margin: 0.35rem 0; line-height: 1.5; }
 .fc-card .fc-lines > div:first-child { font-weight: 600; }
 .fc-card .fc-lines > div:not(:first-child) { color: var(--bs-secondary-color); }
 .fc-card .fc-big { font-weight: 700; font-size: 1.1rem; white-space: nowrap; }
 .fc-card .fc-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 0.4rem; gap: 0.5rem; }
+/* why a suggestion was made: short lines, not a paragraph */
+.fc-why { margin: 0.25rem 0 0.15rem; padding-inline-start: 1.1rem; }
+.fc-why li { line-height: 1.45; }
+
+/* label and value per line, for a row with no one headline figure (Status) */
+.fc-card .fc-kv { margin: 0.35rem 0; line-height: 1.5; }
+.fc-card .fc-kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.fc-card .fc-kv > div > span:first-child { color: var(--bs-secondary-color); flex: none; }
+.fc-card .fc-kv > div > span:last-child { text-align: end; overflow-wrap: anywhere; }
 
 /* ---- phone pass (about 390 px wide) ---- */
 @media (max-width: 576px) {
@@ -108,6 +120,22 @@ body { background: #f6f7f9; }
 /* dropdown lists: tight rows (the list opens in a popover, so this is not scoped to .ctl) */
 .dash-dropdown-option { padding: 0.35rem 0.75rem !important; min-height: 0 !important; line-height: 1.25; }
 .dash-dropdown-option input, .dash-dropdown-option .dash-options-list-option-wrapper { min-height: 0 !important; height: auto; margin: 0; }
+/* Dash paints its own purple (#7f4bc4) on both the chosen row and the one under the pointer, so the two
+   look alike and neither matches this app. Instead: the chosen row is bold with a bar down its left edge
+   (keeping Dash's hairline between rows), and hover or keyboard focus is a tinted background. */
+.dash-dropdown-option:has(input:checked) {
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 0 var(--bs-link-color), 0 -1px 0 0 var(--Dash-Stroke-Weak) inset !important;
+}
+.dash-options-list-option:not(:has(input[disabled])):hover,
+.dash-options-list-option:not(:has(input[disabled])):focus-within {
+  color: inherit !important;
+  background: var(--Dash-Fill-Interactive-Weak) !important;
+}
+/* The search box floats above the list; its margin left a see-through strip the rows scrolled through.
+   A spread-only shadow in the popover's own colour fills that strip (the popover clips it). */
+.dash-dropdown-search-container { box-shadow: 0 0 0 0.5rem var(--Dash-Fill-Inverse-Strong); }
+.dash-dropdown-search-container:focus-within { border-color: var(--bs-link-color); outline-color: var(--bs-link-color); }
 
 /* phone menu: open it below the brand as a compact wrapped row of links, not a tall column beside it */
 @media (max-width: 767.98px) {
@@ -138,10 +166,16 @@ body { background: #f6f7f9; }
 :root, [data-bs-theme="light"] {
   --bs-link-color: #0f7b63; --bs-link-color-rgb: 15, 123, 99;
   --bs-link-hover-color: #0a5e4c; --bs-link-hover-color-rgb: 10, 94, 76;
+  /* Dash's dropdown accents, which default to a purple this app never uses. Both themes are set here,
+     after the block above that sets the rest of the Dash variables, so the dark values below win. */
+  --Dash-Fill-Interactive-Strong: #0f7b63;
+  --Dash-Fill-Interactive-Weak: #e4efec;
 }
 [data-bs-theme="dark"] {
   --bs-link-color: #808b96; --bs-link-color-rgb: 128, 139, 150;
   --bs-link-hover-color: #99a2ab; --bs-link-hover-color-rgb: 153, 162, 171;
+  --Dash-Fill-Interactive-Strong: #99a2ab;
+  --Dash-Fill-Interactive-Weak: #2c323a;
 }
 [data-bs-theme="dark"] .navbar { --bs-navbar-active-color: var(--bs-link-hover-color); }
 

@@ -46,6 +46,46 @@ TERMS = [
      "margin. See Models."),
     ("Always-long",
      "The lazy comparison: buy every time and hold. A model that cannot beat it is just riding a rising market."),
+    ("Buy-and-hold",
+     "Owning the stock over the same stretch of time, bought once. It pays the trading cost once, not on every "
+     "window, so it is the fairest picture of simply owning the share. Different from always-long, which opens "
+     "and closes a fresh trade for every forecast and pays the cost each time."),
+    ("Random timer (same exposure)",
+     "The main yardstick on the Ledger page: an imaginary trader who is in the market exactly as often as the "
+     "suggestions are, in the same mix of buys and sells, who pays the same costs and knows nothing about "
+     "*when* to trade. They pick their days at random, so they earn the market's drift in proportion to the "
+     "time they spend in it and nothing more.\n\n"
+     "Why bother: the dashboard's default stance is cash, so it is in the market on a small share of days and "
+     "cannot out-earn owning the stock outright in a rising market, however good its timing. Comparing it with "
+     "a random timer on the same days removes that handicap. Being bullish in a rising market earns nothing "
+     "against this yardstick; picking the right days is the only thing that does."),
+    ("Edge over the random timer",
+     "What following the suggestions earned minus what the random timer earned, per suggestion, after costs. "
+     "This is the timing skill, and the number the whole project is judged on. A rule with no skill scores "
+     "zero on it in the long run, however bullish or bearish it is. An edge only counts when the bottom of its "
+     "80% interval is above zero as well."),
+    ("80% interval",
+     "The range the true figure plausibly sits in: there is about a 1 in 10 chance it is below the bottom and "
+     "1 in 10 that it is above the top. It is widened to allow for overlap, because a suggestion is issued "
+     "every day and a 5-day hold shares its window with the next four. A wide interval means too little "
+     "evidence to call it either way."),
+    ("In the market",
+     "The share of days the suggestions had money in a stock rather than sitting in cash. Typically 1 to 2%: "
+     "the rule holds most of the time, which is why it is not compared with buy-and-hold directly."),
+    ("Independent trades",
+     "Buys and sells that could have been taken one after another, counted per stock: each opens on or after "
+     "the previous one's target day. Overlapping trades on the same stock repeat much of the same information, "
+     "so this, not the raw count of suggestions, is the honest measure of how much evidence there is."),
+    ("The ledger",
+     "The record of what the nightly run actually said, written down before anyone knew the outcome. A "
+     "backtest replays history and is flattered by it (the model was picked because it looked good on that "
+     "history); a ledger row cannot be, so it is the honest out-of-sample test. It only grows one night at a "
+     "time, which is why it takes weeks to mean anything."),
+    ("Walk-forward replay",
+     "Rebuilding what the rule *would* have suggested on each past day, using only what was known by that day. "
+     "Honest about the rule, but still built after the fact from stored history, so it is evidence rather than "
+     "proof. On the Ledger page it is the long section; the Live section underneath is the real out-of-sample "
+     "record and is the one that counts."),
     ("Evidence / track record",
      "How the assigned model's past trades on that stock turned out, after costs, and how many trades that "
      f"rests on. Under {config.CHAMPION_STOCK_MIN_SAMPLE} trades is 'unproven'. 'Backed' means profitable and "

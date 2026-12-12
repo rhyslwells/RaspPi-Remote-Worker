@@ -6,7 +6,7 @@ import dash_bootstrap_components as dbc
 from dash import Input, Output, html
 
 from stocks.collector import config
-from stocks.dashboard import components, queries
+from stocks.dashboard import charts, components, queries
 
 dash.register_page(__name__, path="/ledger", name="Ledger", order=5)
 
@@ -59,23 +59,68 @@ def _signed(value, digits: int = 2) -> str:
     return "n/a" if value is None else f"{100 * value:+.{digits}f}%"
 
 
+def _interval(r) -> str:
+    return "" if r["edge_lo"] is None else f" ({_signed(r['edge_lo'])} to {_signed(r['edge_hi'])})"
+
+
+def _sells(r) -> str:
+    return "none" if not r["sells"] else f"{_signed(r['sell_mean'], 1)} x {r['sells']}"
+
+
+def _tests(r):
+    return (dbc.Badge("meets the four tests", color="success") if r["verdict"] else
+            html.Span([dbc.Badge("not yet", color="secondary", className="me-1"),
+                       html.Span("; ".join(r["failures"]), className="small text-muted")]))
+
+
+def _headline_card(r):
+    """One hold length on a phone: what it earned, then the edge and what the edge is measured against."""
+    return components.row_card(
+        [html.Strong(queries.horizon_label(f"1d:{r['hold']}")),
+         html.Span(_signed(r["followed"]), className=f"fc-big {components.money_class(r['followed'])}".strip())],
+        [html.Div(f"Edge over a random timer {_signed(r['edge'])}{_interval(r)}"),
+         html.Div(f"In the market {100 * r['exposure']:.0f}% of days · {r['independent']} independent trades"),
+         html.Div(f"Buy-and-hold {_signed(r['buy_hold'])} · random timer {_signed(r['matched'])}"),
+         html.Div(f"Total {components.money(r['followed_gbp'])} · sells {_sells(r)}")],
+        _tests(r))
+
+
 def _headline_table(results):
     head = html.Thead(html.Tr([html.Th(h) for h in (
         "Hold", "In the market", "Followed", "Buy-and-hold", "Random timer, same exposure",
         "Edge over the random timer (80%)", "Followed, total", "Independent trades", "Sells", "Tests")]))
     body = []
     for r in results:
-        sells = "none" if not r["sells"] else f"{_signed(r['sell_mean'], 1)} x {r['sells']}"
-        interval = "" if r["edge_lo"] is None else f" ({_signed(r['edge_lo'])} to {_signed(r['edge_hi'])})"
-        tests = (dbc.Badge("meets the four tests", color="success") if r["verdict"] else
-                 html.Span([dbc.Badge("not yet", color="secondary", className="me-1"),
-                            html.Span("; ".join(r["failures"]), className="small text-muted")]))
         body.append(html.Tr([
             html.Td(queries.horizon_label(f"1d:{r['hold']}")), html.Td(f"{100 * r['exposure']:.0f}%"),
             html.Td(_signed(r["followed"])), html.Td(_signed(r["buy_hold"])), html.Td(_signed(r["matched"])),
-            html.Td(_signed(r["edge"]) + interval), html.Td(components.money(r["followed_gbp"])),
-            html.Td(r["independent"]), html.Td(sells), html.Td(tests)]))
-    return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
+            html.Td(_signed(r["edge"]) + _interval(r)), html.Td(components.money(r["followed_gbp"])),
+            html.Td(r["independent"]), html.Td(_sells(r)), html.Td(_tests(r))]))
+    return components.cards_or_table(
+        [_headline_card(r) for r in results],
+        dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True))
+
+
+def _headline_chart(results):
+    """The one number that matters, drawn: the edge over a random timer at each hold length, with its
+    80% interval. Right of the line is timing skill, left of it is worse than trading at random."""
+    labels = [queries.horizon_label(f"1d:{r['hold']}") for r in results]
+    values = [None if r["edge"] is None else 100 * r["edge"] for r in results]
+    los = [None if r["edge_lo"] is None else 100 * r["edge_lo"] for r in results]
+    his = [None if r["edge_hi"] is None else 100 * r["edge_hi"] for r in results]
+    thin = [r["independent"] < config.HEADLINE_MIN_TRADES for r in results]
+    hover = [f"<b>{lab}</b><br>Edge {_signed(r['edge'])}{_interval(r)}<br>"
+             f"Followed {_signed(r['followed'])} · random timer {_signed(r['matched'])}<br>"
+             f"{r['independent']} independent trades, in the market {100 * r['exposure']:.0f}% of days"
+             for lab, r in zip(labels, results)]
+    fig = charts.signed_bars(labels, values, [_signed(r["edge"]) for r in results], hover, thin)
+    charts.error_bars(fig, values, los, his)
+    fig = components.style(fig, 90 + 46 * len(results), "")
+    fig.update_layout(xaxis_title="edge over a random timer (% of the stake, per suggestion)",
+                      hovermode="closest", margin=dict(l=10, r=10, t=10, b=44))
+    described = "; ".join(f"{lab} {_signed(r['edge'])}{_interval(r)}" for lab, r in zip(labels, results))
+    return components.chart(fig, "Edge over a random timer at each hold length, with its 80% interval: "
+                            + described + ". A hatched bar rests on too few independent trades to judge.")
 
 
 def _headline_section():
@@ -85,10 +130,43 @@ def _headline_section():
     for source, title in (("replay", "Walk-forward replay of the champion rule"), ("live", "Live: the nightly run's own")):
         results = queries.headline_measure(source)
         parts.append(html.H6(title, className="mt-2"))
-        parts.append(_headline_table(results) if results else
-                     components.empty("No scored suggestions yet." if source == "live" else
-                                      "No replay yet: run forecast.py replay."))
+        if not results:
+            parts.append(components.empty("No scored suggestions yet." if source == "live" else
+                                          "No replay yet: run forecast.py replay."))
+            continue
+        parts.append(_headline_chart(results))
+        parts.append(components.collapsed(_headline_table(results),
+                                          "Show the numbers behind it, and the four tests"))
     return html.Div(parts, className="mb-4")
+
+
+def _models_card(r):
+    scored = r["scored"] or 0
+    return components.row_card(
+        [html.Strong(r["model"]),
+         html.Span(components.money(r["total_pnl"]), className=f"fc-big {components.money_class(r['total_pnl'])}".strip())],
+        [html.Div(f"{scored} scored trades · hit rate {components.pct(r['hit'], 0)}"),
+         html.Div(f"Net per trade {components.pct(r['mean_ret'], 2)}"),
+         html.Div(f"Always-long, same trades {components.money(r['long_pnl'])}"),
+         html.Div(f"{r['recorded']} forecasts recorded")],
+        dbc.Badge("too few to judge", color="secondary") if scored < config.CHAMPION_STOCK_MIN_SAMPLE else None)
+
+
+def _models_chart(rows):
+    """Total net by model, over every scored trade in the ledger."""
+    names = [r["model"] for r in rows]
+    values = [r["total_pnl"] for r in rows]
+    thin = [(r["scored"] or 0) < config.CHAMPION_STOCK_MIN_SAMPLE for r in rows]
+    hover = [f"<b>{r['model']}</b><br>{components.money(r['total_pnl'])} over {r['scored'] or 0} scored trades<br>"
+             f"{components.pct(r['mean_ret'], 2)} per trade · always-long {components.money(r['long_pnl'])}"
+             for r in rows]
+    fig = charts.signed_bars(names, values, [components.money(v) for v in values], hover, thin)
+    fig = components.style(fig, 80 + 40 * len(rows), "")
+    fig.update_layout(xaxis_title=f"total net (£{config.STAKE_GBP:g} a trade, after costs)",
+                      hovermode="closest", margin=dict(l=10, r=10, t=10, b=44))
+    return components.chart(fig, "Total net profit or loss per model in the ledger: "
+                            + "; ".join(f"{n} {components.money(v)}" for n, v in zip(names, values))
+                            + ". A hatched bar has too few scored trades to judge.")
 
 
 def _models_table(rows):
@@ -99,7 +177,9 @@ def _models_table(rows):
         html.Td(components.pct(r["hit"], 0)), html.Td(components.pct(r["mean_ret"], 2)),
         html.Td(components.money(r["total_pnl"])), html.Td(components.money(r["long_pnl"])),
     ], className="text-muted" if (r["scored"] or 0) < config.CHAMPION_STOCK_MIN_SAMPLE else "") for r in rows]
-    return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
+    return components.cards_or_table(
+        [_models_card(r) for r in rows],
+        dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True))
 
 
 def _outcome(r):
@@ -110,15 +190,31 @@ def _outcome(r):
     return dbc.Badge(components.money(r["pnl_gbp"]), color="success" if r["pnl_gbp"] > 0 else "danger")
 
 
+def _call(r) -> str:
+    return "Buy" if r["direction"] == "long" else "Sell short"
+
+
+def _suggestions_card(r):
+    return components.row_card(
+        [html.Span([html.Strong(r["symbol"]),
+                    dbc.Badge(_call(r), color="secondary", className="ms-2")]),
+         html.Span(_outcome(r))],
+        [html.Div(f"Entry {r['last_close']:,.2f} · target day {r['target_ts'][:10]}"),
+         html.Div(r["model"]),
+         html.Div(f"Recorded {r['recorded_at'][:16].replace('T', ' ')} UTC")])
+
+
 def _suggestions_table(rows):
     head = html.Thead(html.Tr([html.Th(h) for h in (
         "Recorded (UTC)", "Stock", "Call", "Model", "Entry", "Target day", "Outcome")]))
     body = [html.Tr([
         html.Td(r["recorded_at"][:16].replace("T", " ")), html.Td(r["symbol"]),
-        html.Td("Buy" if r["direction"] == "long" else "Sell short"), html.Td(r["model"]),
+        html.Td(_call(r)), html.Td(r["model"]),
         html.Td(f"{r['last_close']:,.2f}"), html.Td(r["target_ts"][:10]), html.Td(_outcome(r)),
     ]) for r in rows]
-    return dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True)
+    return components.cards_or_table(
+        [_suggestions_card(r) for r in rows],
+        dbc.Table([head, html.Tbody(body)], size="sm", responsive=True, hover=True))
 
 
 @dash.callback(Output("lg-body", "children"), Input("lg-horizon", "value"), Input("latest", "data"))
@@ -133,13 +229,11 @@ def body(horizon, _marker):
             "stocks_update or stocks_forecast run); backtests never add to it.")])
     picks = queries.ledger_suggestions(horizon)
     scored = [r for r in picks if r["status"] == "scored"]
-    total = sum(r["pnl_gbp"] for r in scored)
     since = min(r["first_at"] for r in by_model)[:10]
+    # "what following them made" is the headline table's "Followed, total" above, so it is not repeated here.
     tiles = dbc.Row([
         components.tile("Suggestions recorded", str(len(picks)), f"since {since}"),
-        components.tile("Scored so far", str(len(scored))),
-        components.tile("Following them made", components.money(total) if scored else "n/a",
-                        f"£{config.STAKE_GBP:g} a trade, after costs"),
+        components.tile("Scored so far", str(len(scored)), f"{len(picks) - len(scored)} still open"),
     ])
     return html.Div([
         headline,
@@ -148,8 +242,11 @@ def body(horizon, _marker):
         html.P("What the dashboard suggested (each stock's assigned model), newest first. Prices in the "
                "stock's own currency.", className="small text-muted"),
         _suggestions_table(picks) if picks else components.empty("No buy or sell suggestions recorded yet."),
+
         html.H5("Every model, live", className="mt-3"),
-        html.P(f"Grey rows have fewer than {config.CHAMPION_STOCK_MIN_SAMPLE} scored trades: too few to judge.",
+        html.P("Every scored trade in the ledger, whatever the hold length. A hatched bar (a grey row in the "
+               f"numbers) rests on fewer than {config.CHAMPION_STOCK_MIN_SAMPLE} scored trades: too few to judge.",
                className="small text-muted"),
-        _models_table(by_model),
+        _models_chart(by_model),
+        components.collapsed(_models_table(by_model)),
     ])
