@@ -101,4 +101,4 @@ Forecasts stay 1 to 21 trading days ahead and are scored on daily closes, so sco
 
 ### Where do new ideas and review findings go?
 
-All of them in [ideas.md](ideas.md): scripts, the web UI, energy data and stocks. An idea is deleted there once it is built, and documented where it belongs ([scripts.md](scripts.md) for a task script). Review findings that need doing go to the local `debug/todo.md`.
+All of them in [ideas.md](ideas.md): scripts, the web UI and stocks. An idea is deleted there once it is built, and documented where it belongs ([scripts.md](scripts.md) for a task script). Review findings that need doing go to the local `debug/todo.md`.

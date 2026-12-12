@@ -1,6 +1,6 @@
 # Ideas
 
-Everything proposed and not built, in one place. It replaces `docs/improvements.md`, `docs/script_ideas.md` and the open part of the local stocks backlog (`debug/stocks/ARCHIVE/4-stocks-future-ideas.md`), merged on 2026-11-29.
+Everything proposed and not built, in one place. It replaces `docs/improvements.md`, `docs/script_ideas.md` and the open part of the local stocks backlog, merged on 2026-11-29. Scope is the task runner and the stocks subsystem; the retired GB grid collector (removed in 0.25.0) and its energy ideas are not tracked here, only in git history.
 
 **Status of everything here: idea, not implemented.** Nothing on this page is a plan. Before building one, scope it (`/scope`) and check it against the ask-first list in `.claude/CLAUDE.md` (schema, systemd, dependencies). When an idea is built, delete it here and document it where it belongs; [CHANGELOG.md](../CHANGELOG.md) keeps the history. Stocks ideas keep their old numbers (S2, S25, ...) so older notes still point at the right one. Most stocks ideas below have a local scope stub in `debug/stocks/future/` (one folder each, gitignored); The rows under "Stocks: champions" and "Stocks: cleanup decisions" (added 2026-12-06) have no stub; each row carries its own reason, and the goal and working defaults are in [OBJECTIVE.md](../OBJECTIVE.md).
 
@@ -44,16 +44,6 @@ Each must finish within the timeout and fit the Pi's ARM CPU and memory. Prefer 
 | Parameter sweep of a differential equation (stable islands, chaotic transitions) | Long runs, result files |
 | Optuna trial worker against a shared database | Long runs, a reachable database |
 | Polite, rate-limited scraping for a corpus; a literature graph (arXiv metadata, NetworkX centrality) | Scheduling, a terms check |
-
-## Energy data
-
-The earlier GB grid collector and dashboard were removed in 0.25.0 (recoverable from git history before that version). Local notes in `debug/LATER/energy/` (gitignored). Each should start as a notebook before it becomes a collector.
-
-| Idea | Why |
-|---|---|
-| **Carbon intensity.** GB generation mix and Scotland's regional mix from the National Grid ESO Carbon Intensity API | Reads the grid data against what the grid is running on, particularly wind's share |
-| **Modelled wind** for Scotland from Open-Meteo, manual fetch first | Context for the grid data |
-| **Energy dashboard direction.** Show what has been collected and derived, with forecasts and their accuracy tracked, as the stocks pipeline does | The grid collector was removed; this would start again from a notebook |
 
 ## Stocks: evidence
 

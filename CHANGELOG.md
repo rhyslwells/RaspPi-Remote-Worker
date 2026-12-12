@@ -2,6 +2,13 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.36.2 - 2026-12-12
+
+Documentation scope: `docs/` now covers only the task runner and the stocks subsystem. No code change.
+
+- **Removed the "Energy data" section from [docs/ideas.md](docs/ideas.md)** (carbon intensity, modelled wind, an energy dashboard direction). The GB grid collector it belonged to was removed in 0.25.0, so those ideas had no subsystem to attach to; they are recoverable from git history before 0.25.0. The page's intro now states the scope, and [README.md](README.md) and [docs/faq.md](docs/faq.md) no longer list energy data among what `ideas.md` holds.
+- `pi_sync`'s `remove_grid` action is unchanged and still documented in [docs/scripts.md](docs/scripts.md): it deletes leftover grid systemd units from Pis that ran the old subsystem.
+
 ## 0.36.1 - 2026-12-06
 
 The headline now judges timing skill, not just owning the stock. **No behaviour change to forecasting, scoring or the champion rule**, and no schema, dependency, script-contract or systemd change. The dashboard needs a restart for the Ledger page.
