@@ -2,7 +2,8 @@
 
 # Stocks collector - install or remove the systemd timers on the Pi.
 # Run from the repo on the Pi, as the normal user (it asks for sudo):
-#   bash scripts/stocks/deploy/install_stocks.sh              # install and enable
+#   bash scripts/stocks/deploy/install_stocks.sh              # install and enable (asks first)
+#   bash scripts/stocks/deploy/install_stocks.sh --yes        # same, no prompt (unattended)
 #   bash scripts/stocks/deploy/install_stocks.sh --uninstall  # stop and remove
 #
 # The unit files in this folder use __USER__ and __REPO__ placeholders; they are
@@ -27,7 +28,17 @@ if [ "$EUID" -eq 0 ]; then
     exit 1
 fi
 
-if [ "$1" = "--uninstall" ]; then
+ASSUME_YES=""
+UNINSTALL=""
+for arg in "$@"; do
+    case "$arg" in
+        --yes|-y) ASSUME_YES=1 ;;
+        --uninstall) UNINSTALL=1 ;;
+        *) echo -e "${YELLOW}Unknown argument: $arg${NC}"; exit 1 ;;
+    esac
+done
+
+if [ -n "$UNINSTALL" ]; then
     echo -e "${BLUE}Removing stocks timers...${NC}"
     for t in $TIMERS $OLD_TIMERS; do
         sudo systemctl disable --now "$t.timer" 2>/dev/null || true
@@ -60,9 +71,13 @@ fi
 echo -e "${BLUE}This will install the stocks collector timers for user '$RUN_USER'${NC}"
 echo "  repo: $REPO"
 echo "  timers: $TIMERS"
-read -p "Proceed? (y/n) " -n 1 -r
-echo ""
-[[ $REPLY =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 1; }
+if [ -n "$ASSUME_YES" ]; then
+    echo "Proceeding (--yes)."
+else
+    read -p "Proceed? (y/n) " -n 1 -r
+    echo ""
+    [[ $REPLY =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 1; }
+fi
 
 # Check the OnCalendar expressions parse before touching /etc.
 grep -h "^OnCalendar=" "$HERE"/*.timer 2>/dev/null | cut -d= -f2- | while read -r expr; do
