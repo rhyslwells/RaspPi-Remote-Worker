@@ -10,7 +10,7 @@ Docs reflect the implementation, stay concise, and say each thing once.
 | `docs/setup.md` | Pi setup, install, service commands, helper script, troubleshooting |
 | `docs/scripts.md` | How scripts run, the script template, included scripts, versioning |
 | `docs/faq.md` | Short answers to recurring questions; link to the owning doc instead of repeating it. Add a Q&A when the user asks something that was already answered |
-| `docs/ideas.md` | Every idea not yet built (scripts, web UI, energy, stocks), marked as ideas; delete an entry once built |
+| `docs/ideas.md` | Every idea not yet built (scripts, web UI, stocks), marked as ideas; delete an entry once built |
 | `docs/stocks.md`, `docs/models.md`, `docs/notebooks.md` | Stocks pipeline; one section per model; the marimo notebooks (the stocks explainers live there, not in the docs) |
 | `docs/knowledge/` | General reference notes unrelated to the code path |
 | Code comments | Non-obvious WHY only |

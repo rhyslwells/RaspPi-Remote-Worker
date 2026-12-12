@@ -2,6 +2,41 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.38.0 - 2026-12-12
+
+First-time setup on the Pi is one resumable command, and the watchlist is ten tickers instead of
+twenty-one. **No schema change, no new dependency, no new systemd unit**, and the nightly, backup and
+prune timers are untouched.
+
+- **Ten tickers.** `WATCHLIST` is now AMZN, MSFT, GOOGL, NFLX, AAPL, V, SAP, JPM, SHEL, COST: the ones the
+  stored results are actually built on. The eleven dropped (VUSA, CRM, ADBE, SPGI, UBER, BKNG, DUOL, INTU,
+  CSU, BLK, NG) had never collected a bar, so nothing is lost, and a first-run backfill and backtest now
+  finish in a sitting. `EXCHANGES` and `SESSIONS` are unchanged, `TSE` included.
+- **`scripts/stocks/setup.py`**, new: the whole first run as one command, meant for SSH.
+  `setup.py --all` does backfill 1d (1500 days), backfill 1h (700 days), check, backtest (120 days),
+  ag-backtest (60 days, best effort), replay, status and one live fetch-and-run, in that order. Each
+  finished step is recorded in `data/stocks_setup.json`, so a dropped connection, a timeout or a reboot
+  costs that step, not the run: the same command carries on where it stopped. A failed step records
+  nothing and stops the rest. It takes a `stocks_setup` lock, needs no sudo, and installs nothing.
+  `--list`, `--only STEP`, `--from STEP` and `--force` are there too.
+- **`collect.py backfill` no longer requires `--symbol`**: without it, it backfills the whole watchlist.
+  It was a required argument, which is why a full history load meant pasting every ticker by hand.
+- **`replay` is now a `stocks_forecast` job**, so the last SSH-only setup step works from the phone.
+  Without tickers it covers every stock with forecasts.
+- **`stocks_collect`'s timeout is 3600s** (was 900s): a ten-ticker daily backfill plus 700 days of hourly
+  does not fit in fifteen minutes, so from the web UI it was killed part-done.
+- **`install_stocks.sh --yes`** installs the timers without the `y/n` prompt, for an unattended run. An
+  unrecognised argument is now rejected rather than ignored, so a typo like `--uninstal` no longer
+  installs instead of removing. `pi_sync` is unaffected.
+- **Docs:** `docs/stocks.md` (the ten tickers, `setup.py`, and that a command with no `--symbol` covers the
+  watchlist), `docs/scripts.md` (`replay`, the new timeout). The local runbook now points at a new
+  `debug/stocks/SSH-FIRST-RUN.md`, the step-by-step for once you are on the Pi, and drops two claims that
+  were wrong: that an empty `--symbol` already worked, and that `replay` was SSH-only.
+- **Checked.** `uv run pytest` 218 passed, ruff clean on the new files. `setup.py --list` and a failing
+  `--only status` were run against a scratch database: the failure is named, no state file is written and
+  the exit code is 1. Not run: anything against the real Pi, and the `backtest` step's real cost on a Pi 5,
+  which stays unmeasured. That is why the command resumes.
+
 ## 0.37.0 - 2026-12-12
 
 The Marimo tab, reorganised: notebooks now live in a folder per subject and the tab groups them under a heading each. One new notebook says whether the whole box is still working, and three explain the forecasts. Nothing else changed, and no notebook writes anything.

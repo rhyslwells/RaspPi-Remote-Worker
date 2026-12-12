@@ -23,7 +23,9 @@ Every step can also be run by hand, from the control panel's Stocks tab (`stocks
 
 ## Watchlist
 
-`WATCHLIST` in `scripts/stocks/collector/config.py`, as `(ticker, exchange)`. The exchange sets the Yahoo suffix: `LON` -> `.L`, `TSE` -> `.TO`, `ETR` -> `.DE`, `NASDAQ` and `NYSE` -> none. LSE prices are in pence and stored raw. To add a ticker: add it, `collect.py backfill --symbol X`, `collect.py check --symbol X`, then `forecast.py backtest --symbol X` to give the models a record on it.
+Ten tickers: AMZN, MSFT, GOOGL, NFLX, AAPL, V, SAP, JPM, SHEL, COST. They are `WATCHLIST` in `scripts/stocks/collector/config.py`, as `(ticker, exchange)`. The exchange sets the Yahoo suffix: `LON` -> `.L`, `TSE` -> `.TO`, `ETR` -> `.DE`, `NASDAQ` and `NYSE` -> none. LSE prices are in pence and stored raw.
+
+To add a ticker: add it, `collect.py backfill --symbol X`, `collect.py check --symbol X`, then `forecast.py backtest --symbol X` to give the models a record on it, and `forecast.py replay` so the stock pages show its history. A command with no `--symbol` covers the whole watchlist.
 
 ## Commands
 
@@ -31,7 +33,9 @@ Every step can also be run by hand, from the control panel's Stocks tab (`stocks
 python scripts/stocks/collect.py fetch                    # whole watchlist, only the bars missing since the newest stored
 python scripts/stocks/collect.py fetch --symbol AAPL SAP  # pick tickers
 python scripts/stocks/collect.py fetch --dump SHEL        # print parsed bars, write nothing
-python scripts/stocks/collect.py backfill --symbol AAPL --days 1500   # one-off: years of daily bars
+python scripts/stocks/setup.py --all                      # first run on a new machine: the whole sequence below, resumable
+python scripts/stocks/collect.py backfill --days 1500     # one-off: years of daily bars for the whole watchlist
+python scripts/stocks/collect.py backfill --symbol AAPL --days 1500   # one-off: years of daily bars, one ticker
 python scripts/stocks/collect.py backfill --symbol AAPL --interval 1h # one-off: up to 700 days of hourly bars (the model inputs)
 python scripts/stocks/collect.py check --symbol AAPL      # audit stored bars (read-only)
 python scripts/stocks/forecast.py backtest --symbol AAPL MSFT --holdout-days 400 [--rebuild]
