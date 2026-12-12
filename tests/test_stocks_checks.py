@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 import stocks_collect
-from stocks.collector import checks, cli, db
+from stocks.collector import checks, cli, config, db
 
 
 def _bar(sym, day, close, volume=1000, high=None, low=None):
@@ -150,3 +150,19 @@ def test_fetch_audit_flags_a_split_in_the_overlap_but_still_writes(stocks_db, ca
     conn.close()
     assert "restated" in _kinds(issues)
     assert "data check:" in capsys.readouterr().out
+
+
+# --- the watchlist and a backfill that needs no tickers ------------------------------------------
+
+
+def test_watchlist_is_the_chosen_ten():
+    tickers = [t for t, _ in config.WATCHLIST]
+    assert sorted(tickers) == sorted(["AMZN", "MSFT", "GOOGL", "NFLX", "AAPL", "V", "SAP", "JPM", "SHEL", "COST"])
+    assert all(exchange in config.EXCHANGES for _, exchange in config.WATCHLIST)
+
+
+def test_backfill_without_symbol_covers_the_whole_watchlist(stocks_db, monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli.fetch, "get_bars", lambda syms, interval, days: seen.append(syms) or {})
+    cli.main(["backfill", "--days", "5"])
+    assert len(seen[0]) == 10

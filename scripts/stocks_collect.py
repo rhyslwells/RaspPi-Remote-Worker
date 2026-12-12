@@ -25,7 +25,7 @@ PARAMS = [
     {"name": "job", "label": "Job", "type": "choice", "options": ["fetch", "backfill", "check", "backup", "prune"],
      "default": "fetch", "required": True, "help": "What to run."},
     {"name": "symbols", "label": "Tickers (fetch, backfill and check)", "type": "str", "default": "",
-     "help": "Space-separated tickers from the watchlist, for example AAPL SAP. Empty means all (backfill needs them)."},
+     "help": "Space-separated tickers from the watchlist, for example AAPL SAP. Empty means the whole watchlist."},
     {"name": "days", "label": "History (backfill only)", "type": "int", "default": 1500,
      "help": "How far back backfill loads; Yahoo returns about this many trading days (hourly is capped at 700)."},
     {"name": "interval", "label": "Bar size (backfill only)", "type": "choice", "options": ["1d", "1h"],
@@ -44,8 +44,6 @@ def main(params=None):
     if job in ("fetch", "backfill", "check") and symbols:
         argv += ["--symbol", *symbols]
     if job == "backfill":
-        if not symbols:
-            return False, "stocks backfill failed", "Backfill needs at least one ticker, for example AAPL MSFT."
         interval = params.get("interval") or "1d"
         try:
             days = int(params.get("days") or 1500)

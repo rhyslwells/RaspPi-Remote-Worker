@@ -10,13 +10,13 @@ import os
 from pathlib import Path
 
 # (ticker, exchange). The exchange picks the Yahoo suffix and the currency note.
+# Ten tickers, chosen 2026-12-12: the ones the stored results are built on. Eleven others
+# (VUSA, CRM, ADBE, SPGI, UBER, BKNG, DUOL, INTU, CSU, BLK, NG) were dropped before they
+# ever collected a bar. Fewer tickers means a first-run backfill and backtest that finish.
 WATCHLIST = [
-    ("AMZN", "NASDAQ"), ("VUSA", "LON"), ("MSFT", "NASDAQ"), ("GOOGL", "NASDAQ"),
-    ("NFLX", "NASDAQ"), ("CRM", "NYSE"), ("AAPL", "NASDAQ"), ("ADBE", "NASDAQ"),
-    ("SPGI", "NYSE"), ("V", "NYSE"), ("UBER", "NYSE"), ("BKNG", "NASDAQ"),
-    ("DUOL", "NASDAQ"), ("INTU", "NASDAQ"), ("CSU", "TSE"), ("SAP", "ETR"),
-    ("JPM", "NYSE"), ("BLK", "NYSE"), ("SHEL", "LON"), ("COST", "NASDAQ"),
-    ("NG", "LON"),
+    ("AMZN", "NASDAQ"), ("MSFT", "NASDAQ"), ("GOOGL", "NASDAQ"), ("NFLX", "NASDAQ"),
+    ("AAPL", "NASDAQ"), ("V", "NYSE"), ("SAP", "ETR"), ("JPM", "NYSE"),
+    ("SHEL", "LON"), ("COST", "NASDAQ"),
 ]
 
 # exchange -> (Yahoo suffix, quote unit, IANA timezone)

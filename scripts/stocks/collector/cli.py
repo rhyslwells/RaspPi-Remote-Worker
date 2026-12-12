@@ -261,7 +261,7 @@ def main(argv=None) -> int:
     p_fetch.add_argument("--symbol", nargs="+", help="only these tickers (ticker or Yahoo symbol)")
     p_fetch.add_argument("--dump", metavar="SYMBOL", help="print parsed bars for one ticker, write nothing")
     p_back = sub.add_parser("backfill", help="one-off: load years of daily bars for chosen tickers")
-    p_back.add_argument("--symbol", nargs="+", required=True, help="tickers or Yahoo symbols")
+    p_back.add_argument("--symbol", nargs="+", help="tickers or Yahoo symbols (default: the whole watchlist)")
     p_back.add_argument("--days", type=int, default=1500, help="how far back to load; Yahoo returns about this many trading days (default 1500; hourly is capped at 700)")
     p_back.add_argument("--interval", choices=("1d", "1h"), default="1d", help="bar size to load (default 1d)")
     p_check = sub.add_parser("check", help="audit stored daily bars for splits, bad prices, gaps (read-only)")
