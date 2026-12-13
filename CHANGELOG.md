@@ -2,6 +2,27 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.40.2 - 2026-12-13
+
+Batch 3 of the notebook rebuild: the three Forecasts analysis pages move onto the app-mode spine.
+**No schema change, no new dependency**; restart `notebooks.service` to pick it up.
+
+- **`forecasts/accuracy.py`** was four tables and no charts. All four are now plots: the model
+  comparison is a scatter of error skill against band skill (so a model good at one and bad at the
+  other is visible rather than inferred), per-stock agreement is a grid, the gate comparison is a
+  horizontal bar, and daily rank correlation is a dot plot with 80% intervals.
+- **`forecasts/vintages.py`** gains four charts. The overlay of successive forecasts for one day uses
+  one hue at increasing opacity, newest strongest, rather than cycled colours, so "did the later
+  vintages move toward the outcome" reads off the shading. The headline now judges both of the rules
+  it names - beating no-change *and* a band within 10 points of the 80% it claims - so a green mark
+  can no longer carry a badly calibrated band.
+- **`forecasts/price_forecasts.py`** draws every model's forecast in a single colour, with identity
+  on hover and in the numbers table: eight models would have exhausted the three-colour palette, and
+  the chart's question is the spread, not which model is which. Its eight-column markdown table is
+  now a real table, readable on a phone.
+- Shared helper gains `scatter_guard`: a scatter with fewer than two points says so in words instead
+  of drawing a degenerate axis.
+
 ## 0.40.1 - 2026-12-13
 
 Batch 2 of the notebook rebuild: the two Results pages and the suggestion explainer move onto the
