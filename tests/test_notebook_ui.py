@@ -191,3 +191,41 @@ def test_scatter_needs_two_points():
 
 def test_scatter_guard_handles_nothing_at_all():
     assert ui.scatter_guard(0, "stocks") is not None
+
+
+# ---- the status strip: one coloured row per part, for system/status ------------
+
+
+def test_status_strip_shows_every_part_and_its_state():
+    html = ui.status_strip([("good", "collector", "2 hours ago"),
+                            ("bad", "forecaster", "never")]).text
+    assert "collector" in html and "forecaster" in html and "never" in html
+
+
+def test_status_strip_marks_each_row_with_its_state():
+    html = ui.status_strip([("good", "collector", "fresh"), ("warn", "bars", "a day old")]).text
+    assert 'data-state="good"' in html and 'data-state="warn"' in html
+
+
+def test_status_strip_rejects_an_unknown_state():
+    with pytest.raises(ValueError):
+        ui.status_strip([("purple", "collector", "fresh")])
+
+
+def test_status_strip_with_no_rows_says_so_rather_than_rendering_nothing():
+    assert ui.status_strip([]).text.strip() != ""
+
+
+def test_the_theme_styles_every_class_the_status_strip_emits():
+    """status_strip writes these classes; an unstyled row would render as bare text."""
+    css = _theme_css()
+    html = ui.status_strip([("good", "collector", "fresh")]).text
+    for cls in ("nb-strip", "nb-strip-row", "nb-strip-part", "nb-strip-detail", "nb-strip-state"):
+        assert cls in html, cls
+        assert f".{cls}" in css, cls
+
+
+def test_the_status_strip_states_are_in_words_not_only_in_colour():
+    """The left border carries the state; a colourblind reader needs the word as well."""
+    html = ui.status_strip([("bad", "forecaster", "never")]).text
+    assert ">bad<" in html

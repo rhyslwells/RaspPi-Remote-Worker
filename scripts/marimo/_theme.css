@@ -73,6 +73,51 @@
 [data-state="bad"].nb-answer { border-color: rgba(220, 60, 61, 0.5); }
 [data-state="unknown"].nb-answer { border-color: rgba(141, 141, 141, 0.5); }
 
+/* ---- the status strip: "is the box fine?" in one look ---- */
+
+.nb-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;                 /* a hairline of surface between rows, not a border */
+  margin: 0.2rem 0 0.9rem;
+}
+
+.nb-strip-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: 6px;
+  border-left: 3px solid transparent;
+  background: rgba(128, 128, 128, 0.08);
+  font-size: 0.95rem;
+}
+
+.nb-strip-part {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.nb-strip-detail {
+  flex: 1 1 8rem;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The state in words, so the colour is never the only thing carrying it. */
+.nb-strip-state {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+[data-state="good"].nb-strip-row { border-left-color: #0aac23; }
+[data-state="warn"].nb-strip-row { border-left-color: #b57c00; }
+[data-state="bad"].nb-strip-row { border-left-color: #dc3c3d; }
+[data-state="unknown"].nb-strip-row { border-left-color: #8d8d8d; }
+
 /* ---- tables: a wide one swipes, it is never squashed ---- */
 
 .markdown table {
@@ -129,4 +174,9 @@ marimo-accordion [role="button"] {
 
   /* Controls stack rather than squeeze when the row runs out of room. */
   .nb-controls { flex-wrap: wrap; }
+
+  /* Three columns do not fit a phone: the detail drops to its own line. */
+  .nb-strip-row { flex-wrap: wrap; }
+
+  .nb-strip-detail { flex-basis: 100%; }
 }

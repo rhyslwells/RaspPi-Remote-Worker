@@ -185,6 +185,33 @@ def answer(state: str, text: str, threshold: str) -> mo.Html:
     )
 
 
+def status_strip(rows: Sequence[Tuple[str, str, str]]) -> mo.Html:
+    """
+    One coloured row per part of the system: `(state, part, detail)`, state one of STATES.
+
+    For the question "is the box fine?", which wants answering in one look rather than by reading
+    six tables. The mark never carries the meaning alone: the state is also in the row's text, so a
+    colourblind reader and a screen reader both get it.
+    """
+    if not rows:
+        return mo.Html('<div class="nb-strip"><div class="nb-strip-row" data-state="unknown">'
+                       '<span class="nb-badge-mark" aria-hidden="true"></span>'
+                       '<span class="nb-strip-part">nothing to report</span>'
+                       '<span class="nb-strip-detail">no part of the system has been checked '
+                       'yet</span></div></div>')
+    out = []
+    for state, part, detail in rows:
+        _check_state(state)
+        out.append(
+            f'<div class="nb-strip-row" data-state="{state}">'
+            f'<span class="nb-badge-mark" aria-hidden="true"></span>'
+            f'<span class="nb-strip-part">{_html.escape(part)}</span>'
+            f'<span class="nb-strip-detail">{_html.escape(detail)}</span>'
+            f'<span class="nb-strip-state">{state}</span></div>'
+        )
+    return mo.Html(f'<div class="nb-strip">{"".join(out)}</div>')
+
+
 def about(text: str) -> mo.Html:
     """The collapsed "What this page is for": the question, the decision, and the limits."""
     return mo.accordion({_LABEL_ABOUT: mo.md(text)})

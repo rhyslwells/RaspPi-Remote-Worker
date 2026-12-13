@@ -2,6 +2,44 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.40.4 - 2026-12-13
+
+Batch 5 of the notebook rebuild, the last: the three Evidence pages and the two System pages move
+onto the app-mode spine, finishing all 18. **No schema change, no new dependency**; restart
+`notebooks.service` to pick it up.
+
+- **Bug fix, `system/status.py`**: it queried a `health_snapshots` table with columns `load_1min`,
+  `memory_used_pct` and `uptime_hours`. Nothing creates that table - the writer
+  (`utils/health_metrics.store_snapshot`) makes a `health` table with `taken_at`, `load_1m`,
+  `mem_used_pct` and `uptime_h`. So the Pi health row in its freshness table always read "never" and
+  its Pi section always said "no samples yet". Both work now.
+- **`system/status.py`** leads with a status strip, one coloured row per part of the system, so "is
+  the box fine?" is one look instead of six tables; the tables stay, in the collapsed numbers blocks.
+  Its Pi readings carry verdicts only for CPU temperature and disk, the two limits
+  `utils/health_metrics.py` actually decides; load, memory and uptime are shown marked "no limit set"
+  rather than being held to a threshold invented in a notebook.
+- **`system/pulse.py`** becomes three sections - temperature, disk, load and memory - so the two with
+  decided limits get real verdicts and the two without are explicitly exempt. It also now says when
+  the sample count falls short of the one-every-five-minutes it should be, which is how a stopped
+  timer shows up.
+- **`evidence/sample_size.py`** gains a bar chart comparing the independent trades an edge needs
+  against the champion rule's own 100-trade minimum. On current data every hold needs more, which is
+  the clearest statement yet of why that minimum is a floor rather than proof. Long waits are now
+  given in years once months stop being imaginable.
+- **`evidence/predictability.py`** turns its noise bands into filled regions behind the real line and
+  its correlation table into a dot plot, with the shuffled-noise range drawn as a thick bar *behind*
+  each dot - so "inside the noise" is a visual fact rather than a p value to interpret. Bars and dots
+  inside their band are drawn grey, because they say nothing.
+- **`evidence/backtest.py`** gains the summary the page was missing: one bar chart of how much each
+  flaw inflates the apparent result, measured on the chosen stock and model. Overlapping trades are
+  deliberately absent from it and the notes say why - that flaw moves the confidence, not the average.
+  Its overlap section now draws the naive and block-bootstrap intervals on one axis, same centre,
+  honestly different widths.
+
+New in the shared helper: `status_strip(rows)`, one coloured row per part from `(state, part,
+detail)`, with the state in words as well as in colour; and the stylesheet rules for it, including
+stacking the detail onto its own line on a phone. Six new tests cover it.
+
 ## 0.40.3 - 2026-12-13
 
 Batch 4 of the notebook rebuild: all six Models pages move onto the app-mode spine. **No schema
