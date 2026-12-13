@@ -2,6 +2,37 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.40.3 - 2026-12-13
+
+Batch 4 of the notebook rebuild: all six Models pages move onto the app-mode spine. **No schema
+change, no new dependency**; restart `notebooks.service` to pick it up.
+
+- **`models/ranking.py`** had one chart and three tables. Every model's record on a stock is now a dot
+  plot where the *marker* carries what the rule decided, not just the money: filled blue wears the
+  title, hollow blue qualifies but was not chosen, hollow grey failed a test, filled grey is a
+  baseline. A profitable model that was refused is then visible at a glance, with the reason on hover.
+  The pooled winner uses the same marks.
+- **`models/leaderboard.py`** said the same thing twice, as a seven-column table and an angled-label
+  bar chart. Both are replaced by one horizontal dot plot with intervals, readable on a phone, and the
+  stock-by-stock grid now reports how many models change sign across stocks - 4 of 4 on current data.
+- **`models/horizons.py`** compares holds as a dot plot with intervals, with always-long as a tick on
+  each row. The hit-rate chart is no longer a bar chart on a cropped axis, which made two points of
+  difference look dramatic.
+- **`models/long_short.py`** puts each model's long and short calls on one row of a shared axis, so
+  the gap between the two sides - the thing the page exists to show - is the visible feature.
+- **`models/agreement.py`** turns the bucketed bar chart into a line whose marker *area* is the number
+  of days behind each point, because the high-agreement bucket is always the smallest and that is how
+  a rule gets fitted to a handful of lucky days.
+- **`models/hourly_features.py`** keeps its four plots and converts the ridge-weight table to a
+  diverging heat map; signed weights on standardised inputs are what a diverging scale is for, and the
+  usual honest result - everything near zero - now reads as a pale grid instead of a wall of numbers.
+
+Four wording corrections found by reading the rendered pages rather than the tests: `ranking` reported
+"N of M stocks have a model" using the assigned count as the denominator, and said no stock had one
+when seven assignments stood at other hold lengths; `horizons` printed "21.0 days" and marked a green
+badge on a hit rate above chance at a hold that loses money; `long_short` claimed "every model is
+long-only" while one lost on both sides.
+
 ## 0.40.2 - 2026-12-13
 
 Batch 3 of the notebook rebuild: the three Forecasts analysis pages move onto the app-mode spine.

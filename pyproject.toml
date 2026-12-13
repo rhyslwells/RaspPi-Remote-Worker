@@ -1,6 +1,6 @@
 [project]
 name = "remote-worker"
-version = "0.40.2"
+version = "0.40.3"
 description = "Raspberry Pi Remote Worker - web UI task runner and stocks collector"
 requires-python = ">=3.10"
 
