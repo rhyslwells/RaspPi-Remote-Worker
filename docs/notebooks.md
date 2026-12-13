@@ -53,11 +53,54 @@ flowchart LR
 - **Status:** the web UI checks that something answers on `127.0.0.1:2718` (the badge) and asks systemd whether `notebooks.service` is enabled, i.e. starts at boot. If either is wrong the tab says to run Pi Sync, action `install_notebooks`.
 - **At boot:** the installer runs `systemctl enable --now`, so the service starts whenever the Pi powers on, and the Serve route is remembered by Tailscale.
 
+## House style
+
+Every notebook is read in app mode on a phone, so they are all built the same way, on the shared
+helper `scripts/utils/notebook_ui.py` and the shared stylesheet `scripts/marimo/_theme.css`. The
+reference notebook is `results/headline.py`. Tests in `tests/test_notebook_ui.py` and
+`tests/test_notebooks.py` keep the standard in place.
+
+**The spine.** Every page is laid out in this order:
+
+1. Title and one line on what it answers. Always visible, and the control panel card reads it.
+2. The page's own answer, in one line: `ui.answer(state, text, threshold)`.
+3. `ui.about(...)` - what the page is for, what you can decide from it and what it cannot tell you. Collapsed.
+4. The controls, every widget in one row.
+5. One `ui.section(...)` per thing shown, each with the notes below.
+6. `ui.foot(sources, terms=..., see_also=...)` - where the numbers come from, the words it used, and the related pages.
+
+**The notes.** `ui.section` puts two collapsed accordions under every plot and every table: *How to
+read this*, and *What good looks like*, which always reads **Good sign**, **Bad sign**, **Can't tell
+yet**, in that order. The third is not optional: with a handful of trades it is usually the true
+answer, and it is the one a reader skips when it is not spelled out. Notes are deep rather than
+short - they cost nothing while collapsed.
+
+**Verdicts.** `ui.badge` and `ui.answer` take a `state` of `good`, `warn`, `bad` or `unknown` and a
+`threshold` naming the bar that was applied, so a verdict cannot quietly come to mean something else.
+Only show one where the threshold is already decided, in [OBJECTIVE.md](../OBJECTIVE.md) or in the
+code that computes it; never invent a bar for the sake of a badge.
+
+**Plot or table.** A table whose columns are one measure across a category becomes a plot; a table
+whose cells are names, timestamps or individual records stays a table. When a plot replaces a table,
+pass the table to `ui.section(..., numbers=...)`: it stays, collapsed, so no precision is lost.
+
+**Plots.** Build the figure, then hand it to `ui.figure(fig, height=...)` for the shared layout.
+Colours come from the helper: `ui.PALETTE` for series in fixed order (three, never cycled - past
+three, label the points instead of colouring them), `ui.BASELINE` grey for a yardstick that is never
+a pick, `ui.STATUS` for a verdict, `ui.AXIS` and `ui.GRID` for the chrome. They are one set for both
+themes, each clearing 3:1 against marimo's own backgrounds, because a plotly figure bakes its colours
+in when the cell runs and a theme toggle would otherwise leave them stale.
+
+**Two things that will bite.** The title cell must stay the **first** `mo.md("...")` string literal
+in the file - `notebooks._describe` parses the source without running it and takes that one for the
+card, so anything above it silently costs the notebook its card. And `css_file` resolves relative to
+the notebook, so a notebook in a folder needs `css_file="../_theme.css"`.
+
 ## Adding a notebook
 
 1. Create `scripts/marimo/<folder>/<name>.py` in the folder that matches what it is about (the table above; a new folder needs a line in `GROUPS` in `scripts/web/notebooks.py`, or it goes last under its own name). Folder and file names may use letters, digits, `_` and `-`; anything starting with `_` is ignored, as is `html/` (the snapshot output). Without a `# Title` the card title is the file name with spaces and capitals (`my_notes` shows as "My Notes").
 2. Begin the notebook with a markdown cell: `# Title`, a blank line, then one or two sentences saying what it shows. The control panel card uses that title and text (a module docstring works too, and is used first). It is read from the file without running the notebook, so keep it a plain string in `mo.md("""...""")`.
-3. Start from `scripts/marimo/system/pulse.py`: it puts `scripts/` on the path (`mo.notebook_dir().parents[1]`, two levels up now that notebooks sit in folders) so it can use `utils/`. A test checks every notebook does this.
+3. Start from `scripts/marimo/results/headline.py`, the reference for the house style above. Like every notebook it puts `scripts/` on the path (`mo.notebook_dir().parents[1]`, two levels up now that notebooks sit in folders) so it can use `utils/`, which is also how it reaches `utils/notebook_ui.py`. A test checks every notebook does this. Set `app_title` and `css_file="../_theme.css"` on `marimo.App`.
 4. Read data read-only: `collector_base.connect_ro(path)` opens SQLite with `mode=ro`. Never write to `data/`, and never read `credentials.json` or the Sheet from a notebook.
 5. Push. Nothing needs restarting for a new notebook; restart `notebooks.service` after a change to `scripts/utils/` that a notebook imports.
 

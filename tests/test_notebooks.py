@@ -114,3 +114,22 @@ def test_example_notebook_has_a_description():
 def test_description_keeps_underscores_in_names():
     pulse = {n["name"]: n for n in notebooks.list_notebooks()}["system/pulse"]
     assert "pulse_monitor.db" in pulse["description"]
+
+
+def test_every_notebook_still_has_a_title_and_description():
+    """The control panel card reads both from the first mo.md string literal in the file: a rebuilt
+    notebook that puts anything else above that cell loses its card silently."""
+    for nb in notebooks.list_notebooks():
+        assert nb["title"] and nb["description"], nb["name"]
+
+
+def test_a_notebook_using_the_helper_follows_the_spine():
+    """Only notebooks already on the spine are checked, so the batches can land one at a time.
+    Task 7 of the plan replaces this with the unconditional version."""
+    for nb in notebooks.list_notebooks():
+        text = notebooks.NOTEBOOK_DIR.joinpath(*nb["name"].split("/")).with_suffix(".py").read_text(
+            encoding="utf-8")
+        if "notebook_ui" not in text:
+            continue
+        assert "ui.about(" in text and "ui.foot(" in text, nb["name"]
+        assert 'css_file="../_theme.css"' in text and "app_title=" in text, nb["name"]

@@ -2,6 +2,31 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.40.0 - 2026-12-13
+
+The marimo notebooks get the same treatment the dashboard got in 0.39.0, for reading in app mode on a
+phone: one shared spine, explanation hidden behind accordions until you want it, and a computed verdict
+instead of a wall of figures. **No schema change, no new dependency, no new systemd unit**; restart
+`notebooks.service` to pick it up, because the notebooks now import `scripts/utils/`.
+
+- **A shared helper and stylesheet.** `scripts/utils/notebook_ui.py` owns the page answer, the sections,
+  the notes, the badges, the glossary and the plot defaults; `scripts/marimo/_theme.css` owns the look,
+  loaded through each notebook's `css_file`. The house style is written down in
+  [docs/notebooks.md](docs/notebooks.md#house-style) and held in place by tests.
+- **Every page answers its own question first.** One line at the top, in plain words, with the threshold
+  it applied named beside it - and a verdict badge on each section, only where
+  [OBJECTIVE.md](OBJECTIVE.md) already fixes the bar.
+- **The explanation is there when you want it.** Every plot and every table carries two closed notes:
+  *How to read this*, and *What good looks like*, which always says **Good sign**, **Bad sign** and
+  **Can't tell yet** - the last because with this little evidence it is usually the true answer.
+- **Colours that survive both themes.** One validated set rather than a pair swapped at render time: a
+  plotly figure bakes its colours in when the cell runs, so each series, status and chrome colour here
+  clears 3:1 against both of marimo's backgrounds. A test measures it.
+- **Headline is the reference.** `results/headline.py` is rebuilt on the spine: its ten-column table is
+  now a dot plot of the edge per hold length with its 80% interval, the four tests are a strip of
+  badges, and every table it replaced is still there, collapsed, under *The numbers*. The remaining 17
+  notebooks follow in batches.
+
 ## 0.39.0 - 2026-12-12
 
 The stocks dashboard on a phone: charts where the tables were too wide to read, one card per row
