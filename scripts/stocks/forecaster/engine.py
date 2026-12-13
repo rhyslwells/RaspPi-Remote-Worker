@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from stocks.collector import config
-from stocks.forecaster import features, models
+from stocks.forecaster import bands, features, models
 
 logger = logging.getLogger(__name__)
 Z90 = 1.2816  # 90th percentile of the standard normal
@@ -127,8 +127,34 @@ def write_forecast(conn, entry: dict, bars: pd.DataFrame, i: int, h: int, model:
     return 0
 
 
+def band_book(conn, refit: int) -> "bands.BandBook":
+    """A ``BandBook`` holding every stock in the watchlist, not only the ones being forecast.
+
+    The band's pooled shrink target is the all-stock variance ratio, so a run limited to one ticker must
+    still see the whole watchlist or that ticker would get a different band than it gets in a full run.
+    Same reasoning as the pooled ridge fit in ``run``."""
+    book = bands.BandBook(refit)
+    for e in config.watchlist():
+        bars = load_bars(conn, e)
+        if len(bars) >= models.WARMUP + 1:
+            book.add_bars(e["yahoo"], bars)
+    return book
+
+
+def band_of(bandbook, symbol: str, h: int, i: int, median_ret: float,
+            sig: float) -> tuple[float, float, float]:
+    """(q10 move, q90 move, half-width) around ``median_ret``: the per-stock band when a ``bandbook`` is
+    given, else the shared volatility band. Both forecasters go through here so they cannot drift apart,
+    and a book that has not seen this stock falls back rather than failing."""
+    if bandbook is not None and bandbook.has(symbol):
+        lo, hi, half = bandbook.band_at(symbol, h, i, median_ret)
+        if math.isfinite(lo) and math.isfinite(hi) and half > 0:
+            return lo, hi, half
+    return median_ret - Z90 * sig, median_ret + Z90 * sig, Z90 * sig
+
+
 def issue(conn, entry: dict, bars: pd.DataFrame, i: int, book: models.RidgeBook | None = None,
-          source: str = "backfill") -> int:
+          source: str = "backfill", bandbook: "bands.BandBook | None" = None) -> int:
     """Forecasts issued at the close of bars row ``i`` (only rows <= i are used). Without a ``book`` only the
     baselines forecast. Every model uses hourly data: with a ``book``, a day without hourly features (too few
     hourly bars) gets no forecast from any model, so all models cover the same days. A feature model that
@@ -152,12 +178,13 @@ def issue(conn, entry: dict, bars: pd.DataFrame, i: int, book: models.RidgeBook 
             if h not in by_h:
                 continue
             ret = by_h[h]
+            lo, hi, half = band_of(bandbook, entry["yahoo"], h, i, ret, sig)
             # The baselines have nothing to fit: they are "trained" on the issue day. The ridge models and the
             # ensemble were fitted on the book's last refit day.
             trained = fitted if name in (*models.RIDGE, models.ENSEMBLE[0]) else issued
             n += write_forecast(conn, entry, bars, i, h, name, version, trained, source, last_close * (1 + ret),
-                                last_close * (1 + ret - Z90 * sig), last_close * (1 + ret + Z90 * sig),
-                                phi(ret / sig) if sig else 0.5)
+                                last_close * (1 + lo), last_close * (1 + hi),
+                                phi(ret * bands.Z80 / half) if half > 0 else 0.5)
     return n
 
 
@@ -242,6 +269,9 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_a
     # from the whole watchlist (not only ``entries``, so a one-ticker run gives the same pooled forecast), so
     # load every stock before issuing anything.
     book = models.RidgeBook(1 if live else models.REFIT_EVERY)
+    # The band is fitted per stock and per hold on the same refit schedule as the ridge fits, and its
+    # pooled shrink target needs every stock, so the book is filled from the whole watchlist too.
+    bandbook = bands.BandBook(1 if live else models.REFIT_EVERY)
     all_bars = {}
     chosen = {e["yahoo"] for e in entries}
     for e in [*entries, *(w for w in config.watchlist() if w["yahoo"] not in chosen)]:
@@ -250,6 +280,7 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_a
             all_bars[e["yahoo"]] = bars
         if len(bars) >= models.WARMUP + 1:
             book.add(e["yahoo"], bars)
+            bandbook.add_bars(e["yahoo"], bars)
     with conn:
         if rebuild:
             out["cleared"] = rebuild_clear(conn, [e["yahoo"] for e in entries])
@@ -266,19 +297,21 @@ def run(conn, entries: list[dict], issue_days: int, rebuild: bool = False, max_a
             first = catch_up_from(conn, e, bars) if live else max(0, len(bars) - issue_days)
             for i in range(first, len(bars)):
                 # Only the newest close of a live run is a forecast made on the day; the rest are filled in after.
-                out["issued"] += issue(conn, e, bars, i, book, "live" if live and i == len(bars) - 1 else "backfill")
+                out["issued"] += issue(conn, e, bars, i, book,
+                                       "live" if live and i == len(bars) - 1 else "backfill", bandbook)
             if live:
                 out["live_ids"] += [r[0] for r in conn.execute(
                     "SELECT id FROM forecasts WHERE symbol=? AND bar_size='1d' AND issued_at=?",
                     (e["yahoo"], close_ts(newest, e)))]
             out["scored"] += evaluate(conn, e, bars)
         if live:
-            save_params(conn, book)
+            save_params(conn, book, bandbook)
     return out
 
 
-def save_params(conn, book: models.RidgeBook) -> int:
-    """Store the newest fit of each ridge model in model_params (live runs only). Returns rows written."""
+def save_params(conn, book: models.RidgeBook, bandbook: "bands.BandBook | None" = None) -> int:
+    """Store the newest fit of each ridge model, and of the band, in model_params (live runs only).
+    The band is now fitted rather than assumed, so it is recorded like any other fit. Returns rows."""
     now = _iso(datetime.now(timezone.utc))
     n = 0
     for (model, who, h), (_day, fit) in book.latest.items():
@@ -288,6 +321,12 @@ def save_params(conn, book: models.RidgeBook) -> int:
                   "sd": fit["sd"].tolist(), "ym": fit["ym"], "beta": fit["beta"].tolist()}
         conn.execute("INSERT OR REPLACE INTO model_params (model, symbol, horizon_bars, fitted_at, n_rows, params) "
                      "VALUES (?,?,?,?,?,?)", (model, who, h, now, fit["n"], json.dumps(params)))
+        n += 1
+    for (sym, h), (_row, pr) in (bandbook.latest.items() if bandbook else []):
+        if h not in config.DAILY_HORIZONS:
+            continue
+        conn.execute("INSERT OR REPLACE INTO model_params (model, symbol, horizon_bars, fitted_at, n_rows, params) "
+                     "VALUES (?,?,?,?,?,?)", ("band", sym, h, now, pr["n_z"], json.dumps(pr)))
         n += 1
     return n
 

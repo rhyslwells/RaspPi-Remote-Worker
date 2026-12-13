@@ -27,6 +27,29 @@ This is the open objective and the reason the stocks subsystem exists. Status: *
 - **Sells stay.** A sell is scored as a short, "as if there were stock backing it". The sell side has to earn its profit too.
 - Profits are shown in GBP, and only real data is used.
 
+### Profit first, price accuracy second *(user, 2026-12-13)*
+
+**The user's words:** judged from the ledger, "you essentially want to make the most money as possible, not
+necessarily what's the best forecast for what the price would be". And, in the same message: "I just feel
+like having a better price forecast would be really handy."
+
+So both are wanted, and the order between them is now settled: **the measure that decides whether work
+counts is money in the ledger.** A better price forecast is a means to that and a thing worth having in
+its own right, not the target to maximise. Two consequences for how work is chosen:
+
+- A change that improves forecast error but earns nothing is not progress. A change that earns without
+  improving forecast error is.
+- What a suggestion needs is a **direction and a confidence**, not a price. A model can be poor at
+  predicting where a stock closes in 21 days and still be worth having if it knows which days are worth
+  betting on. Nothing in the system does that yet: `p_up` is read off the shared band, so the confidence
+  shown beside a suggestion has no model behind it.
+
+**Still to answer, because it changes the champion rule** (ask-first, see [.claude/CLAUDE.md](.claude/CLAUDE.md)):
+the rule today requires a champion to be the most profitable **and** the most accurate, and the open
+question below ("if the most profitable and the most accurate model differ, which wins?") still carries
+the working default "neither: no champion". This note leans towards profit winning, but it does not
+change the rule. Say so explicitly before the rule moves.
+
 ### How progress is judged
 
 1. **Headline measure:** followed-suggestions profit against cash and against what a random timer in the market as often would earn, per hold length, walk-forward, with an overlap-aware confidence interval. Built in 0.36.0 and refined in 0.36.1: `python scripts/stocks/forecast.py headline` and the top of the dashboard's Ledger page ([docs/stocks.md](docs/stocks.md#the-headline-what-following-the-suggestions-earned)). Every other change is judged by it. Buy-and-hold is shown but not judged (see below).
@@ -83,6 +106,32 @@ Walk-forward replay, 10 stocks, 19,482 suggestions of £10 each, net of costs:
 - Nothing stocks-related is installed or running on the Pi yet, so the live ledger (the only true out-of-sample record) has not started.
 
 To refresh these numbers: `forecast.py replay`, then `tools/stocks_placebo.py`.
+
+### Status addendum (2026-12-13): nine models, none beats naive
+
+Three new per-stock candidates were built and measured against the live set on identical days, through
+the real scoring code (`tools/stocks_candidates.py`, see [tools/candidates/README.md](tools/candidates/README.md)):
+an analogue (k-nearest-neighbour) forecaster, a local-linear-trend state-space model and per-stock
+gradient-boosted trees. All passed a look-ahead self-test first.
+
+- **None is more accurate than `naive` at any hold.** Error skill, best window: analogue -2.3% (1 day) to
+  -6.4% (21 days); gbm -1.5% to -6.8%; lltrend -0.1% to -2.5%. The best single number across all nine
+  models is `ag_direct` at +0.13% (10 days), which is noise. `ag_direct` remains the best model.
+- **Training window: more data wins, at every hold, for all three candidates.** One year against the full
+  ~1,500 daily bars: gbm at 21 days -33.9% against -6.8%, analogue -11.4% against -6.4%, lltrend -9.6%
+  against -2.5%. A one-year window is not enough to forecast 21 days.
+- **A model's own band is worse than the shared one once made honest.** Rescaled to true 80% coverage at
+  21 days: shared band 19.9%, analogue 22.3%, gbm 23.8%, lltrend 19.9%. The analogue band looked 21%
+  tighter and was simply overconfident (63.7% coverage against 80%). The route to tighter ranges is the
+  shared band, not a model-native one.
+- **Flexibility on per-stock data is the problem, not the solution.** The most flexible per-stock model
+  (gbm) is the worst, and the two best models of the nine (`ag_direct`, `ridge_pooled`) are the two that
+  see more than one stock.
+- `ag_direct` at 21 days earns £0.10 a suggestion and always-long earns £0.10 over the same days: its
+  profit is from being long, not from timing.
+
+The candidates were not graduated: none earned it. They stay in `tools/candidates/` as worked examples,
+and the harness is the lasting part -- the next model is a file and a registry line.
 
 ### Out of scope
 

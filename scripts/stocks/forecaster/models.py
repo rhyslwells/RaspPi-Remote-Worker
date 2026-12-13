@@ -57,12 +57,15 @@ def seasonal_naive(closes: np.ndarray, h: int) -> float:
 
 # name -> (model, version recorded with each forecast). Change a model's maths: bump its version.
 MODELS: dict[str, tuple[Callable[[np.ndarray, tuple], Forecast], str]] = {
-    "naive": (_per_h(naive), "naive-1"),
-    "seasonal_naive": (_per_h(seasonal_naive), "snaive5-1"),
+    "naive": (_per_h(naive), "naive-2"),
+    "seasonal_naive": (_per_h(seasonal_naive), "snaive5-2"),
 }
 BASELINES = ("naive", "seasonal_naive")
-RIDGE = {"ridge_stock": "ridge-stock-2", "ridge_pooled": "ridge-pooled-2"}
-ENSEMBLE = ("ensemble", "ens-2")  # mean of the two ridges
+# Every version was bumped a step when the per-stock band (``bands.py``) replaced the shared volatility
+# band in 0.41.0: the maths of these models did not change, but the q10/q90 stored beside each forecast
+# did, so old and new rows must not be read as one sample.
+RIDGE = {"ridge_stock": "ridge-stock-3", "ridge_pooled": "ridge-pooled-3"}
+ENSEMBLE = ("ensemble", "ens-3")  # mean of the two ridges
 NAMES = [*MODELS, *RIDGE, ENSEMBLE[0]]  # every model name this forecaster writes
 
 

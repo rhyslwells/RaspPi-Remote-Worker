@@ -2,6 +2,54 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.41.0 - 2026-12-13
+
+A per-stock q10-q90 band for every model, and a standard way to measure a candidate forecasting model
+before it goes near the live set. **No schema change, no new dependency.** Stored bands change, so the
+model versions were bumped and a rebuild is needed: `forecast.py backtest --rebuild` and
+`forecast.py ag-backtest --rebuild`, then `forecast.py replay`.
+
+- **New, `scripts/stocks/forecaster/bands.py`**: the band is now fitted per stock and per hold instead of
+  being one shared EWMA volatility times sqrt(h) read off a normal curve. Three parts, each measured on
+  the stored bars: a HAR regression for the volatility actually coming over the next h days (beats EWMA
+  out of sample by ~8% at 21 days, ~0.5% at 1 day); that stock's own variance ratio, because h days of
+  variance is not h times one day's (21-day: V 0.695, SHEL 0.795, NFLX 1.170); and the empirical,
+  asymmetric shape of its standardised returns (at 1 day the true 80% interval is 0.93x the normal one,
+  at 21 days it is right-skewed). Per-stock estimates are shrunk toward the all-stock value by sample
+  size, so a thin history gets the pooled answer and earns its own as evidence accumulates.
+  **Measured: ~2-5% tighter at honest 80% coverage at all five holds** (1 day -3.2%, 2 -1.7%, 5 -4.5%,
+  10 -3.4%, 21 -3.4%). It is not uniformly narrower - in turbulent stretches it is up to 1.4x wider than
+  the old band - what it buys is calibration.
+- **`engine.band_of`** is the one place a band is chosen, and `engine.band_book` builds the book from the
+  whole watchlist so a `--symbol` run gives the same band as a full one. `ag.py` goes through both, so
+  AutoGluon now gets the same band as every other model instead of its own.
+- The band is built in log space, so its width is proportional to (1 + median): two models on the same
+  day no longer have byte-identical widths. `p_up` is read off the new half-width.
+- **Fitted bands are stored** in `model_params` under the model name `band` on live runs, like the ridge
+  fits, so the dashboard can say when a band was last refreshed.
+- **Model versions bumped** (`naive-2`, `snaive5-2`, `ridge-stock-3`, `ridge-pooled-3`, `ens-3`, and
+  `-band-2-` in the AutoGluon version string). The maths of those models did not change; the q10/q90
+  stored beside each forecast did, so old and new rows must not be read as one sample.
+- **New, `tools/stocks_candidates.py` and `tools/candidates/`**: measure a candidate model against the
+  live ones on the same days, through the real pipeline (`engine.write_forecast`, `engine.evaluate`), so
+  cost, stake, direction threshold, always-long and coverage mean what they mean on the dashboard. Adds
+  `band80_%` (each band rescaled to honest 80% coverage, the only fair width comparison), a paired error
+  skill against `naive` on identical rows, a non-overlapping trade count, and a look-ahead self-test.
+  Reports all five holds. See `tools/candidates/README.md` for the contract and the graduation path.
+- **Three candidates measured and not graduated**: an analogue (k-nearest-neighbour) forecaster, a local
+  linear trend state-space model and per-stock gradient-boosted trees. None beats `naive` on price error
+  at any hold. Longer training windows won at every hold for all three. Every model-native band was
+  worse than the shared one once rescaled to honest coverage. Numbers in `OBJECTIVE.md`.
+- **New, `tools/stocks_bands.py`**: read-only walk-forward comparison of the new band against the old.
+- **New, `tests/test_stocks_bands.py`**: no look-ahead (including a price spike after the issue day),
+  coverage near 80% at all five holds, the shrink and clip guards, the shared-band fallback, and
+  `save_params` storing the band.
+- **Bug fix, `ag.py`**: the first wiring of the new band used `ret` before it was assigned, so every
+  AutoGluon block failed. Caught by running `ag-backtest`, not by the unit tests.
+- **Docs**: `OBJECTIVE.md` records the user's 2026-12-13 decision that ledger profit, not price
+  accuracy, is the measure that decides whether work counts, plus a status addendum for the nine
+  measured models. `docs/models.md` describes the new band. Future work is in `debug/stocks/future/`.
+
 ## 0.40.4 - 2026-12-13
 
 Batch 5 of the notebook rebuild, the last: the three Evidence pages and the two System pages move

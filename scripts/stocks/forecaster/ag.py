@@ -8,8 +8,8 @@ fitted only on bars up to the block's first date, then it forecasts every (stock
 from the bars up to that date. A live run is one block of the days since the last AutoGluon run.
 Nothing is kept: each predictor lives in a temporary folder deleted after its block (store forecasts,
 not models. The model sees daily price changes (``differences=[1]`` in AG_HYPERPARAMETERS) and AutoGluon rebuilds the price: fitted on raw prices it forecast a pull back to the context window's average, up to 8% below the close
-in a rising market. Its median is the forecast; the q10 to q90 band is the shared volatility band around that median, like every
-other model's. AutoGluon's own quantiles are not used: after differencing they are summed step by step, which makes the band grow
+in a rising market. Its median is the forecast; the q10 to q90 band is the per-stock band from ``bands.py`` around that
+median, the same band every other model gets. AutoGluon's own quantiles are not used: after differencing they are summed step by step, which makes the band grow
 in proportion to the hold instead of its square root (it held 94 to 100% of outcomes at 5 to 21 days).
 """
 
@@ -22,7 +22,7 @@ from datetime import date, datetime, timezone
 import pandas as pd
 
 from stocks.collector import config
-from stocks.forecaster import engine, features, models
+from stocks.forecaster import bands, engine, features, models
 
 logger = logging.getLogger(__name__)
 QUANTILES = [0.1, 0.5, 0.9]
@@ -63,7 +63,10 @@ def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: d
     by_symbol = {e["yahoo"]: e for e in entries}
     series = {s: business_days(b) for s, b in bars.items()}
     row_of = {s: dict(zip(b["date"], range(len(b)), strict=True)) for s, b in bars.items()}
-    ewma = {s: features.ewma_rv(b["rv"]) for s, b in bars.items()}  # the volatility behind every model's band
+    ewma = {s: features.ewma_rv(b["rv"]) for s, b in bars.items()}  # the fallback band's volatility
+    # The same per-stock band the other models get (bands.py), filled from the whole watchlist so a
+    # --symbol run gives the same band as a full one, exactly as engine.run does.
+    bandbook = engine.band_book(conn, 1 if live else config.AG_REFIT_DAYS)
     all_dates = sorted({d for ds in dates.values() for d in ds})
     horizon = max(config.DAILY_HORIZONS)
     out = {"issued": 0, "fits": 0, "failed_fits": 0}
@@ -99,7 +102,7 @@ def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: d
                 name = config.AG_MODEL_NAMES.get(fitted)
                 if not name:
                     continue
-                version = f"ag{ag_version}-{fitted}-diff-fit{block[0]}"
+                version = f"ag{ag_version}-{fitted}-diff-{bands.VERSION}-fit{block[0]}"
                 pred = predictor.predict(context, model=fitted)
                 for item, frame in pred.groupby(level="item_id"):
                     s, d = str(item).split("|")
@@ -112,12 +115,13 @@ def walk_forward(conn, entries: list[dict], dates: dict[str, list[str]], bars: d
                         median = float(frame["0.5"].iloc[h - 1])
                         if not math.isfinite(median):
                             continue
-                        sig = models.sigma(closes, h, float(ewma[s][i]))
                         ret = median / last_close - 1
+                        sig = models.sigma(closes, h, float(ewma[s][i]))
+                        lo, hi, half = engine.band_of(bandbook, s, h, i, ret, sig)
                         out["issued"] += engine.write_forecast(
                             conn, entry, bars[s], i, h, name, version, trained, source, median,
-                            last_close * (1 + ret - engine.Z90 * sig), last_close * (1 + ret + engine.Z90 * sig),
-                            engine.phi(ret / sig) if sig else 0.5)
+                            last_close * (1 + lo), last_close * (1 + hi),
+                            engine.phi(ret * bands.Z80 / half) if half > 0 else 0.5)
             conn.commit()
         except Exception as exc:  # noqa: BLE001 - one failed fit skips its block, not the whole run
             out["failed_fits"] += 1
