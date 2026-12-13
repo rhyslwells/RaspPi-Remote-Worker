@@ -123,13 +123,22 @@ def test_every_notebook_still_has_a_title_and_description():
         assert nb["title"] and nb["description"], nb["name"]
 
 
-def test_a_notebook_using_the_helper_follows_the_spine():
-    """Only notebooks already on the spine are checked, so the batches can land one at a time.
-    Task 7 of the plan replaces this with the unconditional version."""
+def test_every_notebook_is_on_the_spine():
+    """Every page: the shared helper, the two collapsed blocks, the stylesheet and a tab title.
+    A failure names the notebook that is missing one, which is what a new notebook will hit."""
     for nb in notebooks.list_notebooks():
         text = notebooks.NOTEBOOK_DIR.joinpath(*nb["name"].split("/")).with_suffix(".py").read_text(
             encoding="utf-8")
-        if "notebook_ui" not in text:
-            continue
+        assert "notebook_ui" in text, nb["name"]
         assert "ui.about(" in text and "ui.foot(" in text, nb["name"]
         assert 'css_file="../_theme.css"' in text and "app_title=" in text, nb["name"]
+
+
+def test_every_notebook_answers_its_own_question_and_guides_every_plot():
+    """The spine's point: an answer at the top, and every section carrying the three note labels.
+    ui.section requires good/bad/unclear by keyword, so counting the calls is enough."""
+    for nb in notebooks.list_notebooks():
+        text = notebooks.NOTEBOOK_DIR.joinpath(*nb["name"].split("/")).with_suffix(".py").read_text(
+            encoding="utf-8")
+        assert "ui.answer(" in text, nb["name"]
+        assert text.count("ui.section(") >= 1, nb["name"]

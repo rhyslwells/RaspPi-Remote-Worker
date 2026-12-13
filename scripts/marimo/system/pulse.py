@@ -24,7 +24,6 @@ __generated_with = "0.26.0"
 app = marimo.App(
     width="medium",
     app_title="Pi health",
-    css_file="../_theme.css",
 )
 
 
