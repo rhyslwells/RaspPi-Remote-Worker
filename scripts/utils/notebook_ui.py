@@ -275,6 +275,22 @@ def colour_for(index: int) -> str:
     return PALETTE[index] if index < len(PALETTE) else BASELINE
 
 
+def scatter_guard(n_points: int, what: str) -> Optional[mo.Html]:
+    """
+    The message to show instead of a scatter or a comparison that needs at least two points.
+
+    Returns None when there are enough. A single point draws an axis with no comparison on it, which
+    reads as a finding when it is really an absence, so say so in words instead.
+    """
+    if n_points >= 2:
+        return None
+    only = "Nothing" if n_points == 0 else "Only one"
+    return mo.callout(
+        mo.md(f"{only} of the {what} has scored forecasts, so there is nothing to compare yet: this "
+              f"chart needs at least two to say anything."),
+        kind="info")
+
+
 # ---------------------------------------------------------------- page answers
 
 def headline_answer(summaries: Sequence[Dict[str, Any]], min_trades: int = 30

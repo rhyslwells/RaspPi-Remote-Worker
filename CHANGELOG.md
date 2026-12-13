@@ -2,6 +2,25 @@
 
 Version lives in `pyproject.toml` (`version = "..."`). Newest first. Bump rules are in [docs/scripts.md](docs/scripts.md#versioning).
 
+## 0.40.1 - 2026-12-13
+
+Batch 2 of the notebook rebuild: the two Results pages and the suggestion explainer move onto the
+app-mode spine. **No schema change, no new dependency**; restart `notebooks.service` to pick it up.
+
+- **`results/ledger.py`** had no charts and three tables. The per-model figures are now a dot plot of
+  live net per trade, and live-against-backtest is a scatter with a 45 degree line, so "is the backtest
+  flattering us" is one look rather than a column comparison. The suggestions themselves stay a table,
+  now sortable, because they are individual records. Its answer line says how many independent live
+  trades stand behind everything else on the page.
+- **`results/what_if.py`** keeps its one chart and gains the spine: the yardsticks are drawn as dotted
+  grey against the rule's solid line, and the drawdown is explained as the number that decides whether
+  a curve was followable.
+- **`forecasts/suggestion.py`** turns the p_up calibration table into a calibration curve against the
+  diagonal, with the marker size showing how many forecasts stand behind each point, and falls back to
+  a plain note when fewer than two p_up bands have data.
+- **`ui.scatter_guard`** is the shared answer to "one point is not a comparison": a scatter with fewer
+  than two points says so in words instead of drawing a degenerate axis.
+
 ## 0.40.0 - 2026-12-13
 
 The marimo notebooks get the same treatment the dashboard got in 0.39.0, for reading in app mode on a

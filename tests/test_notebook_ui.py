@@ -178,3 +178,16 @@ def test_answer_reports_the_best_hold_when_several_are_scored():
 def test_answer_with_nothing_scored_is_unknown():
     state, text, threshold = ui.headline_answer([])
     assert state == "unknown"
+
+
+# ---- guards for plots that need more than one point ----
+
+def test_scatter_needs_two_points():
+    assert ui.scatter_guard(1, "models") is not None
+    assert "two" in ui.scatter_guard(1, "models").text
+    assert "models" in ui.scatter_guard(1, "models").text
+    assert ui.scatter_guard(2, "models") is None
+
+
+def test_scatter_guard_handles_nothing_at_all():
+    assert ui.scatter_guard(0, "stocks") is not None
